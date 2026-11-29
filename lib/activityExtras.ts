@@ -253,10 +253,17 @@ function greyLevel(myLevel: number): number {
   return myLevel - Math.floor(myLevel / 5) - 1;
 }
 
-export function pvpLabel(characterName: string, e: PvpLogEntry): string {
+// withLevel false gives the wording from before 2026-11-27 (no "(lvl N)"
+// after your name), so deaths already posted that way aren't posted again.
+export function pvpLabel(characterName: string, e: PvpLogEntry, withLevel = true): string {
   const where = e.zone ? ` in ${e.zone}` : "";
+  // Your own level when you died (2026-11-27)
+  const me =
+    withLevel && e.kind !== "kill" && e.kind !== "rare_kill" && typeof e.myLevel === "number" && e.myLevel > 0
+      ? `${characterName} (lvl ${e.myLevel})`
+      : characterName;
   if (e.kind === "death_env") {
-    return `${characterName} ${(e.env && ENV_DEATHS[e.env]) || "died"}${where}`;
+    return `${me} ${(e.env && ENV_DEATHS[e.env]) || "died"}${where}`;
   }
   if (e.kind === "rare_kill") {
     const lvl = typeof e.level === "number" ? ` (lvl ${e.level < 0 ? "??" : e.level}${e.rank ? ` ${e.rank}` : ""})` : e.rank ? ` (${e.rank})` : "";
@@ -269,7 +276,7 @@ export function pvpLabel(characterName: string, e: PvpLogEntry): string {
       typeof e.level === "number" && e.level > 0 && typeof e.myLevel === "number" && e.level <= greyLevel(e.myLevel)
         ? " - a grey mob 💀"
         : "";
-    return `${characterName} was killed by ${e.name || "something"}${lvl}${where}${grey}`;
+    return `${me} was killed by ${e.name || "something"}${lvl}${where}${grey}`;
   }
   const who = e.name || "an unknown player";
   if (e.kind === "kill") {
@@ -277,7 +284,7 @@ export function pvpLabel(characterName: string, e: PvpLogEntry): string {
     const by = e.killer && e.killer !== characterName ? ` with ${e.killer} landing the killing blow` : "";
     return `${characterName} killed ${who}${describe(e)}${where}${honor}${by}`;
   }
-  return `${characterName} was killed by ${who}${describe(e)}${where}`;
+  return `${me} was killed by ${who}${describe(e)}${where}`;
 }
 
 const PVP_KINDS: Record<PvpLogEntry["kind"], string> = {
@@ -297,7 +304,8 @@ const PVP_KINDS: Record<PvpLogEntry["kind"], string> = {
 // Matching on the text too means two different items from one trade (same
 // second) are both kept.
 
-type NewEntry = { kind: string; label: string; t: number };
+// alt: an older wording of the same entry, counted as already posted
+type NewEntry = { kind: string; label: string; t: number; alt?: string };
 
 async function postNewEntries(
   supabase: SupabaseClient,
@@ -325,7 +333,7 @@ async function postNewEntries(
   );
   for (const e of entries) {
     const key = keyOf(e.kind, e.label, e.t * 1000);
-    if (posted.has(key)) continue;
+    if (posted.has(key) || (e.alt !== undefined && posted.has(keyOf(e.kind, e.alt, e.t * 1000)))) continue;
     posted.add(key);
     await logActivity(supabase, {
       userId: character.userId,
@@ -350,6 +358,7 @@ export async function logPvpEvents(
     .map((e) => ({
       kind: PVP_KINDS[e.kind],
       label: pvpLabel(character.name, e),
+      alt: pvpLabel(character.name, e, false),
       t: e.t as number,
     }));
   await postNewEntries(supabase, character, ["pvp_kill", "pvp_death", "pve_death", "rare_kill"], rows);

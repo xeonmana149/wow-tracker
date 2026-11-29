@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { classIcon, iconUrlForFileId } from "../lib/icons";
 import GameIcon from "./GameIcon";
 import ActivityAchievementIcon from "./ActivityAchievementIcon";
 import type { AchievementTier } from "../lib/achievements";
+import { condenseBattlegrounds } from "../lib/condenseBattlegrounds";
 
 type ActivityKind =
   | "level_up"
@@ -98,6 +99,9 @@ function loadLegacyIcons() {
 // the top of the list; anything past this count falls off the bottom,
 // so the feed never grows without bound while the page is open.
 const FEED_LIMIT = 30;
+// Rows kept before battleground deaths/kills are grouped into one each
+// (lib/condenseBattlegrounds), so grouping still leaves FEED_LIMIT to show.
+const RAW_LIMIT = FEED_LIMIT * 5;
 
 // Reads activity_log (2026-11-09, "hook all that new activity stuff into
 // ... the activities sidebar") - the same table as the Activity page, so
@@ -163,6 +167,7 @@ export default function ActivityFeed({
   onNewEvent?: () => void;
 } = {}) {
   const [events, setEvents] = useState<Event[]>([]);
+  const shown = useMemo(() => condenseBattlegrounds(events).slice(0, FEED_LIMIT), [events]);
   const [loading, setLoading] = useState(true);
   const [legacyIcons, setLegacyIcons] = useState<Map<string, number>>(new Map());
   // Account names for account-wide rows (Legacy Challenges, account
@@ -225,7 +230,7 @@ export default function ActivityFeed({
         .select(SELECT_COLUMNS)
         .not("kind", "in", HIDDEN_KINDS)
         .order("created_at", { ascending: false })
-        .limit(FEED_LIMIT);
+        .limit(RAW_LIMIT);
       if (hidden.size > 0) query = query.not("user_id", "in", `(${[...hidden].join(",")})`);
       const { data } = await query;
       if (!cancelled) {
@@ -260,7 +265,7 @@ export default function ActivityFeed({
             setEvents((prev) =>
               [data as unknown as Event, ...prev.filter((p) => p.id !== newId)]
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                .slice(0, FEED_LIMIT)
+                .slice(0, RAW_LIMIT)
             );
             onNewEventRef.current?.();
           }
@@ -291,7 +296,7 @@ export default function ActivityFeed({
 
       {events.length > 0 && (
         <ul className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
-          {events.map((e) => (
+          {shown.map((e) => (
             <li
               key={e.id}
               className="flex items-center gap-3 rounded bg-neutral-800 px-3 py-2"
