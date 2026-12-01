@@ -2457,6 +2457,58 @@ do
         "clicking the picked category again searches everything")
     A.Refresh()
     check(F.browse.cats.selected == nil, "and no category is highlighted")
+    -- The game's third level: Weapons > Two-Handed > Two-Handed Maces
+    local function catRow(name)
+        for _, r in ipairs(F.browse.cats.data or {}) do
+            if strip(r.name):gsub("^%s+", "") == name then return r end
+        end
+    end
+    F.browse.cats.onClick(catRow("Weapons")); M.advance(5); A.Refresh()
+    check(catRow("Two-Handed") and not catRow("Two-Handed Maces"), "Weapons opens One/Two-Handed, not their own lists yet")
+    F.browse.cats.onClick(catRow("Two-Handed")); M.advance(5); A.Refresh()
+    local maces = catRow("Two-Handed Maces")
+    check(maces and catRow("Two-Handed Axes"), "Two-Handed opens Axes, Maces... like the game's auction house")
+    F.browse.cats.onClick(maces); M.advance(5); A.Refresh()
+    check(M.lastBrowse.itemClassFilters and #M.lastBrowse.itemClassFilters == 1
+        and M.lastBrowse.itemClassFilters[1].subClassID == 5 and catRow("Two-Handed Maces")
+        and F.browse.cats.selected == catRow("Two-Handed Maces").key, "picking Maces searches only maces and stays highlighted")
+    -- A random-suffix item ("of the Bear") gets its real stats in the tooltip
+    local allKeyed, shownKey = true, nil
+    for _, row in ipairs(F.browse.results.data or {}) do
+        if row.r and row.itemKey ~= row.r.key then allKeyed = false end
+    end
+    local oldSetKey = GameTooltip.SetItemKey
+    GameTooltip.SetItemKey = function(_, id, lvl, suffix) shownKey = { id, lvl, suffix }; GameTooltip:AddLine("x") end
+    local firstRow = F.browse.results.rows and F.browse.results.rows[1]
+    if firstRow and firstRow:GetScript("OnEnter") then firstRow:GetScript("OnEnter")(firstRow) end
+    GameTooltip.SetItemKey = oldSetKey
+    check(allKeyed and shownKey and firstRow.d and shownKey[1] == firstRow.d.itemKey.itemID
+        and shownKey[3] == firstRow.d.itemKey.itemSuffix,
+        "browse rows show the game's own item-key tooltip (suffix stats, Pawn and Auctionator hook it)")
+    -- Random-suffix versions keep prices of their own
+    do
+        local plain = C_Item.GetItemNameByID(12345)
+        local vk = ns.VariantKey(12345, plain .. " of the Bear")
+        check(vk == "12345:" .. plain .. " of the Bear" and ns.VariantKey(12345, plain) == nil,
+            "a suffix version gets its own price key, the plain item doesn't")
+        local baseUsual = ns.UsualPrice(12345)
+        ns.RecordPrices({}, false, { [vk] = { p = 5000, q = 2 } })
+        check(ns.AHPrice(vk) == 5000 and ns.UsualPrice(vk) == 5000 and ns.UsualPrice(12345) == baseUsual,
+            "its scan price is recorded apart from the plain item's")
+        local oldInfo = C_AuctionHouse.GetItemKeyInfo
+        C_AuctionHouse.GetItemKeyInfo = function(key)
+            local info = oldInfo(key)
+            if info and (key.itemSuffix or 0) ~= 0 then info.itemName = info.itemName .. " of the Bear" end
+            return info
+        end
+        check(A.PriceKeyFor(12345, { itemID = 12345, itemLevel = 10, itemSuffix = 7 }) == vk
+            and A.PriceKeyFor(12345, { itemID = 12345, itemLevel = 10, itemSuffix = 0 }) == 12345,
+            "a browse row for the suffix version is judged by the suffix version's price")
+        C_AuctionHouse.GetItemKeyInfo = oldInfo
+        ns.R().variantPrices[vk] = nil
+    end
+    F.browse.cats.onClick(catRow("Weapons")); M.advance(5)
+    F.browse.cats.onClick(A.BUY.category); M.advance(5); A.Refresh()
     F.browse.search:SetText("")
 
     -- Deals
@@ -3953,11 +4005,39 @@ do
     M.shift = true
     local tin = buttonFor(0, 4)
     tin._scripts.OnClick(tin, "RightButton")
-    check(BU.IsMarked(2771), "Shift+right-click marks a stack for the banker")
+    check(MB.IsSlotMarked(0, 4, 2771) and not BU.IsMarked(2771) and tin.fgMark:IsShown(),
+        "Shift+right-click marks just that stack for the banker, not every copy of the item")
+    local markedLine
+    local picksBefore = ns.db.opts.postPick
+    ns.db.opts.postPick = { [2771] = false } -- not auction stock: only the mark sends it
+    for _, l in ipairs(MB.PlanBanker().lines) do if l.reason == "marked" then markedLine = l end end
+    ns.db.opts.postPick = picksBefore
+    check(markedLine and markedLine.id == 2771 and #markedLine.stacks == 1
+        and markedLine.stacks[1].bag == 0 and markedLine.stacks[1].slot == 4,
+        "quick-send mails exactly the marked stack")
+    MB.Data().slotMarks[ns.charKey]["0:4"] = 2770
+    check(not MB.IsSlotMarked(0, 4, 2771), "a mark doesn't follow a different item into that slot")
+    MB.PruneSlotMarks(select(2, MB.ScanBags()))
+    check(MB.CountSlotMarks() == 0, "and it's dropped when the mailbox looks at your bags")
+    tin._scripts.OnClick(tin, "RightButton")
     StackSplitFrame:Show()
     buttonFor(0, 4)._scripts.OnClick(buttonFor(0, 4), "RightButton")
-    check(not BU.IsMarked(2771) and not StackSplitFrame:IsShown(), "and again unmarks it (the stack-split box the game opens is shut)")
+    check(not MB.IsSlotMarked(0, 4, 2771) and not BU.IsMarked(2771) and not StackSplitFrame:IsShown(),
+        "and again unmarks it (the stack-split box the game opens is shut)")
     M.shift = false
+    -- Ctrl+right-click: don't auction it
+    local savedPicks = ns.db.opts.postPick
+    ns.db.opts.postPick = nil
+    M.ctrl = true
+    tin._scripts.OnClick(tin, "RightButton")
+    check(ns.db.opts.postPick[2771] == false and BU.IsNoSell(2771) and buttonFor(0, 4).fgNoSell:IsShown()
+        and not ns.Poster.IsPicked(2771, true),
+        "Ctrl+right-click marks it not to be put on the auction house")
+    buttonFor(0, 4)._scripts.OnClick(buttonFor(0, 4), "RightButton")
+    check(ns.db.opts.postPick[2771] == nil and not buttonFor(0, 4).fgNoSell:IsShown() and ns.Poster.IsPicked(2771, true),
+        "Ctrl+right-click again goes back to the usual advice")
+    M.ctrl = false
+    ns.db.opts.postPick = savedPicks
     local texts = {}
     for _, r in ipairs(BU.ItemRows({ id = 2770, live = true })) do texts[#texts + 1] = strip(r.text) end
     check(table.concat(texts, "|"):find("Never mail this", 1, true), "the item menu offers Never mail: " .. table.concat(texts, " | "))

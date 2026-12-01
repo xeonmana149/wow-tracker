@@ -10,11 +10,51 @@
 --     h = { [dayNumber] = lowest price that day },   -- about 3 weeks of history
 -- }
 -- Plus what vendors charge, learned whenever you open a vendor window.
+--
+-- Random-suffix gear (2026-11-29): each variant also gets its own record in
+-- variantPrices["ID:Full Name"] (e.g. "2070:Birchwood Maul of the Bear"),
+-- same shape, so it's compared with its own kind, not the plain item.
+-- Every price function below takes either an item ID or such a key.
 
 local _, ns = ...
 local floor, max = math.floor, math.max
 
 local HISTORY_DAYS = 21
+
+-- The record for an item ID, or for a variant key ("ID:Full Name").
+local function priceRecord(key)
+    local R = ns.R()
+    if type(key) == "string" then
+        return type(R.variantPrices) == "table" and R.variantPrices[key] or nil
+    end
+    return R.prices[key]
+end
+-- The item ID behind a price key.
+local function baseID(key)
+    if type(key) == "string" then
+        return tonumber(key:match("^(%d+):"))
+    end
+    return key
+end
+ns.PriceBaseID = baseID
+
+-- The variant key for one of a random-suffix item's versions, from its full
+-- name ("Birchwood Maul of the Bear"), or nil for the plain item.
+function ns.VariantKey(id, name)
+    if type(id) ~= "number" or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local plain = C_Item and C_Item.GetItemNameByID and ns.try(C_Item.GetItemNameByID, id)
+    if type(plain) ~= "string" or plain == "" or plain == name then
+        return nil
+    end
+    return id .. ":" .. name
+end
+-- The same from an item link (its [name]).
+function ns.VariantKeyFromLink(id, link)
+    local name = type(link) == "string" and link:match("|h%[(.-)%]|h")
+    return name and ns.VariantKey(id, name) or nil
+end
 
 local function today()
     return floor(time() / 86400)
@@ -27,7 +67,7 @@ ns.Today = today
 
 -- Lowest price currently on the auction house, or nil if none are listed.
 function ns.AHPrice(id)
-    local r = ns.R().prices[id]
+    local r = priceRecord(id)
     if r and r.p and (r.q or 0) > 0 then
         return r.p, r.q, r.t
     end
@@ -50,7 +90,7 @@ end
 
 -- Last price we ever saw, even if nobody is selling it right now.
 function ns.LastPrice(id)
-    local r = ns.R().prices[id]
+    local r = priceRecord(id)
     if r and r.p then
         return r.p, r.t
     end
@@ -76,7 +116,7 @@ end
 
 -- The middle of the daily lows we have on record. Returns price, daysOfData.
 function ns.UsualPrice(id)
-    local r = ns.R().prices[id]
+    local r = priceRecord(id)
     if not r or not r.h then
         return nil, 0
     end
@@ -166,6 +206,7 @@ local function oddForVendorItem(id, price)
 end
 
 function ns.Suspicious(id, price)
+    id = baseID(id)
     if not id or not price or price <= 0 then
         return nil
     end
@@ -187,7 +228,7 @@ function ns.Suspicious(id, price)
 end
 
 function ns.PriceDoubt(id)
-    local r = ns.R().prices[id]
+    local r = priceRecord(id)
     if not r or not r.h then
         return nil
     end
@@ -336,8 +377,19 @@ end)
 -- the only time it is safe to conclude "everything else is sold out".
 ----------------------------------------------------------------------
 
-function ns.RecordPrices(found, complete)
-    local prices = ns.R().prices
+local recordInto
+-- variants (optional): the same for random-suffix versions, by variant key.
+function ns.RecordPrices(found, complete, variants)
+    local R = ns.R()
+    recordInto(R.prices, found, complete)
+    if type(variants) == "table" then
+        if type(R.variantPrices) ~= "table" then R.variantPrices = {} end
+        recordInto(R.variantPrices, variants, complete)
+    end
+    ns.nameIndexDirty = true
+end
+
+recordInto = function(prices, found, complete)
     local now, day = time(), today()
     for id, s in pairs(found) do
         local r = prices[id]
@@ -368,7 +420,6 @@ function ns.RecordPrices(found, complete)
             end
         end
     end
-    ns.nameIndexDirty = true
 end
 
 -- How many different items have a live price, for the status line.

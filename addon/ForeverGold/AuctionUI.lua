@@ -70,7 +70,20 @@ local function tip(self)
         return
     end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if d.link and GameTooltip.SetHyperlink then
+    -- itemKey: the exact item a browse row stands for, its random suffix
+    -- included ("of the Bear"). Shown the game's own way (SetItemKey, as
+    -- its auction house does), which Pawn and Auctionator hook, so the
+    -- tooltip has the real stats and upgrade scores (2026-11-29).
+    local key = not d.link and d.itemKey
+    local shown = key and GameTooltip.SetItemKey and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID,
+        key.itemLevel or 0, key.itemSuffix or 0)
+    if shown and GameTooltip.NumLines then
+        local ok, n = pcall(GameTooltip.NumLines, GameTooltip)
+        shown = not (ok and tonumber(n) == 0)
+    end
+    if shown then
+        -- shown
+    elseif d.link and GameTooltip.SetHyperlink then
         pcall(GameTooltip.SetHyperlink, GameTooltip, d.link)
     elseif d.id then
         pcall(GameTooltip.SetItemByID, GameTooltip, d.id)
@@ -165,7 +178,7 @@ local function newTable(parent, w, h, cols)
         end
         if r.d.id and IsShiftKeyDown and IsShiftKeyDown() then
             local _, link = ns.try(C_Item.GetItemInfo, r.d.id)
-            link = r.d.link or link
+            link = r.d.link or A.KeyLink(r.d.itemKey) or link
             if link and ChatEdit_InsertLink then
                 pcall(ChatEdit_InsertLink, link)
             end
@@ -470,10 +483,34 @@ local function qualityFilters()
     return out
 end
 
+-- The real link for an auction item key with a random suffix ("of the
+-- Bear"), from the game's tooltip data, for shift-clicking into chat.
+local function keyLink(key)
+    local suffix = type(key) == "table" and tonumber(key.itemSuffix)
+    if not (suffix and suffix ~= 0 and key.itemID) or not (C_TooltipInfo and C_TooltipInfo.GetItemKey) then
+        return nil
+    end
+    local info = ns.try(C_TooltipInfo.GetItemKey, key.itemID, key.itemLevel or 0, suffix)
+    return type(info) == "table" and type(info.hyperlink) == "string" and info.hyperlink or nil
+end
+A.KeyLink = keyLink
+
 local function keyInfo(key)
     local info = key and ns.try(AH.GetItemKeyInfo, key)
     return type(info) == "table" and info or nil
 end
+
+-- The price key for an auction item key: a random-suffix version ("of the
+-- Bear") is judged by its own prices, not the plain item's (2026-11-29).
+local function priceKeyFor(id, key, info)
+    if type(key) == "table" and (key.itemSuffix or 0) ~= 0 then
+        info = info or keyInfo(key)
+        local vkey = info and ns.VariantKey(id, info.itemName)
+        if vkey then return vkey end
+    end
+    return id
+end
+A.PriceKeyFor = priceKeyFor
 
 local function buyMsg(text)
     BUY.message = text
@@ -699,7 +736,8 @@ function A.OpenItem(r, keepMessage)
         A.HideOverpay()
     end
     BUY.mode = "item"
-    BUY.item = { id = r.id, key = key, commodity = commodity and true or false, link = info and info.battlePetLink }
+    BUY.item = { id = r.id, key = key, commodity = commodity and true or false, link = info and info.battlePetLink,
+        priceKey = priceKeyFor(r.id, r.key, info) }
     BUY.listings = nil
     BUY.sel = nil
     BUY.qty = 1
@@ -1004,7 +1042,7 @@ function A.Buy(confirmed)
         local b = BUY.buy
         if b and b.state == "quoted" then
             if not confirmed then
-                local o = A.Overpay(item.id, (b.total or 0) / max(1, b.qty), b.qty)
+                local o = A.Overpay(item.priceKey or item.id, (b.total or 0) / max(1, b.qty), b.qty)
                 if o and A.AskOverpay(o, item.id, b) then
                     return
                 end
@@ -1057,7 +1095,7 @@ function A.Buy(confirmed)
         return
     end
     if not confirmed then
-        local o = A.Overpay(item.id, l.p, l.q)
+        local o = A.Overpay(item.priceKey or item.id, l.p, l.q)
         if o and A.AskOverpay(o, item.id, l) then
             return
         end
@@ -1177,6 +1215,16 @@ local function categoryList()
                 for j, s in ipairs(c.subCategories) do
                     out[#out + 1] = { name = "   " .. s.name, filters = s.filters, implicitFilter = s.implicitFilter,
                         top = i, sub = j }
+                    -- The game's third level (2026-11-29): Two-Handed opens
+                    -- Axes, Maces, Swords, Polearms, Staves.
+                    if A.openSub == j and type(s.subCategories) == "table" then
+                        for k, ss in ipairs(s.subCategories) do
+                            if type(ss) == "table" and ss.name then
+                                out[#out + 1] = { name = "      " .. ss.name, filters = ss.filters,
+                                    implicitFilter = ss.implicitFilter, top = i, sub = j, subsub = k }
+                            end
+                        end
+                    end
                 end
             end
         end
@@ -1293,15 +1341,19 @@ local function buildBrowse(f)
             return
         end
         local cur = picked()
-        if cur and cur.top == d.top and cur.sub == d.sub then
+        if cur and cur.top == d.top and cur.sub == d.sub and cur.subsub == d.subsub then
             if d.sub == nil then
-                A.openCategory = nil
+                A.openCategory, A.openSub = nil, nil
+            elseif d.subsub == nil then
+                A.openSub = nil
             end
             A.Search(p.search:GetText() or "", nil)
             return
         end
         if d.sub == nil then
-            A.openCategory = d.top
+            A.openCategory, A.openSub = d.top, nil
+        elseif d.subsub == nil then
+            A.openSub = d.sub
         end
         A.Search(p.search:GetText() or "", d)
     end
@@ -1952,7 +2004,7 @@ local function refreshBrowse()
         c.key = "cat" .. i
         c.cells = { name = c.name }
         if (c.deals and BUY.category == "deals") or (type(BUY.category) == "table" and BUY.category.top == c.top
-            and BUY.category.sub == c.sub) then
+            and BUY.category.sub == c.sub and BUY.category.subsub == c.subsub) then
             p.cats.selected = c.key
         end
         cats[i] = c
@@ -2006,11 +2058,12 @@ local function refreshBrowse()
             local i = #rows + 1
             local info = r.key and keyInfo(r.key)
             local name = (info and info.itemName) or ns.ItemName(r.id)
-            local usual = usualText(r.id)
+            local pkey = priceKeyFor(r.id, r.key, info)
+            local usual = usualText(pkey)
             local vs, pct = versus(r.price, usual)
             local vendor = ns.VendorSell(r.id)
             local hint
-            local doubt = ns.PriceDoubt(r.id)
+            local doubt = ns.PriceDoubt(pkey)
             if vendor and r.price and vendor > r.price and verifiedBuyout(r, info) then
                 vs = "|cff40e060Vendor pays " .. ns.StripCodes(ns.Money(vendor)) .. "|r"
                 hint = "A vendor pays " .. ns.StripCodes(ns.Money(vendor)) .. " each, more than the "
@@ -2040,7 +2093,7 @@ local function refreshBrowse()
             end
             local sells = ns.SaleText and ns.SaleText(r.id, true) or ""
             rows[i] = {
-                key = "r" .. i, id = r.id, icon = info and info.iconFileID, r = r,
+                key = "r" .. i, id = r.id, itemKey = r.key, icon = info and info.iconFileID, r = r,
                 cells = { name = name .. (r.mine and (GREY .. "  (yours)|r") or ""),
                     qty = r.qty and r.qty > 0 and ns.Commas(r.qty) or "-",
                     price = r.price and ns.Money(r.price) or "-",
@@ -2069,9 +2122,9 @@ local function refreshBrowse()
     local id = item.id
     local rows = {}
     local vendor = ns.VendorSell(id)
-    local usual = usualText(id)
+    local usual = usualText(item.priceKey or id)
     -- A usual price built from nonsense listings isn't compared with.
-    local doubt = ns.PriceDoubt(id)
+    local doubt = ns.PriceDoubt(item.priceKey or id)
     if doubt then
         usual = nil
     end
@@ -2255,7 +2308,7 @@ local function refreshBrowse()
         end
         local total, enough = commodityCost(BUY.qty)
         if b and b.state == "quoted" then
-            local o = A.Overpay(item.id, (b.total or 0) / max(1, b.qty), b.qty)
+            local o = A.Overpay(item.priceKey or item.id, (b.total or 0) / max(1, b.qty), b.qty)
             box.cost:SetText((o and ("|cffff7070" .. o.pct .. "% over the usual price|r\n") or "")
                 .. "Price confirmed: " .. ns.Money(b.total or 0) .. " for " .. b.qty
                 .. GREY .. " (" .. ns.StripCodes(ns.Money(floor((b.total or 0) / max(1, b.qty)))) .. " each)|r")
@@ -2284,7 +2337,7 @@ local function refreshBrowse()
             box.buy:SetDisabled(true)
         elseif l and l.aid and not l.mine then
             local odd = ns.Suspicious(item.id, l.p)
-            local o = not odd and A.Overpay(item.id, l.p, l.q)
+            local o = not odd and A.Overpay(item.priceKey or item.id, l.p, l.q)
             box.cost:SetText((odd and ("|cffff7070Suspicious price - almost certainly gold changing hands, not a real"
                 .. " sale.|r\n") or "") .. (o and ("|cffff7070" .. o.pct .. "% over the usual price|r\n") or "")
                 .. l.q .. " for " .. ns.Money(l.buyout or 0))
@@ -2762,7 +2815,7 @@ end
 
 ns.Listen("AH_SHOW", function()
     BUY.mode, BUY.item, BUY.buy, BUY.message = "list", nil, nil, nil
-    BUY.category, BUY.deals, A.openCategory = nil, nil, nil
+    BUY.category, BUY.deals, A.openCategory, A.openSub = nil, nil, nil, nil
     if A.UsingOurs() then
         A.Open()
         -- The game shows its own window a moment later; hide it again then.

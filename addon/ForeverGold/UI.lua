@@ -4692,8 +4692,16 @@ local function addTooltipLines(tooltip, data)
     local n = stackCount(tooltip, id, data)
     local R = ns.R()
     local by = R.lastScanBy and (" by " .. R.lastScanBy) or ""
-    local price, listed, when = ns.AHPrice(id)
-    local last, lastT = ns.LastPrice(id)
+    -- A random-suffix version ("of the Bear") with prices of its own shows
+    -- those, not the plain item's (2026-11-29).
+    local pkey = id
+    local vkey = ns.VariantKeyFromLink and ns.VariantKeyFromLink(id, data.hyperlink
+        or (tooltip.GetItem and select(2, pcall(function() return select(2, tooltip:GetItem()) end))))
+    if vkey and ns.LastPrice(vkey) then
+        pkey = vkey
+    end
+    local price, listed, when = ns.AHPrice(pkey)
+    local last, lastT = ns.LastPrice(pkey)
     if price then
         tooltip:AddDoubleLine("|cffffd100Auction|r  " .. GREY .. listed .. " listed|r", ns.Money(price))
         stackTotal(tooltip, n, price)
@@ -4703,7 +4711,7 @@ local function addTooltipLines(tooltip, data)
         stackTotal(tooltip, n, last)
         tooltip:AddLine(GREY .. "Last seen " .. agoColored(lastT) .. by .. "|r")
     end
-    if (price or last) and (ns.Suspicious(id, price or last) or ns.PriceDoubt(id)) then
+    if (price or last) and (ns.Suspicious(id, price or last) or ns.PriceDoubt(pkey)) then
         tooltip:AddLine("|cffff7070Suspicious auction price|r - looks like gold changing hands, not what it's worth.", 1, 1, 1, true)
     end
     -- A fresher (or the only) price from another of your characters.

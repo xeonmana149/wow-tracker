@@ -288,9 +288,10 @@ bags keeps working.
   Each special bag also sits on its own row(s) under the main grid, named in
   its colour (Settings, or right-click the bag, mixes them back in).
 - **Your items are the game's own buttons**: click, drag and drop, right-click
-  to use, Shift-click to link, all as usual. Shift+right-click one to mark it
-  for your banker (again to unmark); Alt+right-click one for Forever Gold's
-  actions.
+  to use, Shift-click to link, all as usual. Shift+right-click one to mark
+  just that stack for your banker (again to unmark); Ctrl+right-click one so it
+  isn't put on the auction house when you post (again to undo; it shows a red
+  cross); Alt+right-click one for Forever Gold's actions.
 - **Item glows** (each in Settings) - an edge glow by quality (green, blue,
   purple...), gold for quest items, one for equipment set items, and red with
   a faded icon for gear you can't use. Glow brightness sets how strong they
@@ -315,8 +316,11 @@ bags keeps working.
 - **The guild bank** - each visit saves every guild bank tab you can see. The
   Guild bank tab down the side (or "Guild bank" in the character list) opens
   it in the bank window, tab by tab, whenever you like.
-- **Banker marks** - "To banker" on an item adds a mail rule that sends all of
-  it to your banker (Send mail at a mailbox). Marked stacks show a letter, and
+- **Banker marks** - Shift+right-click marks one stack: quick-send mails that
+  stack only, and the mark goes if that slot then holds something else.
+  "To banker" in the item menu adds a mail rule that sends all of it to your
+  banker (Send mail at a mailbox); Shift+right-click on such an item takes
+  the rule off. Marked stacks show a letter, and
   the footer counts them. Taking the mark off also keeps the item away from
   your banker by any group rule or quick-send pick (its own item rule still
   works; marking it again lifts this). "Never mail this" keeps it out of

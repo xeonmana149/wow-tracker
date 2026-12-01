@@ -80,6 +80,23 @@ local function addListing(id, price, qty, isBuyout, key)
     end
 end
 
+-- A random-suffix version's own price ("ID:Full Name", see Prices.lua).
+local function addVariant(key, price, qty, isBuyout)
+    if not key or not price or price <= 0 then
+        return
+    end
+    scan.vagg = scan.vagg or {}
+    local a = scan.vagg[key]
+    qty = qty or 0
+    if not a then
+        scan.vagg[key] = { p = price, q = qty, c = qty, b = isBuyout or nil }
+    else
+        a.q = a.q + qty
+        if qty > a.c then a.c = qty end
+        if price < a.p then a.p = price end
+    end
+end
+
 local finish, startBrowse
 
 ----------------------------------------------------------------------
@@ -148,7 +165,7 @@ local function processReplicate()
         scan.arrived = GetTime() - (scan.asked or GetTime())
     end
     scan.gotList = true
-    scan.agg, scan.count = {}, 0
+    scan.agg, scan.count, scan.vagg = {}, 0, {}
     scan.auctions = n
     scan.passes = (scan.passes or 0) + 1
     local i, missing = 0, 0
@@ -164,13 +181,28 @@ local function processReplicate()
         local t0 = clock and clock() or 0
         local done = 0
         local get = AH.GetReplicateItemInfo
+        scan.plainNames = scan.plainNames or {}
+        local plainName = scan.plainNames
+        local nameOf = C_Item and C_Item.GetItemNameByID
         while i < n do
-            local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = get(i)
+            local name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = get(i)
             i = i + 1
             done = done + 1
             if itemID and itemID > 0 then
                 if buyout and buyout > 0 and count and count > 0 then
                     addListing(itemID, buyout / count, count, true)
+                    -- A random-suffix version: its name isn't the plain one.
+                    if name and name ~= "" and nameOf then
+                        local plain = plainName[itemID]
+                        if plain == nil then
+                            local ok, nm = pcall(nameOf, itemID)
+                            plain = ok and type(nm) == "string" and nm or false
+                            plainName[itemID] = plain
+                        end
+                        if plain and plain ~= name then
+                            addVariant(itemID .. ":" .. name, buyout / count, count, true)
+                        end
+                    end
                 end
             else
                 missing = missing + 1
@@ -203,7 +235,7 @@ end
 
 local function startReplicate()
     scan.mode = "replicate"
-    scan.agg, scan.sigs, scan.count = {}, {}, 0
+    scan.agg, scan.sigs, scan.count, scan.vagg, scan.plainNames = {}, {}, 0, {}, {}
     scan.lastProgress = GetTime()
     scan.asked = GetTime()
     scan.repBusy, scan.gotList, scan.passes, scan.done, scan.auctions = false, false, 0, 0, nil
@@ -232,6 +264,11 @@ local function ingest(results)
             if not scan.sigs[sig] then
                 scan.sigs[sig] = true
                 addListing(key.itemID, r.minPrice, r.totalQuantity, false, key)
+                if (key.itemSuffix or 0) ~= 0 then
+                    local info = ns.try(AH.GetItemKeyInfo, key)
+                    local vkey = type(info) == "table" and ns.VariantKey(key.itemID, info.itemName)
+                    if vkey then addVariant(vkey, r.minPrice, r.totalQuantity, false) end
+                end
             end
         end
     end
@@ -289,7 +326,7 @@ end
 
 startBrowse = function()
     scan.mode = "browse"
-    scan.agg, scan.sigs, scan.count = {}, {}, 0
+    scan.agg, scan.sigs, scan.count, scan.vagg = {}, {}, 0, {}
     scan.lastProgress = GetTime()
     scan.lastRequest = GetTime()
     scan.asked = GetTime()
@@ -381,7 +418,7 @@ finish = function(complete, quiet)
     -- Half a fast download is worse than none: an item's cheapest auction
     -- may be in the half that wasn't read. Throw it away.
     if scan.mode == "replicate" and not complete then
-        scan.agg, scan.count = {}, 0
+        scan.agg, scan.count, scan.vagg = {}, 0, {}
     end
     local n = scan.count
     local R = ns.R()
@@ -408,7 +445,7 @@ finish = function(complete, quiet)
     if plausible then
         R.smallScans = 0
     end
-    ns.RecordPrices(scan.agg, plausible)
+    ns.RecordPrices(scan.agg, plausible, scan.vagg)
     if plausible or n >= 300 then
         R.lastScan = time()
         R.lastScanBy = ns.Char().name
@@ -430,7 +467,7 @@ finish = function(complete, quiet)
         passes = scan.mode == "replicate" and scan.passes or nil, note = scan.note, at = time() }
     -- Kept between sessions so /gold debug can say how scans have been going.
     R.lastScanInfo = scan.lastResult
-    scan.agg, scan.sigs = {}, {}
+    scan.agg, scan.sigs, scan.vagg = {}, {}, {}
     local secs = max(1, floor(took + 0.5))
     if plausible then
         ns.Print("prices updated - " .. ns.Commas(n) .. " different items in " .. secs .. " seconds"

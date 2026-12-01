@@ -308,6 +308,27 @@ function P.SetPicked(id, on)
     ns.Fire("POSTER")
 end
 
+-- "Don't auction" (Ctrl+right-click in the bags, 2026-11-27): unticks it in the
+-- post queue and remembers that. Again: back to the usual advice.
+function P.IsNoSell(id)
+    return opts().postPick ~= nil and opts().postPick[id] == false
+end
+
+function P.ToggleNoSell(id)
+    if id == nil then return false end
+    opts().postPick = opts().postPick or {}
+    if opts().postPick[id] == false then
+        opts().postPick[id] = nil
+    else
+        opts().postPick[id] = false
+    end
+    for _, e in ipairs(P.entries) do
+        if e.id == id then e.picked = P.IsPicked(id, e.recommended) end
+    end
+    ns.Fire("POSTER")
+    return opts().postPick[id] == false
+end
+
 -- Everything in your bags that could go on the auction house, recommended
 -- first. Keeps the price checks already done for items still there.
 function P.Rebuild()

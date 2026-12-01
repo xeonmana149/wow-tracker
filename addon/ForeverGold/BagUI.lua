@@ -259,6 +259,39 @@ function BU.ToggleMark(id)
     BU.Refresh()
 end
 
+-- A bag cell is marked if its item has a "send all of it" rule, or (live
+-- bags) that one stack was marked.
+function BU.IsCellMarked(cell)
+    if not (cell and cell.id) then return false end
+    if BU.IsMarked(cell.id) then return true end
+    local mb = MB()
+    return cell.live and mb and mb.IsSlotMarked and mb.IsSlotMarked(cell.bag, cell.slot, cell.id) or false
+end
+
+-- Shift+right-click on a live stack: marks just that stack. If the whole
+-- item is already marked by a rule, the click takes that rule off instead.
+function BU.ToggleCellMark(cell)
+    local mb = MB()
+    if not (mb and cell and cell.id) then return end
+    if BU.IsMarked(cell.id) or not (cell.live and mb.ToggleSlotMark) then
+        BU.ToggleMark(cell.id)
+        return
+    end
+    mb.ToggleSlotMark(cell.bag, cell.slot, cell.id)
+    BU.Refresh()
+end
+
+-- Ctrl+right-click: don't put it on the auction house when you post.
+function BU.IsNoSell(id)
+    return ns.Poster and ns.Poster.IsNoSell and ns.Poster.IsNoSell(id) or false
+end
+
+function BU.ToggleNoSell(id)
+    if not (ns.Poster and ns.Poster.ToggleNoSell and id) then return end
+    ns.Poster.ToggleNoSell(id)
+    BU.Refresh()
+end
+
 local function bankerName()
     local mb = MB()
     local key = mb and mb.BankerKey and mb.BankerKey()
@@ -876,7 +909,7 @@ end
 
 local holders, liveButtons, nameN = {}, {}, 0
 local seen -- hovering new loot (below)
-local HINT = GREY .. "Shift+right-click: send to banker  -  Alt+right-click: more|r"
+local HINT = GREY .. "Shift+right-click: send this stack to banker  -  Ctrl+right-click: don't auction  -  Alt+right-click: more|r"
 
 -- Adds the hint to an item tooltip that belongs to one of our live slots.
 function BU.TooltipHint(tooltip)
@@ -951,6 +984,12 @@ local function overlays(b)
     b.fgMark:SetTexture(MAIL_ICON)
     b.fgMark:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.fgMark:Hide()
+    -- Don't auction: a small red cross bottom-left.
+    b.fgNoSell = b:CreateTexture(nil, "OVERLAY", nil, 6)
+    b.fgNoSell:SetSize(12, 12)
+    b.fgNoSell:SetPoint("BOTTOMLEFT", 2, 2)
+    b.fgNoSell:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+    b.fgNoSell:Hide()
     -- what the item is: quality, quest, equipment set or can't-use colour
     b.fgColor = edgeGlow(b, b, "OVERLAY", 2, 8)
     -- junk: a little gold coin in the corner
@@ -1055,7 +1094,8 @@ local function liveButton(V, bag, slot)
         end
     end
     overlays(b)
-    -- Shift+right-click: send to banker. Alt+right-click: Forever Gold's actions.
+    -- Shift+right-click: send this stack to banker. Ctrl+right-click: don't auction.
+    -- Alt+right-click: Forever Gold's actions.
     -- (A plain right-click still uses it - that's the game's own click.)
     b:HookScript("OnClick", function(self, which)
         local c = self.fgCell
@@ -1067,9 +1107,11 @@ local function liveButton(V, bag, slot)
         if which ~= "RightButton" or not (c and c.id) then
             return
         end
-        if IsShiftKeyDown and IsShiftKeyDown() then
+        if IsControlKeyDown and IsControlKeyDown() and not (IsShiftKeyDown and IsShiftKeyDown()) then
+            BU.ToggleNoSell(c.id)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then
             closeSplit(self)
-            BU.ToggleMark(c.id)
+            BU.ToggleCellMark(c)
         elseif IsAltKeyDown and IsAltKeyDown() then
             BU.ItemMenu(self, c)
         end
@@ -1145,13 +1187,18 @@ local function savedButton(V)
         else
             GameTooltip:SetItemByID(c.id)
         end
-        GameTooltip:AddLine(GREY .. "Click: Forever Gold actions  -  Shift+right-click: send to banker|r")
+        GameTooltip:AddLine(GREY .. "Click: Forever Gold actions  -  Shift+right-click: send to banker  -  Ctrl+right-click: don't auction|r")
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", untip)
     b:SetScript("OnClick", function(self, which)
         local c = self.fgCell
         if not (c and c.id) then
+            return
+        end
+        if which == "RightButton" and IsControlKeyDown and IsControlKeyDown()
+            and not (IsShiftKeyDown and IsShiftKeyDown()) then
+            BU.ToggleNoSell(c.id)
             return
         end
         if which == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown() and ns.AuctionUI
@@ -1622,7 +1669,8 @@ local function placeRow(V, list, y, q)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", body, "TOPLEFT", x, cy)
             b:Show()
-            b.fgMark:SetShown(cell.id ~= nil and BU.IsMarked(cell.id))
+            b.fgMark:SetShown(BU.IsCellMarked(cell))
+            b.fgNoSell:SetShown(cell.id ~= nil and BU.IsNoSell(cell.id))
             b.fgDim:SetShown(not matches(cell, q))
             -- junk: grayed out and toned down
             b.fgJunk:SetShown(cell.junk == true and not b.fgDim:IsShown())
@@ -2116,7 +2164,7 @@ local function refreshView(V)
             end
         elseif c.id then
             used = used + 1
-            if BU.IsMarked(c.id) then
+            if BU.IsCellMarked(c) then
                 marked = marked + 1
             end
         else

@@ -508,6 +508,48 @@ function MB.SetBankerBlocked(id, on)
     ns.Fire("MAIL")
 end
 
+-- Marks on single stacks (2026-11-27: "only have it mean that particular
+-- slot/item and not every version of that item"). Shift+right-click in the
+-- bags marks that one stack; quick-send mails exactly the marked stacks.
+-- Per character: ["bag:slot"] = itemID. A mark whose slot now holds
+-- something else is dropped.
+local function slotMarks()
+    local d = D()
+    if type(d.slotMarks) ~= "table" then d.slotMarks = {} end
+    local key = ns.charKey or "?"
+    if type(d.slotMarks[key]) ~= "table" then d.slotMarks[key] = {} end
+    return d.slotMarks[key]
+end
+
+function MB.IsSlotMarked(bag, slot, id)
+    if bag == nil or slot == nil or id == nil then return false end
+    return slotMarks()[bag .. ":" .. slot] == id
+end
+
+function MB.ToggleSlotMark(bag, slot, id)
+    if bag == nil or slot == nil or id == nil then return false end
+    local marks, k = slotMarks(), bag .. ":" .. slot
+    if marks[k] == id then marks[k] = nil else marks[k] = id end
+    ns.Fire("MAIL")
+    return marks[k] ~= nil
+end
+
+function MB.CountSlotMarks()
+    local n = 0
+    for _ in pairs(slotMarks()) do n = n + 1 end
+    return n
+end
+
+-- Drops marks whose slot is empty or holds another item (`all` from ScanBags).
+function MB.PruneSlotMarks(all)
+    local here = {}
+    for _, s in ipairs(all or {}) do here[s.bag .. ":" .. s.slot] = s.id end
+    local marks = slotMarks()
+    for k, id in pairs(marks) do
+        if here[k] ~= id then marks[k] = nil end
+    end
+end
+
 local function toBanker(r)
     return r.to == "banker" or (r.to ~= nil and r.to == MB.BankerKey())
 end
@@ -859,7 +901,7 @@ function MB.PlanBanker()
         return plan
     end
     local bankerName = MB.NameOf(banker)
-    local items = MB.ScanBags()
+    local items, all = MB.ScanBags()
     local alloc = MB.Allocate(items)
     local reserved = MB.CraftReserved()
     local stock = MB.AuctionStock()
@@ -898,6 +940,31 @@ function MB.PlanBanker()
                     l.reason = why
                     plan.lines[#plan.lines + 1] = l
                 end
+            end
+        end
+    end
+    -- Stacks you marked one by one go too, whatever the rules say.
+    MB.PruneSlotMarks(all)
+    local inPlan, marked = {}, {}
+    for _, l in ipairs(plan.lines) do
+        for _, s in ipairs(l.stacks or {}) do inPlan[s.bag .. ":" .. s.slot] = true end
+    end
+    for _, s in ipairs(all) do
+        if MB.IsSlotMarked(s.bag, s.slot, s.id) and not inPlan[s.bag .. ":" .. s.slot] then
+            if s.why then
+                plan.skipped[#plan.skipped + 1] = { id = s.id, why = s.why }
+            else
+                local l = marked[s.id]
+                if not l then
+                    local e = items[s.id]
+                    l = lineFrom({ id = s.id, to = banker, toName = bankerName, qty = 0, total = e.total,
+                        mailable = e.mailable, keep = 0, sendable = e.mailable, stacks = {}, why = e.why }, 0)
+                    l.reason = "marked"
+                    marked[s.id] = l
+                    plan.lines[#plan.lines + 1] = l
+                end
+                l.stacks[#l.stacks + 1] = s
+                l.qty = l.qty + s.count
             end
         end
     end
@@ -1806,6 +1873,10 @@ end
 -- What the bags and gold say about a mail whose answer never came.
 local function reconcile(op)
     local s = op.ship
+    -- What the game said while we waited (2026-12-01: a send that never got
+    -- an answer gave no reason), added to every outcome below.
+    local said = op.errors and #op.errors > 0 and (" The game said: \"" .. table.concat(op.errors, "\", \"") .. "\".") or ""
+    local status, text = (function()
     if type(HasSendMailItem) == "function" and #s.atts > 0 then
         local still = true
         for j = 1, #s.atts do
@@ -1831,6 +1902,8 @@ local function reconcile(op)
     end
     return "unclear", "No answer from the server about " .. shipLabel(s) .. ". Check your bags and "
         .. (s.name or "their") .. "'s mailbox before sending again. Nothing was resent."
+    end)()
+    return status, (text or "") .. said
 end
 
 -- The Send button. Must run straight from a click.
@@ -2114,8 +2187,13 @@ ns.On("MAIL_SEND_SUCCESS", function()
 end)
 
 ns.On("UI_ERROR_MESSAGE", function(_, message)
-    if MB.open and type(message) == "string" then
+    if MB.open and type(message) == "string" and not ns.Secret(message) then
         MB.lastError = { text = message, at = GetTime() }
+        local op = Q.op
+        if op and op.kind == "send" then
+            op.errors = op.errors or {}
+            if op.errors[#op.errors] ~= message and #op.errors < 4 then op.errors[#op.errors + 1] = message end
+        end
     end
 end)
 

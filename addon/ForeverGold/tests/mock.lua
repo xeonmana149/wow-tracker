@@ -28,7 +28,7 @@ for _, e in ipairs({ "ADDON_LOADED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBI
     "AUCTION_HOUSE_BROWSE_FAILURE", "REPLICATE_ITEM_LIST_UPDATE", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
     "OWNED_AUCTIONS_UPDATED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
     "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "CURSOR_CHANGED", "TRADE_CLOSED", "PLAYER_MONEY", "SKILL_LINES_CHANGED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
-    "LOOT_READY", "LOOT_OPENED", "NEW_RECIPE_LEARNED", "UNIT_HEALTH", "LOOT_SLOT_CLEARED", "LOOT_CLOSED",
+    "LOOT_READY", "LOOT_OPENED", "CHAT_MSG_LOOT", "NEW_RECIPE_LEARNED", "UNIT_HEALTH", "LOOT_SLOT_CLEARED", "LOOT_CLOSED",
     "MAIL_SHOW", "MAIL_CLOSED", "MERCHANT_CLOSED", "PLAYER_LOGOUT", "AUCTION_HOUSE_AUCTION_CREATED", "PLAYER_DEAD",
     "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_TURNED_IN", "MAP_EXPLORATION_UPDATED" }) do
     KNOWN_EVENTS[e] = true
@@ -252,6 +252,7 @@ function GetPlayerFacing() return M.player.facing end
 function GetCursorPosition() return M.cursorX or 300, M.cursorY or 300 end
 function GetLocale() return "enUS" end
 function IsShiftKeyDown() return M.shift end
+function IsControlKeyDown() return M.ctrl end
 function IsFishingLoot() return M.fishing end
 -- Herbalism rides in the archaeology slot (6) so a test can take it away (M.herbalism = false).
 function GetProfessions() return 1, 2, M.herbalism ~= false and 6 or nil, 3, 4, 5 end
@@ -721,7 +722,13 @@ AuctionHouseUtil = { GetErrorText = function(e)
 end }
 -- The game's category list (Blizzard_AuctionHouseUI)
 AuctionCategories = {
-    { name = "Weapons", filters = { { classID = 2 } }, subCategories = { { name = "Swords", filters = { { classID = 2, subClassID = 7 } } } } },
+    { name = "Weapons", filters = { { classID = 2 } }, subCategories = {
+        { name = "Swords", filters = { { classID = 2, subClassID = 7 } } },
+        { name = "Two-Handed", filters = { { classID = 2, subClassID = 1 }, { classID = 2, subClassID = 5 } }, subCategories = {
+            { name = "Two-Handed Axes", filters = { { classID = 2, subClassID = 1 } } },
+            { name = "Two-Handed Maces", filters = { { classID = 2, subClassID = 5 } } },
+        } },
+    } },
     { name = "Trade Goods", filters = { { classID = 7 } }, subCategories = { { name = "Metal & Stone", filters = { { classID = 7, subClassID = 7 } } } } },
 }
 

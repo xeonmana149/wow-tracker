@@ -1488,6 +1488,8 @@ local function rowsForPlan(plan, inQueue)
             sub = sub .. "  -  you ticked it to sell"
         elseif l.reason == "advice" then
             sub = sub .. "  -  worth auctioning"
+        elseif l.reason == "marked" then
+            sub = sub .. "  -  " .. (#l.stacks == 1 and "the stack you marked" or (#l.stacks .. " stacks you marked"))
         elseif l.reason and l.reason:sub(1, 4) == "cat:" then
             local cat = MB.CAT[l.reason:sub(5)]
             sub = sub .. "  -  " .. (cat and cat.name or "category") .. " (quick-send)"
