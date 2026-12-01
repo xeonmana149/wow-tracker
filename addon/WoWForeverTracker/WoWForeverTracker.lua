@@ -312,8 +312,8 @@ local function collectBasic()
     -- rebuilt by collectBasic), so it only ever counts up from whenever
     -- this version of the addon was first installed - there's no way to
     -- know how many times a character died before that. pvpKills is sent
-    -- too but is currently always 0 - see the note near the bottom of
-    -- this file for why PvP kill tracking is paused.
+    -- too: every kill in the PvP log counts (2026-12-01), from the kills
+    -- already logged when this came in.
     data.deaths = (type(WFTSyncDB) == "table" and WFTSyncDB.deathCount) or 0
     data.pvpKills = (type(WFTSyncDB) == "table" and WFTSyncDB.pvpKillCount) or 0
     -- Total time played, in seconds (2026-09-27, "Addicted" achievement).
@@ -1922,7 +1922,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.22",
+        addonVersion = "1.9.23",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
@@ -2005,6 +2005,17 @@ local function ensureSyncDB()
     -- server's client actually tracks them for us.
     WFTSyncDB.deathCount = WFTSyncDB.deathCount or 0
     WFTSyncDB.pvpKillCount = WFTSyncDB.pvpKillCount or 0
+    -- 2026-12-01 ("fix both, log unknown kills and the count"): the count
+    -- now goes up with every kill logged (addToPvpLog). Starts from the
+    -- kills already in the log, once.
+    if not WFTSyncDB.pvpKillCountFromLog then
+        WFTSyncDB.pvpKillCountFromLog = true
+        local n = 0
+        for _, e in ipairs(type(WFTSyncDB.pvpLog) == "table" and WFTSyncDB.pvpLog or {}) do
+            if type(e) == "table" and e.kind == "kill" then n = n + 1 end
+        end
+        if n > WFTSyncDB.pvpKillCount then WFTSyncDB.pvpKillCount = n end
+    end
     return WFTSyncDB
 end
 
@@ -3184,7 +3195,7 @@ local function cmdCounters()
     local db = ensureSyncDB()
     print("|cffffcc00WFT counters:|r")
     print(("  Deaths: %d"):format(db.deathCount or 0))
-    print(("  PvP kills: %d (tracking paused - see the addon file's notes)"):format(db.pvpKillCount or 0))
+    print(("  PvP kills: %d"):format(db.pvpKillCount or 0))
 end
 
 -- /wft statsprobe - see if this client exposes the game's Statistics pane
@@ -4167,6 +4178,9 @@ local function addToPvpLog(entry)
     entry.t = okT and now or nil
     entry.zone = okZ and zone or nil
     table.insert(db.pvpLog, entry)
+    if entry.kind == "kill" then
+        db.pvpKillCount = (db.pvpKillCount or 0) + 1
+    end
     while #db.pvpLog > PVP_LOG_MAX do
         table.remove(db.pvpLog, 1)
     end
@@ -4611,6 +4625,25 @@ pvpLogFrame.victimForAward = function()
     return pick
 end
 
+-- An honor award with nobody to name still counts as a kill when you're in
+-- combat, or fought or saw an enemy player in the last 30s (2026-12-01) -
+-- a quest or bonus honor comes outside a fight.
+pvpLogFrame.inPvpFight = function()
+    local okT, now = safeCall(_G.GetTime)
+    now = (okT and type(now) == "number") and now or 0
+    for _, e in ipairs({ pvpLogFrame.lastEnemy, pvpLogFrame.lastAttacker, pvpLogFrame.plateGone }) do
+        if type(e) == "table" and type(e.at) == "number" and now - e.at <= 30 then
+            return true
+        end
+    end
+    local okC, fighting = safeCall(_G.UnitAffectingCombat, "player")
+    if okC and fighting == true then
+        return true
+    end
+    local okL, locked = safeCall(_G.InCombatLockdown)
+    return okL and locked == true
+end
+
 -- pcall that keeps the last error in WFTSyncDB.pvpErr for /wft pvplog
 pvpLogFrame.try = function(fn, ...)
     local ok, err = pcall(fn, ...)
@@ -4798,6 +4831,19 @@ pvpLogFrame.onHonor = function(msg)
         local victim = pvpLogFrame.victimForAward()
         if victim then
             recordPvp("kill", victim.guid, victim.name, { honor = honor })
+        elseif pvpLogFrame.inPvpFight() then
+            -- 2026-12-01: in combat the client often hides who died, and
+            -- these were dropped. A kill award mid-fight is still a kill:
+            -- look once more in a second, else log "an unknown player".
+            local function later()
+                local v2 = pvpLogFrame.victimForAward()
+                recordPvp("kill", v2 and v2.guid, v2 and v2.name, { honor = honor })
+            end
+            if type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function" then
+                pcall(_G.C_Timer.After, 1, function() pvpLogFrame.try(later) end)
+            else
+                later()
+            end
         end
         return
     end
@@ -5560,8 +5606,8 @@ end
 -- Blizzard global.
 local syncConfirm
 
-local function syncConfirmButton(parent, text, x, onClick)
-    local b = CreateFrame("Button", nil, parent)
+local function syncConfirmButton(parent, text, x, onClick, template)
+    local b = CreateFrame("Button", nil, parent, template)
     b:SetSize(90, 22)
     b:SetPoint("BOTTOM", parent, "BOTTOM", x, 12)
     local border = b:CreateTexture(nil, "BACKGROUND")
@@ -5577,7 +5623,7 @@ local function syncConfirmButton(parent, text, x, onClick)
     local label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("CENTER")
     label:SetText(text)
-    b:SetScript("OnClick", onClick)
+    if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
 
@@ -5599,12 +5645,25 @@ local function showSyncConfirm()
         text:SetPoint("TOP", f, "TOP", 0, -14)
         text:SetWidth(270)
         text:SetText("Sync now?\n\nThis reloads your game - you'll get a short loading screen inside the dungeon.")
-        syncConfirmButton(f, "Sync", -50, function()
-            f:Hide()
-            if not inCombat() then
-                ReloadUI()
-            end
-        end)
+        -- Inside instances an addon calling ReloadUI() does nothing
+        -- (2026-11-27: "box shows, Sync does nothing"). The Sync button is
+        -- a secure /reload macro button instead, the same as a /reload
+        -- macro on your bars. It's made and set up out of combat only (the
+        -- box only opens out of combat).
+        local ok, sync = pcall(syncConfirmButton, f, "Sync", -50, nil, "SecureActionButtonTemplate")
+        if ok and sync and sync.SetAttribute then
+            sync:RegisterForClicks("AnyUp", "AnyDown")
+            sync:SetAttribute("type", "macro")
+            sync:SetAttribute("macrotext", "/reload")
+            -- hide on the release only: hiding on the press would eat the
+            -- release that the reload fires on (ActionButtonUseKeyDown off)
+            sync:HookScript("OnClick", function(_, _, down) if not down then f:Hide() end end)
+        else
+            syncConfirmButton(f, "Sync", -50, function()
+                f:Hide()
+                if not inCombat() then ReloadUI() end
+            end)
+        end
         syncConfirmButton(f, "Not now", 50, function()
             f:Hide()
         end)
