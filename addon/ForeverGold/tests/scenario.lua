@@ -3585,9 +3585,24 @@ do
     grid.clear:Click()
     check(next(U.form.picks) == nil, "clear selection removes the picked stacks")
     local oldSlots = C_Container.GetContainerNumSlots
-    C_Container.GetContainerNumSlots = function(bag) if bag == 0 then return 80 end return oldSlots(bag) end
+    -- A big inventory fits whole: smaller squares, no scrolling.
+    C_Container.GetContainerNumSlots = function(bag) if bag == 0 then return 16 elseif bag <= 4 then return 24 end return 0 end
     U.Refresh()
-    check(grid.bar:IsShown(), "large inventories show a scroll bar")
+    local shown, lastSlot = 0, nil
+    for _, b in ipairs(grid.slots) do if b:IsShown() then shown = shown + 1; lastSlot = b end end
+    local gw, gh = grid:GetWidth(), grid:GetHeight()
+    local _, lx, ly = lastSlot:GetPoint(1)
+    check(shown == 112 and not grid.bar:IsShown() and grid.slots[1]:GetWidth() < 40
+        and lx + lastSlot:GetWidth() <= gw and -ly + lastSlot:GetHeight() <= gh - 30,
+        "112 bag slots all fit without scrolling, inside the grid: " .. shown .. " at " .. grid.slots[1]:GetWidth() .. "px")
+    check(not (grid.summary:GetText() or ""):find("Scroll", 1, true), "and it doesn't say to scroll")
+    C_Container.GetContainerNumSlots = function(bag) if bag == 0 then return 16 end return oldSlots(bag) end
+    U.Refresh()
+    check(grid.slots[1]:GetWidth() == 40, "a small inventory keeps the big squares")
+    -- Only far more than any real bags fit scrolls.
+    C_Container.GetContainerNumSlots = function(bag) if bag == 0 then return 400 end return oldSlots(bag) end
+    U.Refresh()
+    check(grid.bar:IsShown(), "huge inventories show a scroll bar")
     grid.slots[1]._scripts.OnMouseWheel(grid.slots[1], -1)
     check(grid.offset == 1 and grid.slots[1].stack == nil, "scrolling over an item moves the grid by one row")
     grid._scripts.OnMouseWheel(grid, 1)

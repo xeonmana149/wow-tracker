@@ -1136,26 +1136,46 @@ local SKIP_TEXT = {
 
 -- A compact view of the actual bag slots. These are selection buttons, not
 -- item buttons: clicking selects a stack for the existing mail preview.
+--
+-- The squares shrink to fit every bag slot at once (2026-12-01: "see my
+-- whole inventory without needing to scroll"), from 40 down to MIN_SLOT
+-- pixels. Only bags too big even for that scroll.
+local SLOT_MAX, SLOT_MIN, SLOT_GAP = 40, 22, 3
+
+-- The biggest square size (and its columns and rows) that fits n slots in
+-- a w x h area.
+local function fitSlots(n, w, h)
+    for size = SLOT_MAX, SLOT_MIN, -1 do
+        local cols = floor((w + SLOT_GAP) / (size + SLOT_GAP))
+        local rows = floor((h + SLOT_GAP) / (size + SLOT_GAP))
+        if cols * rows >= n then
+            return size, cols, max(1, math.ceil(n / cols))
+        end
+    end
+    local size = SLOT_MIN
+    return size, floor((w + SLOT_GAP) / (size + SLOT_GAP)), floor((h + SLOT_GAP) / (size + SLOT_GAP))
+end
+
 local function newSendBagGrid(parent)
-    local cols, rows, size, gap = 13, 4, 40, 4
-    local visibleSlots = cols * rows
+    local cols, rows, size, gap = 13, 4, SLOT_MAX, SLOT_GAP
     local grid = CreateFrame("Frame", nil, parent)
     grid:SetSize(LIST_W, H - TOP - FOOT - 190 - 22)
     grid:SetPoint("TOPLEFT", PAD, -190)
     skin(grid, 0.045, 0.043, 0.04, 1, C.panelEdge[1], C.panelEdge[2], C.panelEdge[3], 1)
     grid.slots, grid.offset, grid.data = {}, 0, {}
+    -- The area the squares go in: inside the frame, left of the scroll bar,
+    -- above the selection count.
+    local areaW, areaH = LIST_W - 10 - 22, (H - TOP - FOOT - 190 - 22) - 8 - 32
     local function scroll(delta)
         grid.offset = grid.offset - delta
         grid:Render()
     end
     grid:EnableMouseWheel(true)
     grid:SetScript("OnMouseWheel", function(_, delta) scroll(delta) end)
-    for i = 1, visibleSlots do
+    local function newSlot(i)
         local b = CreateFrame("Button", nil, grid)
-        b:SetSize(size, size)
         b:EnableMouseWheel(true)
         b:SetScript("OnMouseWheel", function(_, delta) scroll(delta) end)
-        b:SetPoint("TOPLEFT", 10 + ((i - 1) % cols) * (size + gap), -8 - floor((i - 1) / cols) * (size + gap))
         skin(b, 0.02, 0.02, 0.02, 1, C.btnEdge[1], C.btnEdge[2], C.btnEdge[3], 0.8)
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetPoint("TOPLEFT", 2, -2)
@@ -1170,6 +1190,7 @@ local function newSendBagGrid(parent)
         local badge = CreateFrame("Frame", nil, b.selected)
         badge:SetSize(17, 17)
         badge:SetPoint("TOPRIGHT", -2, -2)
+        b.badge = badge
         skin(badge, 0.07, 0.06, 0.04, 0.95, C.goldEdge[1], C.goldEdge[2], C.goldEdge[3], 1)
         local check = badge:CreateTexture(nil, "OVERLAY")
         check:SetAllPoints()
@@ -1200,7 +1221,27 @@ local function newSendBagGrid(parent)
         end)
         b:SetScript("OnLeave", untip)
         grid.slots[i] = b
+        return b
     end
+    -- Sizes and places the squares for n bag slots.
+    function grid:Layout(n)
+        local fitRows
+        size, cols, fitRows = fitSlots(n, areaW, areaH)
+        rows = fitRows
+        for i = 1, max(cols * rows, #self.slots) do
+            local b = self.slots[i] or (i <= cols * rows and newSlot(i))
+            if b then
+                b:SetSize(size, size)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", 10 + ((i - 1) % cols) * (size + gap), -8 - floor((i - 1) / cols) * (size + gap))
+                if b.count.SetFontObject then b.count:SetFontObject(size < 32 and "NumberFontNormalSmall" or "NumberFontNormal") end
+                local badge = max(10, floor(size * 0.42 + 0.5))
+                b.badge:SetSize(badge, badge)
+                b.inUse = i <= cols * rows
+            end
+        end
+    end
+    grid:Layout(cols * rows)
     grid.bar = K.scrollBar(grid, function(offset)
         grid.offset = floor(offset + 0.5)
         grid:Render()
@@ -1222,7 +1263,7 @@ local function newSendBagGrid(parent)
         self.summary:SetText(color .. pickedCount .. " / " .. limit .. " stacks selected|r"
             .. (maxOffset > 0 and "  |  Scroll for more" or ""))
         for i, b in ipairs(self.slots) do
-            local data = self.data[self.offset * cols + i]
+            local data = b.inUse and self.data[self.offset * cols + i] or nil
             b:SetShown(data ~= nil)
             b.stack = data and data.stack or nil
             local st = b.stack
@@ -1253,6 +1294,10 @@ local function newSendBagGrid(parent)
             for slot = 1, count do data[#data + 1] = { stack = bySlot[bag .. ":" .. slot] } end
         end
         self.data = data
+        if #data ~= self.laidOut then
+            self.laidOut = #data
+            self:Layout(#data)
+        end
         self:Render()
     end
     return grid
