@@ -203,6 +203,13 @@ create or replace function public.radio_active_window() returns interval
 create or replace function public.radio_provisional_ms() returns integer
   language sql immutable as $$ select 600000 $$;
 
+-- A short silence before each song (2026-12-01: "i also do want the songs to
+-- all sync up properly with other listeners"). Every listener's app sees
+-- the next song during it, loads it, and starts it at the same moment from
+-- its first second - instead of each one loading late and jumping ahead.
+create or replace function public.radio_gap_ms() returns integer
+  language sql immutable as $$ select 6000 $$;
+
 create or replace function public.radio_fail(p_code text, p_message text) returns void
   language plpgsql as $$
 begin
@@ -345,7 +352,7 @@ begin
     requested_by = nx.requested_by,
     curated_position = coalesce(nx.curated_position, s.curated_position),
     instance_id = gen_random_uuid(),
-    started_at = p_start,
+    started_at = p_start + make_interval(secs => public.radio_gap_ms() / 1000.0),
     duration_ms = (select duration_ms from public.radio_tracks where id = nx.track_id),
     queue_rev = s.queue_rev + 1,
     updated_at = now()
