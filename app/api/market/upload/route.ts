@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mergeUpload } from "../../../../lib/marketUser";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
 import { saveUserNodes } from "../../../../lib/sharedNodes";
+import { saveUserScans } from "../../../../lib/sharedScans";
 
 // The tray app sends the Forever Gold addon's webExport table here (your
 // auctions, each character's gold, saved farming trips), signed with the
@@ -41,6 +42,12 @@ export async function POST(req: NextRequest) {
     await saveUserNodes(userId, (body.data as { nodes?: unknown }).nodes);
   } catch (e) {
     console.warn("shared nodes not saved:", e instanceof Error ? e.message : e);
+  }
+  // Your latest auction house scan, for friends whose prices are older (lib/sharedScans.ts).
+  try {
+    await saveUserScans(userId, (body.data as { scans?: unknown }).scans);
+  } catch (e) {
+    console.warn("shared scans not saved:", e instanceof Error ? e.message : e);
   }
   return NextResponse.json({ ok: true, chars: Object.keys(f.chars).length, sessions: f.sessions.length });
 }

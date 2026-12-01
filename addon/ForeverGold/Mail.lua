@@ -1283,11 +1283,22 @@ local function stillInMail(fp, what, id)
 end
 
 local collectStep
+local stopSending
 
 local function finishCollect(kind, text)
     Q.mode, Q.op, Q.only, Q.selectedMail = nil, nil, nil, nil
+    local resume = Q.resumeAfterCollect
+    Q.resumeAfterCollect = nil
     newToken()
     setStatus(kind, text)
+    -- A send that was put aside for this collect carries on once it's done.
+    if resume and kind == "done" then
+        later(PACE, function()
+            if not Q.mode and MB.open and MB.CanResume() then
+                MB.Resume()
+            end
+        end)
+    end
 end
 
 local function collectSummary()
@@ -1504,10 +1515,20 @@ local function startCollect(goldOnly, only, selectedMail)
     if not MB.open then
         return false, "Open a mailbox first."
     end
+    -- A send that's only waiting for your Send click (auto-send gets one ready
+    -- as the mailbox opens) is put aside, not in the way (2026-12-01:
+    -- "clicking collect mail nothing happening"). It picks up again after.
+    local resume = false
+    if Q.mode == "send" and not Q.op then
+        stopSending("idle", "Sending paused to collect mail.")
+        resume = true
+    end
     if Q.mode then
-        return false, Q.mode == "send" and "Busy sending mail. Wait for it to finish." or "Already collecting."
+        return false, Q.mode == "send" and "Waiting for the server to confirm the mail you sent. Try again in a moment."
+            or "Already collecting."
     end
     Q.mode, Q.op, Q.only, Q.goldOnly = "collect", nil, only, goldOnly
+    Q.resumeAfterCollect = resume
     Q.selectedMail = selectedMail
     Q.failed, Q.got, Q.skippedTakes, Q.lastProblem, Q.stopAfter, Q.busyTicks = {}, { money = 0, items = 0 }, 0, nil, nil, 0
     newToken()
@@ -1608,7 +1629,7 @@ local function shipLabel(s)
     return "mail " .. Q.i .. " of " .. #Q.ships .. " to " .. (s.name or "?")
 end
 
-local function stopSending(kind, text)
+stopSending = function(kind, text)
     local s = currentShip()
     if s and (s.status == "ready" or s.status == "preparing") then
         clearAttachments()
@@ -2014,6 +2035,7 @@ end
 
 -- Stops after whatever the server is working on right now.
 function MB.Stop()
+    Q.resumeAfterCollect = nil
     if not Q.mode then
         return
     end

@@ -1537,6 +1537,48 @@ do
     check(#list == before, "with no shared file nothing changes")
 end
 
+-- A friend's newer auction house scan updates your prices (2026-12-01).
+do
+    local R = ns.R()
+    local keep = {}
+    for _, k in ipairs({ "prices", "lastScan", "lastScanBy", "lastScanShared", "lastScanFull" }) do keep[k] = R[k] end
+    local t0 = M.now
+    R.prices = {
+        [101] = { p = 50, q = 3, t = t0 - 7200, b = true, h = {} },  -- from your older scan
+        [102] = { p = 80, q = 1, t = t0 - 7200, h = {} },             -- sold out since
+        [103] = { p = 999, q = 2, t = t0 - 60, b = true, h = {} },    -- you looked it up after the friend's scan
+    }
+    R.lastScan, R.lastScanBy, R.lastScanShared, R.lastScanFull = t0 - 7200, "Xeon", nil, true
+    ns.BuildWebExport()
+    local mine = ns.db.webExport.scans and ns.db.webExport.scans[tostring(ns.realmKey)]
+    check(mine and mine.t == t0 - 7200 and mine.full == true and mine.n == 2 and mine.p:find("101,50,3,1", 1, true),
+        "your own scan goes to the website, packed: " .. tostring(mine and mine.p))
+    ForeverGoldShared = { v = 1, made = 1, maps = {}, scans = {
+        [tostring(ns.realmKey)] = { t = t0 - 600, by = "Danny", full = true, p = "101,40,5,1;103,10,1,1;104,7,9," },
+        ["Elsewhere-Horde"] = { t = t0, by = "Bob", full = true, p = "101,1,1,1" },
+    } }
+    local n = ns.MergeSharedScan()
+    check(n == 3 and R.lastScan == t0 - 600 and R.lastScanBy == "Danny" and R.lastScanShared,
+        "a friend's newer scan becomes your last scan: " .. tostring(n))
+    check(R.prices[101].p == 40 and R.prices[101].q == 5 and R.prices[101].t == t0 - 600 and R.prices[101].b == true,
+        "its prices replace your older ones")
+    check(R.prices[102].q == 0 and R.prices[102].p == 80, "something missing from their full scan is marked sold out")
+    check(R.prices[103].p == 999 and R.prices[103].t == t0 - 60, "but a price you saw yourself afterwards is kept")
+    check(R.prices[104] and R.prices[104].p == 7 and R.prices[104].b == nil, "and new items are added")
+    check(ns.MergeSharedScan() == nil, "the same scan isn't taken twice")
+    ns.BuildWebExport()
+    check(not (ns.db.webExport.scans or {})[tostring(ns.realmKey)], "a friend's scan is never sent back out as yours")
+    ForeverGoldShared.scans[tostring(ns.realmKey)].t = t0 - 9000
+    R.lastScan, R.lastScanShared = t0 - 7200, nil
+    check(ns.MergeSharedScan() == nil and R.lastScanBy == "Danny", "an older scan than yours changes nothing")
+    ns.db.opts.shareScans = false
+    ns.BuildWebExport()
+    check(ns.db.webExport.scans == nil, "switching sharing off stops sending yours")
+    ns.db.opts.shareScans = nil
+    ForeverGoldShared = nil
+    for _, k in ipairs({ "prices", "lastScan", "lastScanBy", "lastScanShared", "lastScanFull" }) do R[k] = keep[k] end
+end
+
 out("== kill and loot tracker")
 check(not ns.TrackerWindowShown(), "Kills & Loot window starts closed")
 ns.ToggleTrackerWindow()
@@ -3312,7 +3354,7 @@ do
     local before = sends()
     plan = MB.PlanRules()
     check(MB.StartSend(plan), "send started")
-    check(not MB.StartSend(plan) and not MB.CollectAll(), "a second send or a collect can't start on top of it")
+    check(not MB.StartSend(plan), "a second send can't start on top of it")
     check(MB.Q.ships[1].status == "preparing" and M.send.atts[1] and M.send.atts[1].count == 20, "first mail: linen attached")
     M.advance(0.3)
     check(MB.Q.ships[1].status == "ready" and sends() == before, "ready, and nothing sent without a click")
@@ -3341,6 +3383,34 @@ do
     MB.Stop()
     check(not MB.Busy() and stacksOn() == 0 and not anyLocked() and s.status == "planned", "Stop takes the attachments back off")
     MB.ClearShipments()
+    -- Collecting while a send waits for its click (auto-send on opening the
+    -- mailbox): the send steps aside, the mail is collected, the send carries on.
+    do
+        local oldInbox = M.inbox
+        bags({ { LINEN, 20 }, { LINEN, 15 }, { LINEN, 5 } })
+        M.inbox = { { sender = "Auction House", subject = "Auction won: Copper Bar", items = { { BAR, 3 } } } }
+        M.fire("MAIL_INBOX_UPDATE"); M.advance(1)
+        local sentBefore = sends()
+        MB.StartSend(MB.PlanRules(), true); M.advance(0.3)
+        local ship = MB.Q.ships[1]
+        check(ship.status == "ready", "auto-send has a mail waiting for its click")
+        local ok, why = MB.CollectMail(MB.inbox[1])
+        check(ok and MB.Busy() == "collect" and ship.status == "planned" and stacksOn() == 0,
+            "collect mail puts the waiting send aside and starts: " .. tostring(why))
+        M.advance(5)
+        check(MB.BagCount(BAR) == 3, "the mail's items were collected")
+        M.advance(1)
+        check(MB.Busy() == "send" and ship.status == "ready" and sends() == sentBefore,
+            "then the send is ready again, still waiting for its click")
+        MB.Stop(); MB.ClearShipments()
+        MB.StartSend(MB.PlanRules()); M.advance(0.3)
+        MB.SendNext()
+        check(not MB.CollectAll(), "but not while a sent mail waits for the server")
+        M.advance(2)
+        MB.ClearShipments()
+        M.inbox = oldInbox
+        M.fire("MAIL_INBOX_UPDATE"); M.advance(1)
+    end
     bags({ { LINEN, 20 }, { LINEN, 15 }, { LINEN, 5 } })
     plan = MB.PlanRules()
     bags({ { LINEN, 15 }, { LINEN, 5 } })
@@ -3859,6 +3929,21 @@ do
     bags[0][1] = nil; bags[2][2].isLocked = true
     BU.StartClothSort(); M.advance(1)
     check(bags[2][2].itemID == 2770 and not cursor and not BU.clothSort, "cloth sorter stops safely for locked items")
+    do
+        -- The rule was made for another bag in slot 2 (id 111); it follows the new one.
+        bags[0] = { [1] = { itemID = 2589 } }; bags[2] = {}
+        ns.Char().clothBag = { bag = 2, id = 111 }
+        local said, oldPrint = {}, ns.Print
+        ns.Print = function(msg) said[#said + 1] = msg end
+        BU.StartClothSort(); M.advance(2)
+        BU.StartClothSort(); M.advance(2)
+        ns.Print = oldPrint
+        local notes = 0
+        for _, m in ipairs(said) do if m:find("now go into") then notes = notes + 1 end end
+        check(bags[2][1] and bags[2][1].itemID == 2589 and ns.Char().clothBag.id == 999 and notes == 1,
+            "a rule whose bag was swapped follows the new bag in that slot, with one note")
+        ns.Char().clothBag = { bag = 2, id = 999 }
+    end
     bags[0] = {}; bags[2] = {}
     BU.clothAutoSnapshot, BU.clothAutoPending = nil, nil
     BU.CheckClothLoot()
@@ -4358,6 +4443,14 @@ do
     check(mal and mal.fgColor:IsShown() and mal.fgWhy == "quality" and mal.fgColor.g == 1,
         "an uncommon gem glows green at its edges (Color by quality)")
     check(btn(0, 6).fgWhy == "quest" and btn(0, 6).fgColor.r == 1 and btn(0, 6).fgColor.g > 0.8, "a quest item glows gold")
+    do
+        local r, g, b, why = BU.SlotColor({ id = 203755, q = 1 })
+        check(why == "library" and r == 1 and g < 0.5 and b > 0.7, "a library book glows pink")
+        ns.db.opts.bagLibrary = false
+        check(select(4, BU.SlotColor({ id = 203755, q = 1 })) ~= "library", "not with Color library books off")
+        ns.db.opts.bagLibrary = nil
+        check(select(4, BU.SlotColor({ id = 774, q = 2 })) == "quality", "other items keep their colour")
+    end
     check(btn(0, 2).fgCoin:IsShown() and not mal.fgCoin:IsShown(), "junk gets a little gold coin in its corner")
     M.cantUse[12348] = true
     BU.ResetUnusable(); BU.Refresh()

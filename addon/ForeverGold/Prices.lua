@@ -389,37 +389,51 @@ function ns.RecordPrices(found, complete, variants)
     ns.nameIndexDirty = true
 end
 
-recordInto = function(prices, found, complete)
-    local now, day = time(), today()
+-- `at` (optional): when these prices were read, for a friend's scan
+-- (Shared.lua). Then anything you saw yourself after that is left alone.
+recordInto = function(prices, found, complete, at)
+    local now = at or time()
+    local day = floor(now / 86400)
     for id, s in pairs(found) do
         local r = prices[id]
         if not r then
             r = {}
             prices[id] = r
         end
-        r.p, r.q, r.t = s.p, s.q, now
-        r.b = s.b
-        local h = r.h
-        if not h then
-            h = {}
-            r.h = h
-        end
-        if not h[day] or s.p < h[day] then
-            h[day] = s.p
-        end
-        for d in pairs(h) do
-            if d < day - HISTORY_DAYS then
-                h[d] = nil
+        -- A friend's older price never replaces one you saw yourself later.
+        if not (at and r.t and r.t > at) then
+            r.p, r.q, r.t = s.p, s.q, now
+            if s.b ~= nil or not at then
+                r.b = s.b
+            end
+            local h = r.h
+            if not h then
+                h = {}
+                r.h = h
+            end
+            if not h[day] or s.p < h[day] then
+                h[day] = s.p
+            end
+            for d in pairs(h) do
+                if d < day - HISTORY_DAYS then
+                    h[d] = nil
+                end
             end
         end
     end
     if complete then
         for id, r in pairs(prices) do
-            if not found[id] then
+            if not found[id] and not (at and r.t and r.t > at) then
                 r.q = 0
             end
         end
     end
+end
+
+-- A friend's scan of this auction house, read at `at` (Shared.lua).
+function ns.RecordSharedPrices(found, complete, at)
+    recordInto(ns.R().prices, found, complete, at)
+    ns.nameIndexDirty = true
 end
 
 -- How many different items have a live price, for the status line.

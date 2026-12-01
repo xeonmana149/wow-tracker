@@ -440,7 +440,15 @@ local function clothStep()
     end
     if clothBusy() then return clothFinish("paused while another action is in progress.", run.auto) end
     local currentBag = INV.BagInfo(run.bag, false)
-    if run.bagID and currentBag.id ~= run.bagID then return clothFinish("stopped because the selected bag changed.") end
+    -- A different bag now sits in the rule's slot: the rule belongs to the
+    -- slot (as the bag bar's menu shows it), so it follows the new bag, with
+    -- one note (2026-12-01: "ore & bars sorting: stopped because the
+    -- selected bag changed" on every loot after swapping in a bigger bag).
+    if run.bagID and currentBag.id and currentBag.id ~= run.bagID then
+        rule.id, run.bagID = currentBag.id, currentBag.id
+        ns.Print((material and material.label or "Material") .. " now go into your "
+            .. (currentBag.name or "new bag") .. ", the bag now in that slot. Right-click a bag in the bag bar to choose another.")
+    end
     if INV.NumSlots(run.bag) == 0 then return clothFinish("the selected bag is no longer equipped.") end
 
     if run.pending then
@@ -1476,10 +1484,26 @@ ns.On("ADDON_LOADED", function(_, name)
     end
 end)
 
--- The glow colour for a cell, or nil: can't use, then quest, then set, then quality.
+-- Library books glow pink (2026-12-01: "can we give library books a unique
+-- coloured highlight in bags/bank etc? maybe a pink"). The 40 books the
+-- library takes, by item id (Forever UI's Encyclopedia > Library Books).
+local LIBRARY_BOOKS = {
+    [203754] = true, [203755] = true, [207972] = true, [208185] = true, [208800] = true, [208860] = true, [209843] = true, [209844] = true,
+    [209845] = true, [209846] = true, [209847] = true, [209848] = true, [209849] = true, [209850] = true, [209851] = true, [210177] = true,
+    [213165] = true, [215683] = true, [215815] = true, [215816] = true, [215817] = true, [215820] = true, [215822] = true, [215824] = true,
+    [220345] = true, [220346] = true, [220347] = true, [220348] = true, [220349] = true, [220350] = true, [220352] = true, [220353] = true,
+    [228132] = true, [228133] = true, [228134] = true, [228135] = true, [228136] = true, [228138] = true, [228140] = true, [228141] = true,
+}
+BU.LIBRARY_BOOKS = LIBRARY_BOOKS
+
+-- The glow colour for a cell, or nil: library book, then can't use, then
+-- quest, then set, then quality.
 function BU.SlotColor(cell, V)
     if not (cell and cell.id) then
         return nil
+    end
+    if slotOpt("bagLibrary") and LIBRARY_BOOKS[cell.id] then
+        return 1, 0.4, 0.78, "library"
     end
     local mine = V == nil or V.char == nil or V.char == ns.charKey
     if mine and slotOpt("bagUnusable") and BU.Unusable(cell) then

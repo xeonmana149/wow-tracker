@@ -449,6 +449,9 @@ finish = function(complete, quiet)
     if plausible or n >= 300 then
         R.lastScan = time()
         R.lastScanBy = ns.Char().name
+        -- Your own scan: shared with friends (Web.lua); a full one also tells
+        -- them what has sold out.
+        R.lastScanShared, R.lastScanFull = nil, plausible and true or nil
     end
     if plausible then
         R.lastCount = n

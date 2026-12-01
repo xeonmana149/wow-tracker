@@ -140,6 +140,9 @@ local function auctionPage(cat, layout)
         { { 300, "5 minutes" }, { 900, "15 minutes" }, { 1800, "30 minutes" }, { 3600, "60 minutes" } })
     check(cat, "fastScan", "Fast scan",
         "Download the whole auction house at once. The game allows it every 15 minutes.", true)
+    check(cat, "shareScans", "Share scans with friends",
+        "Your latest scan goes to your friends through the website and the WoW Forever Tracker app, and a friend's "
+            .. "newer scan of the same auction house updates your prices (at login or /reload).", true)
     header(layout, "Buying")
     choose(cat, "dealMin", "Smallest deal shown",
         "Deals on the Buy tab that make less than this are left out.", 500,
@@ -211,6 +214,7 @@ local function bagsPage(cat, layout)
     header(layout, "Item slots")
     check(cat, "bagQuality", "Color by quality", "Green, blue and purple items glow in their colour at the edges.", true)
     check(cat, "bagQuest", "Color quest items", "Quest items glow gold.", true)
+    check(cat, "bagLibrary", "Color library books", "Books for the library glow pink.", true)
     check(cat, "bagSets", "Color equipment sets", "Gear in one of your equipment sets glows blue.", true)
     check(cat, "bagUnusable", "Color unusable items", "Things you can't use yet (level, class, skill) glow red and darken.", true)
     check(cat, "bagFlash", "Flash new items", "New loot pulses until you hover it.", true)

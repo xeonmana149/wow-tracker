@@ -7,10 +7,36 @@
 --   * each character's gold, so it can chart your gold over time
 --   * your saved farming trips (the Track tab)
 --   * your gathering spots, which the site shares with your friends (Shared.lua)
+--   * your latest auction house scan per realm and faction, so a friend whose
+--     prices are older gets yours (Shared.lua) - only the prices that scan
+--     read, never one that came from a friend
 -- Nothing else in the saved file (prices, bags, recipes, notes) is sent.
 -- The game only writes saved files at logout or /reload.
 
 local _, ns = ...
+
+local SCAN_SHARE_AGE = 3 * 86400
+
+-- One realm's latest scan, packed as "id,price,listed,buyout;..." (buyout:
+-- 1 = yes, 0 = bid-only, empty = not known). Only items that scan read.
+function ns.ScanExport(R)
+    local at = tonumber(R.lastScan)
+    if not at or R.lastScanShared or time() - at > SCAN_SHARE_AGE or type(R.prices) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    for id, r in pairs(R.prices) do
+        if type(id) == "number" and type(r) == "table" and r.p and r.t and math.abs(r.t - at) <= 300 then
+            parts[#parts + 1] = id .. "," .. math.floor(r.p) .. "," .. math.floor(r.q or 0) .. ","
+                .. (r.b == true and "1" or r.b == false and "0" or "")
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return { t = at, by = R.lastScanBy, full = R.lastScanFull and true or false, n = #parts,
+        p = table.concat(parts, ";") }
+end
 
 function ns.BuildWebExport()
     local db = ns.db
@@ -57,7 +83,18 @@ function ns.BuildWebExport()
             end
         end
     end
-    db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, nodes = nodes }
+    local scans
+    if not (db.opts and db.opts.shareScans == false) then
+        scans = {}
+        for key, R in pairs(db.realms or {}) do
+            local s = type(R) == "table" and ns.ScanExport(R)
+            if s then
+                scans[tostring(key)] = s
+            end
+        end
+    end
+    db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, nodes = nodes,
+        scans = scans }
 end
 
 ns.Listen("READY", function()
