@@ -111,6 +111,30 @@ export function isArtworkUrl(raw: unknown): raw is string {
   }
 }
 
+// A SoundCloud playlist's name, for "which playlist this song came from".
+// Falls back to the name in its link ("the-elder-scrolls-v-skyrim").
+export async function playlistTitle(url: string): Promise<string> {
+  let fallback = "";
+  try {
+    const slug = new URL(url).pathname.split("/").filter(Boolean).pop() || "";
+    fallback = decodeURIComponent(slug).replace(/[-_]+/g, " ").trim();
+    fallback = fallback.charAt(0).toUpperCase() + fallback.slice(1);
+  } catch {}
+  try {
+    const res = await fetch(`https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(6000),
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { title?: string };
+      const title = String(body.title || "").trim();
+      if (title) return title.slice(0, 200);
+    }
+  } catch {}
+  return (fallback || "A SoundCloud playlist").slice(0, 200);
+}
+
 export type TrackInfo = { providerId: string; title: string; artist: string | null; permalink: string | null; artwork: string | null };
 
 // Asks SoundCloud whether a track exists and can be embedded.

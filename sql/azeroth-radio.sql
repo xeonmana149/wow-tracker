@@ -72,6 +72,11 @@ create table if not exists public.radio_station_tracks (
   active boolean not null default true,
   primary key (station_id, track_id)
 );
+-- Which playlist a song came from, and when (the host's sort and filters).
+alter table public.radio_station_tracks add column if not exists source_title text;
+alter table public.radio_station_tracks add column if not exists source_url text;
+alter table public.radio_station_tracks add column if not exists added_at timestamptz;
+alter table public.radio_station_tracks alter column added_at set default now();
 create index if not exists radio_station_tracks_order on public.radio_station_tracks (station_id, position);
 
 -- Requests. 'suggestion' rows are links from services we can't play: shown
@@ -630,14 +635,28 @@ begin
   foreach tid in array coalesce(p_ids, '{}') loop
     continue when exists (select 1 from public.radio_station_tracks where station_id = p_station and track_id = tid and active);
     pos := pos + 1;
-    insert into public.radio_station_tracks (station_id, track_id, position, active) values (p_station, tid, pos, true)
-      on conflict (station_id, track_id) do update set active = true, position = excluded.position;
+    -- A song taken out and added again starts over: new date, new source.
+    insert into public.radio_station_tracks (station_id, track_id, position, active, added_at) values (p_station, tid, pos, true, now())
+      on conflict (station_id, track_id) do update set active = true, position = excluded.position,
+        added_at = now(), source_title = null, source_url = null;
     added := added + 1;
   end loop;
   -- Shuffled stations mix new songs in among the ones still to come.
   if added > 0 and (select shuffle from public.radio_stations where id = p_station) then perform public.radio_shuffle_rest(p_station); end if;
   return added;
 end $$;
+
+-- Which playlist songs came from, for the host's list (sort and filter by
+-- playlist). Only fills songs that don't have one yet, so a song keeps the
+-- playlist it first came from; pasting a playlist again tags the songs of
+-- it that were added before sources were kept.
+create or replace function public.radio_catalog_tag(p_station uuid, p_ids bigint[], p_title text, p_url text) returns void
+language sql as $$
+  update public.radio_station_tracks
+    set source_title = left(nullif(btrim(p_title), ''), 200), source_url = left(nullif(btrim(p_url), ''), 500)
+    where station_id = p_station and active and source_title is null and track_id = any(coalesce(p_ids, '{}'))
+      and nullif(btrim(p_title), '') is not null;
+$$;
 
 create or replace function public.radio_moderate(p_slug text, p_user uuid, p_action text, p_args jsonb) returns jsonb
 language plpgsql as $$
@@ -677,6 +696,7 @@ begin
       -- p_args.trackIds: radio_tracks ids the API has just upserted, in order.
       ids := array(select (x #>> '{}')::bigint from jsonb_array_elements(coalesce(p_args->'trackIds', '[]'::jsonb)) x);
       n := public.radio_catalog_add(sid, ids);
+      perform public.radio_catalog_tag(sid, ids, p_args #>> '{source,title}', p_args #>> '{source,url}');
       if n = 0 and cardinality(ids) > 0 then
         perform public.radio_fail('duplicate', case when cardinality(ids) = 1 then 'That song is already in the station''s playlist.'
           else 'Those songs are already in the station''s playlist.' end);
@@ -697,7 +717,9 @@ language plpgsql as $$
 declare sid uuid;
 begin
   sid := public.radio_station_id(p_slug);
-  return coalesce((select jsonb_agg(public.radio_track_json(track_id) || jsonb_build_object('position', position) order by position)
+  return coalesce((select jsonb_agg(public.radio_track_json(track_id) || jsonb_build_object('position', position,
+      'source', source_title, 'sourceUrl', source_url,
+      'addedAt', case when added_at is null then null else floor(extract(epoch from added_at) * 1000) end) order by position)
     from public.radio_station_tracks where station_id = sid and active), '[]'::jsonb);
 end $$;
 
@@ -752,6 +774,8 @@ begin
     update public.radio_station_tracks set active = false where station_id = sid;
   end if;
   added := public.radio_catalog_add(sid, ids);
+  -- The playlist they came from rides on each song (srcTitle / srcUrl).
+  perform public.radio_catalog_tag(sid, ids, p_tracks->0->>'srcTitle', p_tracks->0->>'srcUrl');
   update public.radio_station_state set queue_rev = queue_rev + 1 where station_id = sid;
   -- imported: new to the playlist. duplicates: already on it (or listed twice).
   return jsonb_build_object('imported', added, 'duplicates', n - added, 'state', public.radio_get_state(p_slug, p_user));

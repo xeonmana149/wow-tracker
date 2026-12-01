@@ -1,5 +1,5 @@
 import { fail, handle, ok, readJson, requireCaller, rpc, SLUG } from "../../../../../../lib/radio/server";
-import { isArtworkUrl, isSoundCloudPage, lookUpTrack, normalizeSoundCloudUrl } from "../../../../../../lib/radio/soundcloud";
+import { isArtworkUrl, isSoundCloudPage, lookUpTrack, normalizeSoundCloudUrl, playlistTitle } from "../../../../../../lib/radio/soundcloud";
 
 // Azeroth Radio: things a signed-in listener (or a station's host and
 // moderators) can do. The SQL functions enforce who may do what, the
@@ -149,7 +149,12 @@ async function addSong(slug: string, user: string, b: Record<string, unknown>) {
   if (!norm.ok) fail("unsupported", norm.other ? "Only SoundCloud songs can play on Azeroth Radio." : norm.error);
   if (norm.kind === "playlist") fail("unsupported", "That's a playlist - the app reads playlists itself.");
   const trackId = await soundCloudTrack(norm.url);
-  return rpc("radio_moderate", { p_slug: slug, p_user: user, p_action: "catalog_add", p_args: { trackIds: [trackId] } });
+  return rpc("radio_moderate", {
+    p_slug: slug,
+    p_user: user,
+    p_action: "catalog_add",
+    p_args: { trackIds: [trackId], source: { title: "Added one at a time", url: null } },
+  });
 }
 
 // A host's desktop app reads a playlist through SoundCloud's own player and
@@ -159,7 +164,17 @@ async function importTracks(slug: string, user: string, b: Record<string, unknow
   if (!Array.isArray(b.tracks) || b.tracks.length === 0) fail("bad_request", "No songs to import.");
   if (b.tracks.length > 500) fail("bad_request", "Import up to 500 songs at a time.");
   const seen = new Set<string>();
-  type Row = { provider: "soundcloud"; id: string; title: string; artist: string | null; durationMs: number | null; permalink: string | null; artwork: string | null };
+  type Row = {
+    provider: "soundcloud";
+    id: string;
+    title: string;
+    artist: string | null;
+    durationMs: number | null;
+    permalink: string | null;
+    artwork: string | null;
+    srcTitle?: string;
+    srcUrl?: string;
+  };
   const tracks: Row[] = [];
   let skipped = 0;
   for (const raw of b.tracks as Record<string, unknown>[]) {
@@ -182,6 +197,15 @@ async function importTracks(slug: string, user: string, b: Record<string, unknow
     });
   }
   if (!tracks.length) fail("bad_request", "None of those were SoundCloud songs.");
+  // The playlist they came from (the app sends its link; we look up its name).
+  const src = b.source && typeof b.source === "object" ? (b.source as Record<string, unknown>).url : null;
+  if (isSoundCloudPage(src)) {
+    const norm = normalizeSoundCloudUrl(src);
+    if (norm.ok && norm.kind === "playlist") {
+      tracks[0].srcTitle = await playlistTitle(norm.url);
+      tracks[0].srcUrl = norm.url;
+    }
+  }
   const res = await rpc<Record<string, unknown>>("radio_import_tracks", { p_slug: slug, p_user: user, p_tracks: tracks, p_replace: b.replace === true });
   return { ...res, skipped };
 }
