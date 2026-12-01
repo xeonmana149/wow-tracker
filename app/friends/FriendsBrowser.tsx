@@ -13,6 +13,7 @@ import {
   sortedAchievementsForDisplay,
 } from "../CharacterCard";
 import GameIcon from "../GameIcon";
+import { pvpRankLabel } from "../../lib/pvpRank";
 import TierFramedIcon from "../TierFramedIcon";
 import BadgePlaceholder from "../BadgePlaceholder";
 import { localBadgeIconSrc } from "../../lib/badgeFrames";
@@ -188,7 +189,9 @@ function CharacterDetail({ c }: { c: CardCharacter }) {
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-gray-500">PvP Rank</p>
-          <p className="font-semibold text-gray-200">{c.pvp_rank ? c.pvp_rank : "—"}</p>
+          <p className="font-semibold text-gray-200">
+            {pvpRankLabel(c.top_pvp_rank ?? (c.pvp_rank || null), c.faction, c.pvp?.rankName) ?? "—"}
+          </p>
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-gray-500">Gold</p>

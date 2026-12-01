@@ -547,7 +547,11 @@ export async function applyImport(
   // already only ever reports its highest-ever-seen rank, so a plain
   // overwrite is safe here too.
   if (typeof parsed.pvpRank?.rank === "number") charUpdate.top_pvp_rank = parsed.pvpRank.rank;
-  if (parsed.pvp && typeof parsed.pvp === "object") charUpdate.pvp = parsed.pvp;
+  // The rank's title rides along in the pvp blob (2026-12-01, lib/pvpRank.ts)
+  if (parsed.pvp && typeof parsed.pvp === "object") {
+    const rankName = typeof parsed.pvpRank?.rankName === "string" ? parsed.pvpRank.rankName : undefined;
+    charUpdate.pvp = rankName ? { ...parsed.pvp, rankName } : parsed.pvp;
+  }
 
   if (Object.keys(charUpdate).length > 0) {
     const { error } = await supabase.from("characters").update(charUpdate).eq("id", characterId);

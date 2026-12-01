@@ -361,6 +361,7 @@ export default async function CharacterPage({
           <PvpCard
             honor={character.honor_points ?? null}
             rank={character.top_pvp_rank ?? null}
+            faction={character.faction ?? null}
             pvp={(character.pvp ?? null) as PvpData}
             stats={statisticRows ?? []}
           />

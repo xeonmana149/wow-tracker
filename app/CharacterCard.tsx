@@ -129,6 +129,10 @@ export type CardCharacter = {
   active_spec?: number | null;
   money_copper?: number;
   pvp_rank?: number;
+  // Read from the game by the addon (2026-12-01); pvp.rankName is its title
+  top_pvp_rank?: number | null;
+  faction?: string | null;
+  pvp?: { rankName?: string } | null;
   honor_points?: number;
   // XP within the CURRENT level (not toward the level cap) - null/undefined
   // on a character that hasn't synced since addon v1.5.0, and xp_max is

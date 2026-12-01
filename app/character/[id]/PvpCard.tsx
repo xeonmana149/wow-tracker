@@ -2,7 +2,10 @@
 // PvP export (1.9.2+) when the client answers those APIs, otherwise from
 // the game's own Statistics pane rows, which every addon version sends.
 
+import { pvpRankLabel } from "../../../lib/pvpRank";
+
 export type PvpData = {
+  rankName?: string;
   honor?: number;
   honorMax?: number;
   lifetimeHonorableKills?: number;
@@ -28,11 +31,13 @@ function firstNumber(...values: (number | null | undefined)[]): number | null {
 export default function PvpCard({
   honor,
   rank,
+  faction,
   pvp,
   stats,
 }: {
   honor: number | null;
   rank: number | null;
+  faction?: string | null;
   pvp: PvpData;
   stats: StatRow[];
 }) {
@@ -57,7 +62,8 @@ export default function PvpCard({
       value: pvp?.honorMax ? `${honorNow.toLocaleString()} / ${pvp.honorMax.toLocaleString()}` : honorNow.toLocaleString(),
     });
   }
-  add("PvP rank", rank);
+  const rankLabel = pvpRankLabel(rank, faction, pvp?.rankName);
+  if (rankLabel) rows.push({ label: "PvP rank", value: rankLabel });
   add("Honorable kills", honorableKills);
   add("Honorable kills today", firstNumber(pvp?.todayHonorableKills));
   add("Dishonorable kills", firstNumber(pvp?.lifetimeDishonorableKills));
