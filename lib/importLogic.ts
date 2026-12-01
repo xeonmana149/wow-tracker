@@ -528,7 +528,17 @@ export async function applyImport(
   // level/gold/honor it's always safe to overwrite with whatever the addon
   // last reported, never something to hand-edit.
   if (typeof parsed.basic?.deaths === "number") charUpdate.deaths = parsed.basic.deaths;
-  if (typeof parsed.basic?.pvpKills === "number") charUpdate.pvp_kills = parsed.basic.pvpKills;
+  // PvP kills (2026-12-01, "use the game's lifetime honorable kills for the
+  // count"): the game's own lifetime HKs (pvp.lifetimeHonorableKills), or
+  // the addon's count of kills it logged if that's higher (or the game's
+  // reads nothing).
+  {
+    const logged = typeof parsed.basic?.pvpKills === "number" ? parsed.basic.pvpKills : null;
+    const lifetime = parsed.pvp && typeof (parsed.pvp as { lifetimeHonorableKills?: unknown }).lifetimeHonorableKills === "number"
+      ? (parsed.pvp as { lifetimeHonorableKills: number }).lifetimeHonorableKills
+      : null;
+    if (logged !== null || lifetime !== null) charUpdate.pvp_kills = Math.max(logged ?? 0, lifetime ?? 0);
+  }
   // Live XP within the current level - see the ParsedExport type above for
   // why xpMax can legitimately be 0 (level cap, no bar left to fill).
   if (typeof parsed.basic?.xp === "number") charUpdate.xp = parsed.basic.xp;
