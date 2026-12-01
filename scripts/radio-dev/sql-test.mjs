@@ -201,7 +201,7 @@ await t("skip counts active signed-in listeners; resets when the song changes", 
   for (const u of [bob, cara, dan]) await call("radio_heartbeat", { p_slug: S, p_user: u, p_listening: true });
   let s = await state(bob);
   assert.equal(s.listeners, 3);
-  assert.equal(s.skip.required, 2); // max(2, ceil(3 * 0.5))
+  assert.equal(s.skip.required, 2); // max(1, ceil(3 * 0.5))
   const inst = s.now.instanceId;
   s = await call("radio_vote_skip", { p_slug: S, p_user: bob, p_instance: inst, p_vote: true });
   assert.equal(s.skip.votes, 1);
@@ -219,6 +219,8 @@ await t("only listeners can vote to skip", async () => {
 });
 
 await t("a voter who leaves stops counting; withdrawn votes drop", async () => {
+  // At least 2 votes here, so one vote out of 2 listeners doesn't skip.
+  await call("radio_moderate", { p_slug: S, p_user: alice, p_action: "set_skip", p_args: { minVotes: 2, ratio: 0.5 } });
   let s = await state();
   const inst = s.now.instanceId;
   await call("radio_vote_skip", { p_slug: S, p_user: bob, p_instance: inst, p_vote: true });
@@ -236,6 +238,16 @@ await t("stale presence stops counting after 45s", async () => {
   await db.query("update public.radio_presence set last_seen = now() - interval '50 seconds' where user_id = $1", [dan]);
   const s = await state();
   assert.equal(s.listeners, 1);
+});
+
+await t("a lone listener can skip by themself (minimum 1)", async () => {
+  await call("radio_moderate", { p_slug: S, p_user: alice, p_action: "set_skip", p_args: { minVotes: 1, ratio: 0.5 } });
+  let s = await state();
+  assert.equal(s.listeners, 1);
+  assert.equal(s.skip.required, 1);
+  const inst = s.now.instanceId;
+  s = await call("radio_vote_skip", { p_slug: S, p_user: cara, p_instance: inst, p_vote: true });
+  assert.notEqual(s.now.instanceId, inst, "1/1 skips the song");
 });
 
 await t("threshold drop after departures skips on the next read", async () => {

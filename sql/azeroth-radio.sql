@@ -27,7 +27,7 @@ create table if not exists public.radio_stations (
   description text check (char_length(description) <= 300),
   mode text not null default 'requests' check (mode in ('requests', 'curated_only')),
   requests_paused boolean not null default false,
-  skip_min_votes integer not null default 2 check (skip_min_votes between 1 and 100),
+  skip_min_votes integer not null default 1 check (skip_min_votes between 1 and 100), -- 1: a lone listener can skip (2026-12-01)
   skip_ratio numeric not null default 0.5 check (skip_ratio > 0 and skip_ratio <= 1),
   created_by uuid,
   created_at timestamptz not null default now()
