@@ -4112,6 +4112,16 @@ do
     ns.db.opts.mailNoBanker = nil
     local metalRule = { id = -1, on = true, cat = "metal", to = "banker", keep = 0, scope = "account" }
     check(MB.Allocate(MB.ScanBags(), { metalRule })[2771].rule == metalRule, "an Ore & bars rule to the banker would send the tin")
+    do
+        -- An unbound quest item (a Green Hills of Stranglethorn page) mails;
+        -- a soulbound one doesn't.
+        local oldBags = M.bags
+        M.bags = { { 2725, 1, false, false, quest = true }, { 6948, 1, true, false, quest = true } }
+        local items = MB.ScanBags()
+        check(items[2725].mailable == 1 and items[2725].why == nil, "an unbound quest item like a Green Hills page can be mailed")
+        check(items[6948].mailable == 0 and items[6948].why == "bound", "a soulbound quest item still can't")
+        M.bags = oldBags
+    end
     local function bankerLists(id)
         for _, l in ipairs(MB.PlanBanker().lines) do if l.id == id then return true end end
         return false

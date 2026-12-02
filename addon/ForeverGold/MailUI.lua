@@ -1680,7 +1680,7 @@ local function refreshSend()
         p.list:SetEmpty(plan.problem or "Nothing matches this send method right now.")
     end
     p.list:SetData(rows, true)
-    p.help:SetText(custom and "Mail sends whole stacks. Soulbound, quest and locked items can't be attached."
+    p.help:SetText(custom and "Mail sends whole stacks. Soulbound and locked items can't be attached."
         or (U.mode == "banker" and "Click a row to leave it out. Right-click to always keep it. Your keep amounts and rule-assigned materials stay in your bags."
             or "Same-character deliveries are skipped. The first enabled matching rule owns each item; keep amounts are totals across all your bags."))
 

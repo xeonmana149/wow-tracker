@@ -140,10 +140,6 @@ local function reapply(entry)
     else
         setAt(entry.frame, entry)
     end
-    if entry.key == "dispel" and not ns.db.pos.dispel then
-        local dispel = ns.modules.dispel
-        if dispel and dispel.AttachHealing then dispel:AttachHealing() end
-    end
 end
 
 function ns.ResetPositions()
@@ -449,7 +445,7 @@ local function box(entry)
                     if type(left) ~= "number" or type(top) ~= "number" or ns.Secret(left) or ns.Secret(top) then return false end
                     extPivotX, extPivotY = left * eff / ui, top * eff / ui
                 end
-                if (entry.key == "healing" and ns.db.healMoveLocked) or not keepCenter() then return false end
+                if not keepCenter() then return false end
                 startScale = userScale(entry)
             end, function(ratio)
                 if startScale then resizeTo(startScale * ratio) end
@@ -458,7 +454,7 @@ local function box(entry)
             end)
             b:EnableMouseWheel(true)
             b:SetScript("OnMouseWheel", function(_, delta)
-                if (InCombatLockdown and InCombatLockdown()) or (entry.key == "healing" and ns.db.healMoveLocked) then return end
+                if InCombatLockdown and InCombatLockdown() then return end
                 if not keepCenter() then return end
                 resizeTo(userScale(entry) + (delta > 0 and 0.05 or -0.05))
             end)
@@ -474,10 +470,6 @@ local function box(entry)
         end
         b:SetScript("OnDragStart", function(self)
             if InCombatLockdown and InCombatLockdown() then return end
-            if entry.key == "healing" and ns.db.healMoveLocked then
-                ns.Print("healing frames are locked; right-click their move handle to unlock.")
-                return
-            end
             if entry.ext then
                 -- the frame moves itself; the handle stays attached to it
                 if not pcall(entry.frame.StartMoving, entry.frame) then return end
@@ -554,7 +546,6 @@ local function box(entry)
         end)
         b:SetScript("OnMouseUp", function(self, which)
             if which == "RightButton" then
-                if entry.key == "healing" and ns.db.healMoveLocked then return end
                 if entry.ext then
                     local ok, err = pcall(entry.ext.reset)
                     if not ok then ns.Err("reset " .. entry.key, err) end

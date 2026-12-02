@@ -7,7 +7,7 @@ local category
 local sections, currentSection = {}, nil
 local sectionNames = {
     ["Encyclopedia"] = "General & QoL", ["Quality of life"] = "General & QoL",
-    ["Pieces"] = "UI Modules", ["Healing frames"] = "Healing & Dispels",
+    ["Pieces"] = "UI Modules", ["Healing frames"] = "Group Frames",
     ["Nameplates"] = "Nameplates", ["Look"] = "Appearance & Layout",
     ["Damage meter"] = "Damage Meter", ["Micro menu layout"] = "Appearance & Layout",
     ["Where things sit"] = "Appearance & Layout",
@@ -15,7 +15,7 @@ local sectionNames = {
 local sectionDescriptions = {
     ["General & QoL"] = "Encyclopedia access and optional conveniences.",
     ["UI Modules"] = "Choose which parts of the interface Forever UI replaces.",
-    ["Healing & Dispels"] = "Group frames, click casting and dispels.",
+    ["Group Frames"] = "The game's party frames.",
     ["Nameplates"] = "Threat, aura and nameplate display options.",
     ["Appearance & Layout"] = "Colors, menu layout and positions.",
     ["Damage Meter"] = "Damage meter behavior in instances.",
@@ -125,9 +125,7 @@ function ns.SetupOptions()
 
     header(layout, "Encyclopedia", "Browse the connected reference library.")
     button(layout, "Forever Encyclopedia", "Open", function() if ns.OpenEncyclopedia then ns.OpenEncyclopedia() end end,
-        "Browse dungeons, pets, recipes, camping, reputation and equipment sets.")
-    button(layout, "Instance Guide", "Open", function() if ns.InstanceGuide then ns.InstanceGuide:Toggle() end end,
-        "Browse dungeon and raid bosses, quests and entrance locations.")
+        "Browse pets, recipes, camping, reputation and equipment sets.")
 
     header(layout, "Quality of life", "Optional conveniences. Turn off overlapping features in other addons first.")
     button(layout, "Class training", "Open", function() if ns.TrainerGuide then ns.TrainerGuide:Open() end end, "Browse your class spells and ranks without buying them.")
@@ -141,7 +139,6 @@ function ns.SetupOptions()
     check(cat, "qolQuestVendor", "Mark valuable quest rewards", "Show a gold coin on the reward choice with the highest known vendor value. You still choose the reward.", function() if ns.MarkQuestRewards then ns.MarkQuestRewards() end end)
     check(cat, "qolQuestSparkles", "Quest loot sparkles", "Enable the game's loot glow. This can also illuminate quest NPCs and may require a restart when switched off.", ns.ApplyQuestSparkles)
     check(cat, "qolNodeGlow", "Herb and ore sparkles", "Highlight the nearby interact target when it is a herb or ore you can gather. The required interaction settings are restored when disabled.", function(v) if ns.NodeGlow then ns.NodeGlow.Apply(v) end end)
-    check(cat, "qolQuestMarks", "Quest marks on nameplates", "Show quest progress on supported nameplates. Turn off similar marks in other addons to avoid duplicates.", function() if ns.QuestMarks then ns.QuestMarks:Refresh() end end)
     check(cat, "qolLowRankCheck", "Check action-bar spell ranks", "After learning spells, offer a list of lower ranks on your bars. You choose whether to replace them; macros are not changed.")
     button(layout, "Kept spell ranks", "Reset", function() if ns.TrainerGuide then ns.TrainerGuide:ClearKeptRanks() end end, "Include deliberately kept lower ranks in future checks again.")
     check(cat, "qolQuestXP", "Completed quest XP", "Show known XP from completed quests on the XP bar. Quest rewards still need to be turned in.", function()
@@ -153,79 +150,12 @@ function ns.SetupOptions()
     for _, m in ipairs(ns.modules) do
         check(cat, m.key, m.name, "Use Forever UI's " .. m.name:lower() .. " (after a /reload).", needsReload)
     end
-    header(layout, "Healing frames", "Group frames, click casting and dispels.")
-    button(layout, "Healing bindings", "Configure", function()
-        local healing = ns.modules.healing
-        if healing and healing.built then healing:ShowConfig() else ns.Print("enable Healing frames and reload first.") end
-    end, "Choose click-cast spells for this character.")
-    button(layout, "Dispels (Decursive)", "Show / hide", function()
-        local dispel = ns.modules.dispel
-        if dispel and dispel.built then dispel:Toggle() else ns.Print("enable Dispel indicators and reload first.") end
-    end, "Show or hide the dispel panel for this character, even before learning a dispel.")
-    button(layout, "Move dispel squares", "Move mode", function()
-        if SettingsPanel and SettingsPanel.Close then pcall(SettingsPanel.Close, SettingsPanel) end
-        ns.ToggleMoveMode(true)
-    end, "Drag Dispels independently. Right-click its move handle to reset the position.")
-    check(cat, "dispelSound", "Dispel alert sound", "Play a short sound when a new effect you can dispel appears. Uses the game's sound effects volume.")
-    check(cat, "healPets", "Show pets in healing frames", "Include party and raid pets. Takes effect after a reload.", needsReload)
-    local function updateHealing()
-        local healing = ns.modules.healing
-        if healing and healing.built then ns.WhenSafe(function() healing:Refresh() end) end
-    end
-    check(cat, "healSolo", "Show healing frames while solo", "Show your own frame outside a group for practice and setup.", updateHealing)
-    check(cat, "healTargets", "Show friendly target and focus", "Add click-cast frames for friendly target and focus above the group. Enable solo display to use them outside a group.", updateHealing)
-    check(cat, "healReplaceParty", "Replace the native party frames", "Use the healing frames in place of the game's party frames.", updateHealing)
-    check(cat, "healDeficit", "Show missing health", "Display missing health instead of the percentage on healing frames.", updateHealing)
-    check(cat, "healPower", "Show group power", "Show each member's available resource under their health.", updateHealing)
-    check(cat, "healClassColor", "Color group health by class", "Use class colors on healing-frame health bars.", updateHealing)
-    check(cat, "healRoleColor", "Color healers and tanks", "Show healers in yellow and tanks in red when the game provides group roles. Overrides class colors for those roles.", updateHealing)
-    check(cat, "healThreat", "Show group threat", "Mark members who have significant enemy threat when the game provides it.", updateHealing)
-    check(cat, "healDispelButtons", "Dispels above portraits", "Show learned dispel spells above each healing-frame portrait.", updateHealing)
-    check(cat, "healAuraTimers", "Healing aura timers", "Show remaining time on tracked healing-frame auras when available.", updateHealing)
-    check(cat, "healAbsorbs", "Show healing absorbs", "Show damage shields and account for heal absorbs when the client provides them.", updateHealing)
-    slide(cat, "healScale", "Healing frame size", "Scale the healing group and raid frames.", 0.7, 1.5, 0.05, pct, updateHealing)
-    slide(cat, "healWidth", "Healing frame width", "Width of each party and raid member button.", 100, 200, 5, tostring, updateHealing)
-    slide(cat, "healHeight", "Healing frame height", "Height of each party and raid member button.", 22, 40, 2, tostring, updateHealing)
-    slide(cat, "healRaidRows", "Raid members per column", "Arrange the raid and its pets in columns with this many rows.", 5, 10, 1, tostring, updateHealing)
-    button(layout, "Healing aura tracking", "Configure", function()
-        local healing = ns.modules.healing
-        if healing and healing.built then healing:ShowAuraConfig() else ns.Print("enable Healing frames and reload first.") end
-    end, "Choose which helpful effects or specific spell IDs appear on healing frames.")
-    button(layout, "Paladin blessings", "Open", function()
-        if ns.Blessings and ns.modules.blessings and ns.modules.blessings.built then ns.Blessings.Toggle()
-        else ns.Print("enable Paladin blessings and reload first.") end
-    end, "Who blesses which class, planned from each player's spec. Also /fui bless. Move the buttons in Edit Mode.")
+    header(layout, "Healing frames", "The game's party frames.")
+    check(cat, "partyHideWithHealBot", "Party portraits only when HealBot is on", "HealBot already shows your group's health, so the game's party frames on the left keep just each member's portrait, which you can click to target them.", function() if ns.UpdatePartyHide then ns.UpdatePartyHide() end end)
     button(layout, "Custom spell indicators", "Configure", function()
         if ns.CustomAuras and ns.CustomAuras.frame then ns.CustomAuras:ShowConfig() end
     end, "Track your buffs, target debuffs and spell cooldowns by spell ID. Move them in Edit Mode.")
-    button(layout, "Healing and nameplate profiles", "Manage", function()
-        local healing = ns.modules.healing
-        if healing and healing.built then healing:ShowProfiles() else ns.Print("enable Healing frames and reload first.") end
-    end, "Save, load, or delete this character's healing and nameplate settings.")
-
     header(layout, "Nameplates")
-    local function updatePlates()
-        local plates = ns.modules.nameplates
-        if plates and plates.built and plates.ApplyOptions then plates:ApplyOptions() end
-    end
-    check(cat, "plateThreat", "Color nameplates by threat", "Use threat colors when the game provides threat data.", updatePlates)
-    check(cat, "plateThreatText", "Nameplate threat label", "Show a threat status label as well as the threat color.", updatePlates)
-    check(cat, "plateThreatPercent", "Show threat percentage", "Show a percentage in the threat label when the client provides it.", updatePlates)
-    check(cat, "plateTank", "Use tank threat colors", "Treat high threat as safe even if the game has not assigned you the tank role.", updatePlates)
-    check(cat, "plateBorder", "Gold nameplate borders", "Show the gold outline on accessible nameplate health bars.", updatePlates)
-    check(cat, "plateHealthText", "Nameplate health percentage", "Show health percentage when the game makes health values available.", updatePlates)
-    check(cat, "plateTarget", "Highlight targeted nameplate", "Show a gold line on your current target's nameplate.", updatePlates)
-    check(cat, "plateFocus", "Mark focus nameplate", "Mark your focus on accessible nameplates.", updatePlates)
-    check(cat, "plateTargetOfTarget", "Show nameplate target", "Show who each visible unit is targeting, when the game provides it.", updatePlates)
-    check(cat, "plateCast", "Theme nameplate cast bars", "Use a flat fill and gold edge while keeping the game's cast and interrupt indicators.", updatePlates)
-    check(cat, "plateAuras", "Auras on nameplates", "Show selected helpful or harmful effects on accessible nameplates.", updatePlates)
-    slide(cat, "plateAuraSize", "Nameplate aura size", "Size of aura icons on accessible nameplates.", 12, 24, 1, tostring, updatePlates)
-    slide(cat, "plateAuraCount", "Nameplate aura count", "Maximum number of matching harmful effects shown.", 1, 5, 1, tostring, updatePlates)
-    check(cat, "plateAuraTimers", "Nameplate aura timers", "Show remaining time when the game provides an aura's expiration.", updatePlates)
-    button(layout, "Nameplate aura tracking", "Configure", function()
-        local healing = ns.modules.healing
-        if healing and healing.ShowPlateAuraConfig then healing:ShowPlateAuraConfig() end
-    end, "Choose helpful or harmful effects, or a list of spell IDs.")
     cvarCheck(cat, "nameplateShowEnemies", "Show enemy nameplates")
     cvarCheck(cat, "nameplateShowFriends", "Show friendly nameplates")
     cvarCheck(cat, "nameplateMotion", "Stack nameplates")

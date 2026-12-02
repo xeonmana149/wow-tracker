@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.3.0"
+ns.VERSION = "0.3.1"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
@@ -20,15 +20,16 @@ ns.C = {
 }
 
 local DEFAULTS = {
-    -- Blessings, dispels, healing frames and threat nameplates start off
-    -- (2026-12-02: "turn them all off by default"; PallyPower, Decursive,
-    -- HealBot and Threat Plates do these better). Tick them in UI Modules.
+    -- Forever UI's own blessings, dispels, healing frames, threat
+    -- nameplates and instance guide were removed on 2026-12-02 ("to remove
+    -- bloat"): PallyPower, Decursive, HealBot, Threat Plates and the
+    -- separate Dungeon Journal do those jobs.
     actionbars = true, xpbar = true, micro = true, bags = true, minimap = true, tooltip = true,
-    castbar = true, swing = true, auras = true, customauras = true, blessings = false, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, petframe = true, partyframe = true, dispel = false, healing = false, nameplates = false, lootfeed = true,
+    castbar = true, swing = true, auras = true, customauras = true, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, petframe = true, partyframe = true, lootfeed = true,
     meterInstanceOpen = true, meterInstanceReset = true,
     qolQuickLoot = false, qolAutoRepair = false, qolAutoJunk = false, qolQuestXP = true,
     qolAutoQuestAccept = false, qolAutoQuestTurnIn = false,
-    qolCameraZoom = false, qolQuestVendor = false, qolQuestSparkles = false, qolNodeGlow = false, qolQuestMarks = false,
+    qolCameraZoom = false, qolQuestVendor = false, qolQuestSparkles = false, qolNodeGlow = false,
     qolLowRankCheck = false,
     noGameMenu = true, -- the game menu button off the micro menu (Esc still opens it)
     hideBagBar = true, -- the B key still opens the inventory
@@ -37,11 +38,7 @@ local DEFAULTS = {
     dark = 0.82,     -- panel darkness
     xpText = true,   -- numbers always on the XP bar (else on hover)
     microFade = false,
-    healPets = false, healSolo = false, healDeficit = false, healScale = 1, healReplaceParty = true, healTargets = false,
-    healWidth = 120, healHeight = 25, healRaidRows = 8,
-    healPower = true, healClassColor = false, healRoleColor = true, healThreat = true, healAuraTimers = false, healAbsorbs = true, healDispelButtons = true, dispelSound = true,
-    plateThreat = true, plateTank = false, plateBorder = true, plateAuras = false,
-    plateAuraSize = 16, plateAuraCount = 3, plateAuraTimers = true, plateHealthText = false, plateTarget = true, plateFocus = false, plateTargetOfTarget = false, plateCast = true, plateThreatText = false, plateThreatPercent = false,
+    partyHideWithHealBot = true, -- HealBot shows the group (TargetFrame.lua)
     microFit = true, -- fit beside the XP bar; switch off for manual cell dimensions
     mapSize = 180,
     microColumns = 2, microWidth = 97, microHeight = 35, microGap = 2, microIcon = 31, microScale = 1,
@@ -362,18 +359,6 @@ function ns.Secret(v)
     return issecretvalue and issecretvalue(v) or false
 end
 
--- Names on Forever can share a first name; the player GUID identifies the
--- actual character and remains stable across logins and renames.
-function ns.HealingCharacterKey()
-    if ns.healingCharacterKey then return ns.healingCharacterKey end
-    if type(UnitGUID) ~= "function" then return nil end
-    local ok, guid = pcall(UnitGUID, "player")
-    if ok and not ns.Secret(guid) and type(guid) == "string" and guid ~= "" then
-        ns.healingCharacterKey = "guid:" .. guid
-        return ns.healingCharacterKey
-    end
-end
-
 -- Whether the player knows a spell. The old globals (IsPlayerSpell,
 -- IsSpellKnown) may be gone; C_SpellBook.IsSpellKnown is this client's.
 function ns.SpellKnown(id)
@@ -481,34 +466,12 @@ SlashCmdList.FOREVERUI = function(msg)
                 ns.Print(e)
             end
         end
-    elseif msg == "heal" then
-        if ns.modules.healing and ns.modules.healing.built then ns.modules.healing:ShowConfig()
-        else ns.Print("enable Healing frames in /fui and reload first.") end
-    elseif msg == "dispel" then
-        if ns.modules.dispel and ns.modules.dispel.built then ns.modules.dispel:Toggle()
-        else ns.Print("enable Dispel indicators in Forever UI options and reload first.") end
-    elseif msg == "healauras" then
-        if ns.modules.healing and ns.modules.healing.built then ns.modules.healing:ShowAuraConfig() end
     elseif msg == "loot" then
         if ns.LootFeed then ns.LootFeed.Demo() end
-    elseif msg == "bless" or msg == "blessings" then
-        if ns.Blessings and ns.modules.blessings and ns.modules.blessings.built then ns.Blessings.Toggle()
-        else ns.Print("enable Paladin blessings in Forever UI options and reload first.") end
     elseif msg == "auras" then
         if ns.CustomAuras and ns.CustomAuras.frame then ns.CustomAuras:ShowConfig() end
-    elseif msg == "profiles" then
-        if ns.modules.healing and ns.modules.healing.built then ns.modules.healing:ShowProfiles() end
     elseif msg == "encyclopedia" or msg == "guide" then
         if ns.OpenEncyclopedia then ns.OpenEncyclopedia() end
-    elseif msg == "instance" or msg == "journal" then
-        if ns.InstanceGuide then ns.InstanceGuide:Toggle() end
-    elseif msg:match("^healbind%s") or msg == "healbind" then
-        local binding, spell = original:match("^%S+%s+(%S+)%s*(.*)$")
-        if ns.modules.healing and ns.modules.healing.built and ns.modules.healing.SetBinding then
-            ns.modules.healing:SetBinding(binding and binding:lower(), spell)
-        else
-            ns.Print("enable Healing frames in /fui and reload first.")
-        end
     elseif msg == "perf" or msg:match("^perf%s") then
         ns.Perf(msg:match("^perf%s+(.+)$"))
     elseif ns.OpenOptions then

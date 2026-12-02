@@ -576,13 +576,13 @@ function MB.ScanBags()
             if type(info) == "table" and info.itemID then
                 local s = { bag = bag, slot = slot, id = info.itemID, count = info.stackCount or 1,
                     locked = info.isLocked and true or false, bound = info.isBound and true or false }
-                local q = ns.try(C_Container.GetContainerItemQuestInfo, bag, slot)
-                local quest = type(q) == "table" and (q.isQuestItem or q.questID ~= nil) or false
-                local it = ns.Item(s.id)
-                if it and it.c == 12 then
-                    quest = true
-                end
-                s.why = (s.bound and "bound") or (quest and "quest item") or (s.locked and "locked") or nil
+                -- Quest items are mailable unless soulbound (2026-12-02, "make it
+                -- so I can mail green hills of stranglethorn pages"): the game
+                -- only refuses bound ones, and those are caught by `bound`.
+                -- ns.Item still runs: it loads the item's details, which the
+                -- mail rules' categories rely on.
+                ns.Item(s.id)
+                s.why = (s.bound and "bound") or (s.locked and "locked") or nil
                 all[#all + 1] = s
                 local e = items[s.id]
                 if not e then

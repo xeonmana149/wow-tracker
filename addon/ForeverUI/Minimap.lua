@@ -263,26 +263,6 @@ local m = ns.Module("minimap", "Minimap", function(m)
     gold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     m.gold = gold
 
-    -- The instance guide sits alongside Forever Gold on the second row.
-    local guide = cornerButton(holder, cellWidth)
-    guide:SetPoint("TOPLEFT", extraRow, "TOPLEFT", cellWidth + gap, 0)
-    guide.icon = guide:CreateTexture(nil, "ARTWORK")
-    guide.icon:SetSize(18, 18)
-    guide.icon:SetPoint("CENTER")
-    guide.icon:SetTexture("Interface\\AddOns\\ForeverUI\\Art\\instance-guide.tga")
-    local guideHover = guide:CreateTexture(nil, "HIGHLIGHT")
-    guideHover:SetPoint("TOPLEFT", 1, -1); guideHover:SetPoint("BOTTOMRIGHT", -1, 1)
-    guideHover:SetColorTexture(1, 0.85, 0.48, 0.12)
-    guide:SetScript("OnClick", function() if ns.InstanceGuide then ns.InstanceGuide:Toggle() end end)
-    guide:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Instance Guide", 1, 0.82, 0)
-        GameTooltip:AddLine("Browse dungeon and raid bosses, loot and quests.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    guide:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    m.instanceGuide = guide
 
     local function alignSync()
         local sync = _G.WFTSyncButton

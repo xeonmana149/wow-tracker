@@ -21,7 +21,6 @@ this is not a completed replacement for every game screen.
 ## Controls
 
 - `/fui`: settings and module switches.
-- `/fui instance`: open the separate Instance Guide for dungeon and raid bosses, quests and entrance locations.
 - `/fui move`: drag the gold placement boxes; right-click one to reset it.
 - `/fui reset`: reset saved positions.
 - `/fui errors`: errors captured during this session.

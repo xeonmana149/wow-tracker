@@ -1,5 +1,25 @@
 # Forever UI continuation
 
+## 2026-12-03 - Party portraits stay with HealBot (Claude)
+
+With HealBot loaded, the game's party frames no longer vanish: each member keeps its portrait and ring, clickable to target, while the bars, name and backdrop fade and the click area shrinks to the portrait (TargetFrame.lua: portraitOnly, restoreParty). Refreshed out of combat on group changes. The option now reads "Party portraits only when HealBot is on" (same setting key, partyHideWithHealBot). CompactPartyFrame has no portraits and is still hidden whole.
+
+## 2026-12-02 - Character stat columns stay in combat (Claude)
+
+Forever protects the character window in combat, and Character.lua used to put Blizzard's scrolling stat list back whenever that happened. Our columns are our own frames, so they now stay and keep updating; only resizing the window and Blizzard's list mouse wait until combat ends (Character.lua: m:SetMouse, m:ApplyPendingMouse). If the window is too narrow in combat, it still falls back to the native list.
+
+## 2026-12-02 - No dungeon features of our own (Claude)
+
+- User: "I want to keep the dungeon journal addon but remove our version of it and all shortcuts and tracker etc". Deleted DungeonTracker.lua (the instance quest tracker), ns.OpenDungeonJournal, `/fui instance` and `/fui journal`, the minimap's Dungeon Journal cell and the Options button.
+- Encyclopedia.lua: no Dungeons tab; it opens on Armory. The dungeon records stay because item pages ("drops from") and the Quests tab's instance groups use them, but dungeons and bosses no longer open a page or show in search; a dungeon quest opens as the same quest in Quests.
+
+## 2026-12-02 - Removed our copies of other addons; style 1 unit frames (Claude)
+
+- User: "to remove bloat remove our version of healbot, decursive, threat plates and pallypower" and "remove our version of dungeon journal too". Deleted Healing.lua, HealingConfig.lua, Dispel.lua, Nameplates.lua, QuestMarks.lua (it drew on our nameplates), Blessings.lua and InstanceGuide.lua, with their options, slash commands (/fui heal, dispel, healauras, bless, profiles, healbind) and tests. The game's own nameplate settings stay under Nameplates.
+- `/fui instance`, the minimap's guide button, dungeon-tracker quest rows and the options button now open the separate Dungeon Journal addon (/dj) through ns.OpenDungeonJournal().
+- TargetFrame.lua: the game's party frames hide while HealBot is loaded (option partyHideWithHealBot, on by default).
+- TargetFrame.lua, style 1 ("how can we make these plus target frames look better"): flat fills instead of the glossy texture; health in the class colour for players, red/yellow/green by reaction for creatures, grey when tapped by someone else; the panel now reaches in behind the portrait (skin.panel, one frame level under the unit frame) so portrait and bars read as one piece.
+
 ## 2026-12-01 - Blessings bar rides out blips (Claude)
 
 - Blessings.lua: "sometimes my pallypower randomly goes red and changed to devotion aura nad like seal of righteousness for a second or two". For a moment the game sometimes answers nothing (your name, your spells, icons, your auras), and the bar showed that as an unknown paladin (given Devotion), the stand-in seal icon, and red "off".

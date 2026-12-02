@@ -1,11 +1,11 @@
 -- Forever Encyclopedia: read-only adapters for the player's installed data.
 -- Uses an attributed standalone reference snapshot; OneForAll is optional.
 local _, ns = ...
-local E = { entries = {}, byKey = {}, selected = "Dungeons", instanceFilter = "dungeon", collapsedLevels = {}, profFilter = "Professions", petFilter = "family", armorFilter = "set", query = "", offset = 0, history = {} }
+local E = { entries = {}, byKey = {}, selected = "Armory", instanceFilter = "dungeon", collapsedLevels = {}, profFilter = "Professions", petFilter = "family", armorFilter = "set", query = "", offset = 0, history = {} }
 ns.Encyclopedia = E
 E.questDirectoryOptions = { { "all", "All quests" }, { "class", "Class quests" }, { "class_self", "My class quests" }, { "attunement", "Attunement in name" }, { "dungeon", "Linked to dungeon" }, { "repeatable", "Repeatable" } }
 E.npcDirectoryOptions = { { "all", "All NPCs" }, { "vendor", "Vendors" }, { "trainer", "Trainers" }, { "questgiver", "Quest givers" }, { "boss", "Dungeon bosses" } }
-local categories = { "Armory", "Dungeons", "Professions", "Reputations", "Pets", "Library Books", "Quests", "NPCs", "Items" }
+local categories = { "Armory", "Professions", "Reputations", "Pets", "Library Books", "Quests", "NPCs", "Items" }
 local function referenceSource()
     if type(ns.IndependentReference) == "table" then return ns.IndependentReference end
     if type(_G.OneForAll) == "table" then return _G.OneForAll end
@@ -3410,7 +3410,7 @@ function E:RenderGlobalSearch()
     if query == "" then return end
     if not self.gearLoaded and referenceSource() then self:LoadGearIndex() end
     local found, results = self:Find("All", query), {}
-    for _, entry in ipairs(found) do if entry.kind ~= "item" or not itemUnavailable(entry) then results[#results + 1] = entry end end
+    for _, entry in ipairs(found) do if entry.category ~= "Dungeons" and (entry.kind ~= "item" or not itemUnavailable(entry)) then results[#results + 1] = entry end end
     pane.offset = math.max(0, math.min(pane.offset or 0, math.max(0, #results - #pane.rows)))
     pane.offset = E.SmoothSync(E.smooth.search, pane.offset, #results)
     pane.empty:SetShown(#results == 0)
@@ -4892,6 +4892,19 @@ function E:Render()
 end
 
 function E:OpenEntry(entry, preferredCategory)
+    -- The Dungeons tab is gone (2026-12-02, "keep the dungeon journal addon
+    -- but remove our version of it"). A dungeon quest opens as the same
+    -- quest in Quests; dungeons and bosses don't open.
+    if entry and entry.category == "Dungeons" then
+        if entry.kind ~= "quest" then return end
+        local id = entry.data and entry.data.id
+        local twin
+        for _, e in ipairs(self.entries) do
+            if e.category == "Quests" and e.kind == "quest" and id and e.data and e.data.id == id then twin = e; break end
+        end
+        if not twin then return end
+        entry = twin
+    end
     if entry and entry.kind == "item" then self:LoadGearIndex(); self:LinkItemSources(entry) end
     if self.window then self.history[#self.history + 1] = { entry = self.current, selected = self.selected, profFilter = self.profFilter, profName = self.profName,
         petFilter = self.petFilter, petFamily = self.petFamily, instanceFilter = self.instanceFilter, levelGroup = self.levelGroup, raidSize = self.raidSize, profView = self.profView,

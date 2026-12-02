@@ -18,7 +18,46 @@ function ns.EnableUnitStatusTextOnce()
     end)
 end
 ns.On("PLAYER_LOGIN", ns.EnableUnitStatusTextOnce)
-local UNIT_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
+-- Flat fills (2026-12-02, style 1: "how can we make these plus target
+-- frames look better"): no glossy texture, health in the unit's colour.
+local UNIT_FILL = "Interface\\Buttons\\WHITE8X8"
+
+-- Players in their class colour; creatures by how they feel about you
+-- (red hostile, yellow neutral, green friendly), grey when tagged by
+-- someone else. Anything the game keeps secret falls back to green.
+local GREEN = { 0.31, 0.68, 0.29 }
+local function healthColor(bar)
+    local unit = type(bar) == "table" and (bar.fuiHealthUnit or bar.unit)
+    if type(unit) ~= "string" or ns.Secret(unit) then return GREEN end
+    local function ask(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, a, b = pcall(fn, ...)
+        if not ok or ns.Secret(a) or ns.Secret(b) then return nil end
+        return a, b
+    end
+    if ask(UnitIsPlayer, unit) == true then
+        local _, class = ask(UnitClass, unit)
+        local c = type(class) == "string" and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[class]
+        if type(c) == "table" and type(c.r) == "number" and type(c.g) == "number" and type(c.b) == "number" then
+            return { c.r * 0.9, c.g * 0.9, c.b * 0.9 }
+        end
+        return GREEN
+    end
+    if ask(UnitIsTapDenied, unit) == true then return { 0.5, 0.5, 0.5 } end
+    local reaction = ask(UnitReaction, unit, "player")
+    if type(reaction) == "number" then
+        if reaction <= 3 then return { 0.78, 0.25, 0.2 } end
+        if reaction == 4 then return { 0.85, 0.7, 0.2 } end
+    end
+    return GREEN
+end
+
+local function paintHealth(bar)
+    local c = healthColor(bar)
+    bar.fuiSettingHealthColor = true
+    bar:SetStatusBarColor(c[1], c[2], c[3], 1)
+    bar.fuiSettingHealthColor = nil
+end
 
 -- The native prediction segments use the same portrait-shaped masks as the
 -- original fills. Our rectangular bars need those segments unmasked as well;
@@ -92,7 +131,7 @@ local function flatFill(bar)
     if type(bar) == "table" and type(bar.SetStatusBarTexture) == "function" then
         bar:SetStatusBarTexture(UNIT_FILL)
         if bar.fuiHealth and type(bar.SetStatusBarColor) == "function" then
-            bar:SetStatusBarColor(0.31, 0.68, 0.29, 1)
+            paintHealth(bar)
         end
         bindShading(bar)
     end
@@ -120,25 +159,23 @@ local function styleBar(bar, isHealth)
     bar.fuiHealth = isHealth or nil
     flatFill(bar)
     -- The client can recolor health bars for class or reaction after our
-    -- initial styling. Keep the same green after those updates as well.
+    -- initial styling. Keep our colour after those updates as well.
     if isHealth and hooksecurefunc and type(bar.SetStatusBarColor) == "function" then
         hooksecurefunc(bar, "SetStatusBarColor", function(self)
             if self.fuiSettingHealthColor then return end
-            self.fuiSettingHealthColor = true
-            self:SetStatusBarColor(0.31, 0.68, 0.29, 1)
-            self.fuiSettingHealthColor = nil
+            paintHealth(self)
         end)
     end
     local bg = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetAllPoints(bar)
     bg:SetColorTexture(ns.C.dark[1], ns.C.dark[2], ns.C.dark[3], ns.PanelAlpha())
     local sheen = bar:CreateTexture(nil, "OVERLAY", nil, 1)
-    sheen:SetColorTexture(1, 0.91, 0.72, 0.14)
+    sheen:SetColorTexture(1, 0.91, 0.72, 0)
     sheen:SetHeight(2)
     local shade = bar:CreateTexture(nil, "OVERLAY", nil, 0)
     if type(CreateColor) == "function" and type(shade.SetGradient) == "function" then
         shade:SetColorTexture(1, 1, 1, 1)
-        shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.30), CreateColor(0, 0, 0, 0))
+        shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.18), CreateColor(0, 0, 0, 0))
     else
         shade:SetColorTexture(0, 0, 0, 0.12)
     end
@@ -272,7 +309,25 @@ local function alignPlayerStatus(status, name)
 end
 
 -- Use the same on-screen gap on each side even when one frame is scaled.
-local function placePortrait(frame, body, portrait, onLeft)
+-- The visible panel reaches in behind the portrait, so the bars and the
+-- portrait read as one piece (style 1). `body` stays where the bars are
+-- and is what the portrait anchors to; `panel` is drawn under both.
+local function placePanel(panel, body, portrait, onLeft, gap)
+    if type(panel) ~= "table" then return end
+    local w = type(portrait.GetWidth) == "function" and portrait:GetWidth()
+    if ns.Secret(w) or type(w) ~= "number" or w <= 0 then w = 0 end
+    local reach = w / 2 + gap
+    panel:ClearAllPoints()
+    if onLeft then
+        panel:SetPoint("TOPLEFT", body, "TOPLEFT", -reach, 0)
+        panel:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    else
+        panel:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+        panel:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", reach, 0)
+    end
+end
+
+local function placePortrait(frame, body, portrait, onLeft, panel)
     local gap = 4
     if frame.GetEffectiveScale and UIParent.GetEffectiveScale then
         local ok, frameScale, uiScale = pcall(function() return frame:GetEffectiveScale(), UIParent:GetEffectiveScale() end)
@@ -283,6 +338,20 @@ local function placePortrait(frame, body, portrait, onLeft)
     portrait:ClearAllPoints()
     if onLeft then portrait:SetPoint("RIGHT", body, "LEFT", -gap, 0)
     else portrait:SetPoint("LEFT", body, "RIGHT", gap, 0) end
+    placePanel(panel, body, portrait, onLeft, gap)
+end
+
+-- An invisible frame where the bars are, and the drawn panel one level
+-- below everything else on the unit frame so the portrait sits on top.
+local function makeBody(frame, name, power)
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetFrameLevel(frame:GetFrameLevel())
+    body:SetPoint("TOPLEFT", name, "TOPLEFT", -11, 4)
+    body:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT", 5, -6)
+    local panel = CreateFrame("Frame", nil, frame)
+    panel:SetFrameLevel(math.max(0, frame:GetFrameLevel() - 1))
+    ns.Panel(panel)
+    return body, panel
 end
 
 local function installAuraSpacing(frame, name)
@@ -402,7 +471,7 @@ local function apply(frame)
         if type(main) == "table" and type(health) == "table" then alignBars(main.Name, health.HealthBar, main.ManaBar, true) end
         local container = frame.TargetFrameContainer
         if type(container) == "table" and type(container.Portrait) == "table" then
-            placePortrait(frame, frame.fuiTargetSkin.body, container.Portrait, false)
+            placePortrait(frame, frame.fuiTargetSkin.body, container.Portrait, false, frame.fuiTargetSkin.panel)
         end
         return
     end
@@ -415,7 +484,10 @@ local function apply(frame)
     power.fuiUnitMask = power.ManaBarMask
     power.fuiPowerUnit = frame == _G.FocusFrame and "focus" or "target"
     alignBars(name, health.HealthBar, power, true)
-    if type(health.HealthBar) == "table" then health.HealthBar.fuiTargetHealth = true end
+    if type(health.HealthBar) == "table" then
+        health.HealthBar.fuiTargetHealth = true
+        health.HealthBar.fuiHealthUnit = frame == _G.FocusFrame and "focus" or "target"
+    end
     styleBar(health.HealthBar, true)
     styleBar(power)
     borderBar(health.HealthBar)
@@ -429,12 +501,8 @@ local function apply(frame)
         end)
     end
 
-    local body = CreateFrame("Frame", nil, frame)
-    body:SetFrameLevel(frame:GetFrameLevel())
-    body:SetPoint("TOPLEFT", name, "TOPLEFT", -11, 4)
-    body:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT", 5, -6)
-    ns.Panel(body)
-    placePortrait(frame, body, portrait, false)
+    local body, panel = makeBody(frame, name, power)
+    placePortrait(frame, body, portrait, false, panel)
     local levelCircle = main.LevelBackgroundCircle
     if type(levelCircle) == "table" and type(levelCircle.ClearAllPoints) == "function" then
         levelCircle:ClearAllPoints()
@@ -453,7 +521,7 @@ local function apply(frame)
     className:SetPoint("TOPLEFT", name, "TOPLEFT", -2, 1)
     className:SetPoint("BOTTOMRIGHT", name, "BOTTOMRIGHT", 2, -1)
     className:Hide()
-    frame.fuiTargetSkin = { body = body, portrait = portraitPanel, className = className, reaction = main.ReputationColor }
+    frame.fuiTargetSkin = { body = body, panel = panel, portrait = portraitPanel, className = className, reaction = main.ReputationColor }
     installAuraSpacing(frame, name)
 end
 
@@ -488,6 +556,7 @@ local function applyTargetOfTarget(frame, owner)
     health.fuiUnitMask = health.HealthBarMask
     power.fuiUnitMask = power.ManaBarMask
     power.fuiPowerUnit = owner == _G.FocusFrame and "focustarget" or "targettarget"
+    health.fuiHealthUnit = power.fuiPowerUnit
     alignBars(name, health, power)
     styleBar(health, true)
     styleBar(power)
@@ -540,7 +609,7 @@ function player:Refresh()
     if frame.fuiPlayerSkin then
         local existing = frame.PlayerFrameContainer
         if type(existing) == "table" and type(existing.PlayerPortrait) == "table" then
-            placePortrait(frame, frame.fuiPlayerSkin.body, existing.PlayerPortrait, true)
+            placePortrait(frame, frame.fuiPlayerSkin.body, existing.PlayerPortrait, true, frame.fuiPlayerSkin.panel)
         end
         return
     end
@@ -553,6 +622,7 @@ function player:Refresh()
     if type(main) ~= "table" or type(main.HealthBarsContainer) ~= "table"
         or type(power) ~= "table" or type(name) ~= "table" or type(portrait) ~= "table" then return end
     power.fuiPowerUnit = "player"
+    if type(main.HealthBarsContainer.HealthBar) == "table" then main.HealthBarsContainer.HealthBar.fuiHealthUnit = "player" end
     if type(main.HealthBarsContainer.HealthBar) == "table" then
         main.HealthBarsContainer.HealthBar.fuiUnitMask = main.HealthBarsContainer.HealthBarMask
     end
@@ -568,12 +638,8 @@ function player:Refresh()
     borderBar(power)
     styleManaCost(power)
 
-    local body = CreateFrame("Frame", nil, frame)
-    body:SetFrameLevel(frame:GetFrameLevel())
-    body:SetPoint("TOPLEFT", name, "TOPLEFT", -11, 4)
-    body:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT", 5, -6)
-    ns.Panel(body)
-    placePortrait(frame, body, portrait, true)
+    local body, panel = makeBody(frame, name, power)
+    placePortrait(frame, body, portrait, true, panel)
     local portraitMask = container.PlayerPortraitMask
     if type(portraitMask) == "table" and type(portraitMask.ClearAllPoints) == "function" then
         portraitMask:ClearAllPoints()
@@ -607,7 +673,7 @@ function player:Refresh()
     if type(container.FrameTexture) == "table" and container.FrameTexture.SetAlpha then
         container.FrameTexture:SetAlpha(0)
     end
-    frame.fuiPlayerSkin = { body = body, portrait = portraitPanel }
+    frame.fuiPlayerSkin = { body = body, panel = panel, portrait = portraitPanel }
 end
 
 local pet = ns.Module("petframe", "Pet frame", function(self)
@@ -623,6 +689,7 @@ function pet:Refresh()
     local portrait = type(frame) == "table" and (frame.Portrait or _G.PetPortrait)
     if type(frame) ~= "table" or frame.fuiPetSkin or type(name) ~= "table"
         or type(health) ~= "table" or type(power) ~= "table" or type(portrait) ~= "table" then return end
+    health.fuiHealthUnit = "pet"
     alignBars(name, health, power)
     styleBar(health, true)
     styleBar(power)
@@ -690,4 +757,157 @@ function party:Refresh()
         member = member or group["MemberFrame" .. i] or _G["PartyMemberFrame" .. i]
         applyPartyMember(member)
     end
+end
+
+-- The game's party frames on the left, hidden while HealBot is loaded
+-- (2026-12-02: "i keep healbot up all the time, just hide them"). HealBot
+-- already shows the group, so these were a second copy. Faded out and made
+-- unclickable rather than taken away, so switching it off brings them back
+-- without a reload. Out of combat only: they're secure frames.
+local hiddenParty = {}
+
+local function healBotLoaded()
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    return type(loaded) == "function" and loaded("HealBot") and true or false
+end
+
+function ns.PartyHidden()
+    return ns.Opt("partyHideWithHealBot") and healBotLoaded()
+end
+
+local function partyMembers(group, name)
+    local list = {}
+    for i = 1, name == "PartyFrame" and 4 or 5 do
+        local member = type(group.GetPartyMemberFrame) == "function" and group:GetPartyMemberFrame(i)
+            or group["MemberFrame" .. i] or _G[name .. "Member" .. i]
+        if name == "PartyFrame" and not member then member = _G["PartyMemberFrame" .. i] end
+        if type(member) == "table" then list[#list + 1] = member end
+    end
+    return list
+end
+
+-- 2026-12-03 ("I still want to be able to see the portrait/race of people
+-- in my group to be able to target"): the game's party frames keep each
+-- member's portrait, still clickable to target them; their bars, name and
+-- backdrop are faded out, and only the portrait takes clicks.
+local function fadeAllBut(frame, keep, path, saved)
+    local function fade(object)
+        if type(object) ~= "table" or type(object.SetAlpha) ~= "function" or saved.alpha[object] ~= nil then return end
+        saved.alpha[object] = type(object.GetAlpha) == "function" and object:GetAlpha() or 1
+        object:SetAlpha(0)
+    end
+    if type(frame.GetChildren) == "function" then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if path[child] then fadeAllBut(child, keep, path, saved)
+            elseif not keep[child] then fade(child) end
+        end
+    end
+    if type(frame.GetRegions) == "function" then
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if not keep[region] and not path[region] then fade(region) end
+        end
+    end
+end
+
+local function number(fn, object)
+    if type(object) ~= "table" or type(object[fn]) ~= "function" then return nil end
+    local ok, v = pcall(object[fn], object)
+    return ok and type(v) == "number" and v or nil
+end
+
+local function portraitOnly(member, saved)
+    local portrait = member.Portrait
+    if type(portrait) ~= "table" then return false end
+    local keep, path = { [portrait] = true }, {}
+    local skin = member.fuiPartySkin
+    if skin and skin.portrait then keep[skin.portrait] = true end
+    -- Frames between the member and its portrait stay, but their other
+    -- pieces fade.
+    local parent = type(portrait.GetParent) == "function" and portrait:GetParent()
+    while type(parent) == "table" and parent ~= member do
+        path[parent] = true
+        parent = type(parent.GetParent) == "function" and parent:GetParent()
+    end
+    fadeAllBut(member, keep, path, saved)
+    -- Clicks only land on the portrait, not the invisible bars beside it.
+    local mL, mR, mT, mB = number("GetLeft", member), number("GetRight", member), number("GetTop", member), number("GetBottom", member)
+    local pL, pR, pT, pB = number("GetLeft", portrait), number("GetRight", portrait), number("GetTop", portrait), number("GetBottom", portrait)
+    if mL and mR and mT and mB and pL and pR and pT and pB and type(member.SetHitRectInsets) == "function" then
+        if saved.insets[member] == nil then
+            saved.insets[member] = type(member.GetHitRectInsets) == "function" and { member:GetHitRectInsets() } or { 0, 0, 0, 0 }
+        end
+        member:SetHitRectInsets(math.max(0, pL - mL), math.max(0, mR - pR), math.max(0, mT - pT), math.max(0, pB - mB))
+    end
+    return true
+end
+
+local function restoreParty(saved)
+    for object, alpha in pairs(saved.alpha) do object:SetAlpha(alpha) end
+    for member, insets in pairs(saved.insets) do
+        if type(member.SetHitRectInsets) == "function" then member:SetHitRectInsets(insets[1] or 0, insets[2] or 0, insets[3] or 0, insets[4] or 0) end
+    end
+    for member, on in pairs(saved.mouse) do
+        if type(member.EnableMouse) == "function" and not (member.IsForbidden and member:IsForbidden()) then
+            member:EnableMouse(on)
+        end
+    end
+end
+
+function ns.UpdatePartyHide()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local hide = ns.PartyHidden()
+    for _, name in ipairs({ "PartyFrame", "CompactPartyFrame" }) do
+        local group = _G[name]
+        if type(group) == "table" and not (group.IsForbidden and group:IsForbidden()) then
+            local saved = hiddenParty[group]
+            if hide and name == "PartyFrame" then
+                -- Restore first, so new members and moved frames are redone.
+                if saved then restoreParty(saved) end
+                saved = { alpha = {}, insets = {}, mouse = {} }
+                hiddenParty[group] = saved
+                for _, member in ipairs(partyMembers(group, name)) do
+                    if not (member.IsForbidden and member:IsForbidden()) and not portraitOnly(member, saved)
+                        and type(member.EnableMouse) == "function" then
+                        -- No portrait to keep: hide it as before.
+                        saved.alpha[member] = saved.alpha[member] or (member.GetAlpha and member:GetAlpha() or 1)
+                        member:SetAlpha(0)
+                        local on = type(member.IsMouseEnabled) == "function" and member:IsMouseEnabled()
+                        saved.mouse[member] = on ~= false
+                        member:EnableMouse(false)
+                    end
+                end
+            elseif hide then
+                if not saved then
+                    saved = { alpha = group.GetAlpha and group:GetAlpha() or 1, mouse = {} }
+                    hiddenParty[group] = saved
+                end
+                if group.SetAlpha then group:SetAlpha(0) end
+                for _, member in ipairs(partyMembers(group, name)) do
+                    if type(member.EnableMouse) == "function" and not (member.IsForbidden and member:IsForbidden()) then
+                        if saved.mouse[member] == nil then
+                            local on = type(member.IsMouseEnabled) == "function" and member:IsMouseEnabled()
+                            saved.mouse[member] = on ~= false
+                        end
+                        member:EnableMouse(false)
+                    end
+                end
+            elseif saved then
+                if saved.insets then
+                    restoreParty(saved)
+                else
+                    if group.SetAlpha then group:SetAlpha(saved.alpha) end
+                    for member, on in pairs(saved.mouse) do
+                        if type(member.EnableMouse) == "function" and not (member.IsForbidden and member:IsForbidden()) then
+                            member:EnableMouse(on)
+                        end
+                    end
+                end
+                hiddenParty[group] = nil
+            end
+        end
+    end
+end
+
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }) do
+    ns.On(event, function() ns.UpdatePartyHide() end)
 end

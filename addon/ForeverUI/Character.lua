@@ -185,7 +185,9 @@ end
 
 function m:ApplyWideWindow()
     local combat = InCombatLockdown and InCombatLockdown()
-    if combat and not self:CanLayoutInCombat() then self:CombatFallback(); return end
+    -- A protected window can't be resized in combat; leave it as it is.
+    -- Refresh decides whether the stat columns still fit.
+    if combat and not self:CanLayoutInCombat() then return end
     local frame = CharacterFrame
     if type(frame) ~= "table" or not safeShown(frame) then return end
     -- These tab-specific anchor changes can wait; the ordinary paper-doll
@@ -229,12 +231,34 @@ function m:CombatFallback()
     if self.hiddenScroll or (self.panel and safeShown(self.panel)) then self:Restore() end
 end
 
+-- EnableMouse is blocked on protected frames in combat; such changes wait
+-- for the end of combat.
+function m:SetMouse(f, enabled)
+    if type(f) ~= "table" or type(f.EnableMouse) ~= "function" then return end
+    if InCombatLockdown and InCombatLockdown() and not combatSafe(f) then
+        self.pendingMouse = self.pendingMouse or {}
+        self.pendingMouse[f] = enabled
+        return
+    end
+    if self.pendingMouse then self.pendingMouse[f] = nil end
+    f:EnableMouse(enabled)
+end
+
+function m:ApplyPendingMouse()
+    if not self.pendingMouse or (InCombatLockdown and InCombatLockdown()) then return end
+    local pending = self.pendingMouse
+    self.pendingMouse = nil
+    for f, enabled in pairs(pending) do f:EnableMouse(enabled) end
+end
+
 function m:Restore()
     if self.panel then self.panel:Hide() end
     if self.hiddenScroll then
         local s = self.hiddenScroll
-        if s.box then s.box:SetAlpha(s.boxAlpha); if s.box.EnableMouse then s.box:EnableMouse(s.boxMouse) end end
-        if s.bar then s.bar:SetAlpha(s.barAlpha); if s.bar.EnableMouse then s.bar:EnableMouse(s.barMouse) end end
+        -- SetAlpha is allowed in combat, so the native list is visible again
+        -- straight away; its mouse comes back at the latest after combat.
+        if s.box then s.box:SetAlpha(s.boxAlpha); self:SetMouse(s.box, s.boxMouse) end
+        if s.bar then s.bar:SetAlpha(s.barAlpha); self:SetMouse(s.bar, s.barMouse) end
         self.hiddenScroll = nil
     end
     local frame = self.frame
@@ -257,7 +281,13 @@ local function mouseEnabled(f)
 end
 
 function m:Refresh()
-    if InCombatLockdown and InCombatLockdown() and not self:CanLayoutInCombat() then self:CombatFallback(); return end
+    self:ApplyPendingMouse()
+    -- Forever protects the character window in combat (2026-12-02: "it
+    -- shrinks my thing in combat"). The stat columns are our own frames, so
+    -- they keep updating; only resizing the window and Blizzard's list mouse
+    -- wait for the end of combat.
+    local locked = InCombatLockdown and InCombatLockdown() and not self:CanLayoutInCombat()
+    if locked and self.panel and not combatSafe(self.panel) then self:CombatFallback(); return end
     local frame, stats = CharacterFrame, CharacterStatsPaneScrollBox
     if not (type(frame) == "table" and safeShown(frame) and type(stats) == "table" and safeShown(stats)
         and type(stats.ScrollBox) == "table" and type(stats.elementData) == "table") then
@@ -279,9 +309,11 @@ function m:Refresh()
     local desired = math.max(base + math.max(0, columns - 1) * (COL_W + GAP), self.wideWidth or 0)
     if desired > screenWidth - 40 then
         if self.frame then self:Restore() end
-        if currentWidth > screenWidth - 40 and base <= screenWidth - 40 then frame:SetWidth(base) end
+        if not locked and currentWidth > screenWidth - 40 and base <= screenWidth - 40 then frame:SetWidth(base) end
         return -- leave the original scrollable stats usable on small screens
     end
+    -- In combat the window can't grow, so the columns need it wide already.
+    if locked and currentWidth + 1 < desired then self:CombatFallback(); return end
     if not self.panel then
         local panel = CreateFrame("Frame", "ForeverUICharacterStats", stats)
         panel:SetAllPoints(stats)
@@ -334,8 +366,13 @@ function m:Refresh()
         if type(bar) == "table" then
             self.hiddenScroll.bar, self.hiddenScroll.barAlpha, self.hiddenScroll.barMouse = bar, regionAlpha(bar), mouseEnabled(bar)
         end
-        box:SetAlpha(0); if box.EnableMouse then box:EnableMouse(false) end
-        if self.hiddenScroll.bar then bar:SetAlpha(0); if bar.EnableMouse then bar:EnableMouse(false) end end
+        box:SetAlpha(0); self:SetMouse(box, false)
+        if self.hiddenScroll.bar then bar:SetAlpha(0); self:SetMouse(bar, false) end
+    end
+    if locked then
+        self.frame, self.baseWidth, self.appliedWidth = frame, base, currentWidth
+        self.panel:Show()
+        return
     end
     self.frame, self.baseWidth, self.appliedWidth = frame, base, desired
     self.statsBase, self.wideWidth = base, desired

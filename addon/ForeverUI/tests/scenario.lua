@@ -7,9 +7,6 @@ local function check(ok, what)
     if not ok then failed = failed + 1 end
 end
 OneForAllDB = { qol = { copyChat = true, chatHide = true } }
--- These four start off for players (PallyPower, Decursive, HealBot and
--- Threat Plates instead); switched on here so their tests still run.
-ForeverUIDB = { opts = { blessings = true, dispel = true, healing = true, nameplates = true } }
 do
 local minimapRings = {}
 for _, method in ipairs({ "SetQuestBlobRingAlpha", "SetQuestBlobRingScalar", "SetArchBlobRingAlpha", "SetArchBlobRingScalar" }) do
@@ -43,16 +40,8 @@ end
 for _, m in ipairs(ns.modules) do
     check(m.built, m.name .. " is built")
 end
-do
-    local keys, off = { "blessings", "dispel", "healing", "nameplates" }, true
-    for _, k in ipairs(keys) do
-        local was = ns.db.opts[k]
-        ns.db.opts[k] = nil
-        off = off and ns.Opt(k) == false
-        ns.db.opts[k] = was
-    end
-    check(off, "blessings, dispels, healing frames and threat nameplates are off by default")
-end
+check(not ns.modules.blessings and not ns.modules.dispel and not ns.modules.healing and not ns.modules.nameplates
+    and not ns.InstanceGuide, "the removed blessings, dispels, healing frames, nameplates and instance guide are gone")
 check(#ns.errors == 0, "no errors: " .. tostring(ns.errors[1]))
 local nameplateSizeSetting = M.settings.settings.FOREVERUI_CVAR_NAMEPLATEGLOBALSCALE
 local stackingSetting = M.settings.settings.FOREVERUI_CVAR_NAMEPLATEMOTION
@@ -103,7 +92,7 @@ ns.modules.micro.strip._scripts.OnUpdate(ns.modules.micro.strip, 0.2)
 
 -- XP bar
 do
-    local unitFill = "Interface\\TargetingFrame\\UI-StatusBar"
+    local unitFill = "Interface\\Buttons\\WHITE8X8"
     local function unitBar(parent)
         local bar = CreateFrame("StatusBar", nil, parent)
         bar:SetWidth(120)
@@ -434,809 +423,6 @@ do
     local partySkin = member.fuiPartySkin
     ns.modules.partyframe:Refresh()
     check(member.fuiPartySkin == partySkin, "reused party frames are not styled twice")
-end
-do
-    local dispel = ns.modules.dispel
-    local oldSpell, oldName = IsPlayerSpell, C_Spell.GetSpellName
-    local oldSound, sounds = PlaySoundFile, {}
-    PlaySoundFile = function(path, channel) sounds[#sounds + 1] = { path, channel }; return true end
-    RegisterUnitWatch = function(frame) frame._unitWatch = true end
-    RegisterStateDriver = function(frame, state, condition) frame._driver = condition end
-    IsPlayerSpell = function(id) return id == 1152 end
-    C_Spell.GetSpellName = function(id) if id == 1152 then return "Purify" end return oldName(id) end
-    C_UnitAuras = { GetAuraDataByIndex = function(unit, index)
-        if unit == "player" and index == 1 then return { dispelName = "Poison" } end
-    end }
-    ns.db.opts.healPets = true
-    M.fire("SPELLS_CHANGED")
-    check(dispel.holder and dispel.holder:IsShown() and #dispel.rows == 45,
-        "known dispel creates secure party and raid unit controls")
-    local r = dispel.rows[1]
-    check(#sounds == 1 and sounds[1][1]:find("dispel%-alert%.ogg") and sounds[1][2] == "Master",
-        "a newly curable effect plays the dispel alert on the master channel")
-    do
-        -- The in-combat purple square: the sound rings each time it appears,
-        -- not only the first time its looping pulse starts.
-        local hooks, played, stopped = {}, 0, 0
-        local fakeButton = { HookScript = function(_, ev, fn) hooks[ev] = fn end }
-        local fakeAg = { Stop = function() stopped = stopped + 1 end, Play = function() played = played + 1 end }
-        dispel:WireNativeAlert(fakeButton, fakeAg)
-        local before, keptAlert = #sounds, dispel.lastAlert
-        dispel.lastAlert = nil
-        hooks.OnShow()
-        hooks.OnHide()
-        dispel.lastAlert = nil
-        hooks.OnShow()
-        check(#sounds == before + 2 and played == 2 and stopped >= 3,
-            "the dispel alert rings every time the purple square appears and its pulse restarts")
-        dispel.lastAlert = keptAlert
-        while #sounds > before do table.remove(sounds) end
-    end
-    dispel:UpdateAuras("player")
-    check(#sounds == 1, "unchanged curable effects do not repeat the alert")
-    check(dispel.holder.fuiPanel.noBg and r.fuiPanel and r.fuiPanel.alpha == 0.8 and r.hover,
-        "compact dispel squares use themed gold panels and hover highlights")
-    check(r._unitWatch and r:GetWidth() == 18 and r:GetHeight() == 18 and r:GetAttribute("unit") == "player"
-        and r:GetAttribute("useOnKeyDown") == false
-        and r:GetAttribute("type1") == "spell" and r:GetAttribute("spell1") == "Purify"
-        and r:GetAttribute("type2") == nil,
-        "compact cure squares use learned spells and fixed secure targets")
-    local _, _, _, firstX, firstY = dispel.rows[1]:GetPoint()
-    local _, _, _, secondX, secondY = dispel.rows[2]:GetPoint()
-    local _, _, _, lastX, lastY = dispel.rows[5]:GetPoint()
-    local _, _, _, raidX, raidY = dispel.rows[11]:GetPoint()
-    check(firstY == secondY and firstY == lastY and secondX > firstX
-        and secondX - firstX == r:GetWidth() + 4
-        and math.abs((lastX - firstX) - 4 * (secondX - firstX)) < 0.01
-        and raidX == firstX and raidY < firstY,
-        "dispel squares are evenly spaced in one party row and wrap raid rows")
-    local _, partyAnchor, _, partyX, partyY = r:GetParent():GetPoint()
-    check(partyAnchor == dispel.holder and partyX == 0 and partyY == 0 and firstX == 0
-        and dispel.holder:GetWidth() == 5 * r:GetWidth() + 16,
-        "dispel row has no extra inset and aligns with its healing portrait anchor")
-    local savedDispelPos = ns.db.pos.dispel
-    ns.db.pos.dispel = { x = 250, y = 300 }
-    dispel.holder:ClearAllPoints()
-    dispel.holder:SetPoint("CENTER", UIParent, "BOTTOMLEFT", 250, 300)
-    dispel:AttachHealing()
-    local savedPoint, savedRelative = dispel.holder:GetPoint()
-    check(savedPoint == "CENTER" and savedRelative == UIParent, "moving the dispel squares survives healing refresh")
-    ns.db.pos.dispel = savedDispelPos
-    dispel:AttachHealing()
-    check(r.icon._color[4] == 0.85 and r.activeKind == "Poison",
-        "the affected member's square highlights curable poison")
-    check(r.icon._color[1] > r.icon._color[2] and r.icon._color[3] > r.icon._color[1],
-        "curable effects use the purple dispel indicator")
-    check(r.flash:IsShown() and not dispel.rows[2].flash:IsShown(),
-        "only the affected character's dispel square starts flashing")
-    local edge, otherEdge = r.outline.edges[1], dispel.rows[2].outline.edges[1]
-    check(#r.outline.edges == 4 and edge:IsShown() and not otherEdge:IsShown()
-        and edge._color[1] == 1 and edge._color[2] > 0.85 and edge._color[3] < 0.2,
-        "the affected square gets a bright yellow outline")
-    dispel:UpdateFlash(0)
-    local firstFlash = r.flash:GetAlpha()
-    dispel:UpdateFlash(0.3)
-    check(r.flash:GetAlpha() > firstFlash, "the affected square pulses visibly")
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index)
-        if unit == "party1" and index == 1 then return { dispelName = "Disease" } end
-    end
-    M.combat = true
-    dispel:UpdateAuras("player"); dispel:UpdateAuras("party1")
-    check(not r.flash:IsShown() and dispel.rows[2].flash:IsShown()
-        and dispel.rows[2]:GetAttribute("spell1") == "Purify",
-        "flash follows a group member's curable effect during combat without changing secure casting")
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        -- A paladin can't cure a curse: the "you can dispel" filters skip it.
-        if filter ~= "HARMFUL" then return nil end
-        if unit == "party1" and index == 1 then return { dispelName = "Curse" } end
-    end
-    dispel:UpdateAuras("party1")
-    check(not dispel.rows[2].flash:IsShown() and not dispel.hasCurable,
-        "uncurable effects do not flash and the pulse stops after the effect clears")
-    check(not dispel.rows[2].outline.edges[1]:IsShown(), "the yellow outline goes when there's nothing to dispel")
-    check(#sounds == 1, "uncurable effects do not play the dispel alert")
-    ns.db.opts.dispelSound = false
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index)
-        if unit == "party1" and index == 1 then return { dispelName = "Disease" } end
-    end
-    dispel.lastAlert = GetTime() - 2; dispel:UpdateAuras("party1")
-    check(#sounds == 1, "dispel sounds can be disabled")
-    ns.db.opts.dispelSound = nil
-    dispel:UpdateAuras("party1")
-    C_UnitAuras.GetAuraDataByIndex = function() return nil end
-    dispel:UpdateAuras("party1")
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index)
-        if unit == "party1" and index == 1 then return { dispelName = "Disease" } end
-    end
-    dispel:UpdateAuras("party1")
-    check(#sounds == 2, "a newly applied curable effect alerts again after the previous effect clears")
-    -- In combat the client hides debuff types (secret values) but still
-    -- filters for the ones you can remove.
-    do
-        local SECRET, oldSecret = {}, issecretvalue
-        issecretvalue = function(v) return v == SECRET end
-        local curable, raidWorks = true, true
-        C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-            if unit ~= "party2" or index ~= 1 then return nil end
-            if filter == "HARMFUL|RAID_PLAYER_DISPELLABLE" then return nil end -- this client doesn't know it
-            if filter == "HARMFUL|RAID" and not (curable and raidWorks) then return nil end
-            return { dispelName = SECRET }
-        end
-        dispel.filterBad = nil
-        local before = #sounds
-        dispel.lastAlert = GetTime() - 2
-        dispel:UpdateAuras("party2")
-        local p2 = dispel.rows[3]
-        check(p2.flash:IsShown() and p2.activeKind == "Debuff" and p2.icon._color[4] == 0.85 and #sounds == before + 1,
-            "in combat a hidden debuff you can dispel still goes purple and plays the alert")
-        curable = false
-        dispel:UpdateAuras("party2")
-        check(not p2.flash:IsShown() and p2.activeKind == nil, "a hidden debuff you can't dispel stays dark")
-        -- In combat the game may hand back nothing readable at all: that
-        -- must not count against the filters.
-        curable = true
-        C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-            if unit ~= "party2" or index ~= 1 then return nil end
-            if filter == "HARMFUL" then return nil end
-            if filter == "HARMFUL|RAID" then return { dispelName = SECRET } end
-        end
-        dispel:UpdateAuras("party2")
-        check(p2.flash:IsShown() and not dispel.filterBad["HARMFUL|RAID"],
-            "in combat with no readable debuffs, the filter still finds one you can dispel")
-        local diag = ns.db.dispelDiag or {}
-        check(#diag > 0 and diag[#diag]:find("DISPEL", 1, true), "what the game returned in combat is logged")
-        -- Out of combat with everything readable, a filter that disagrees is switched off.
-        M.combat = false
-        C_UnitAuras.GetAuraDataByIndex = function(unit, index)
-            if unit == "party2" and index == 1 then return { dispelName = "Curse" } end
-        end
-        dispel:UpdateAuras("party2")
-        check(dispel.filterBad["HARMFUL|RAID"] and not p2.flash:IsShown(), "a client that ignores the filter turns the filter off")
-        M.combat = true
-        dispel.filterBad = nil
-        C_UnitAuras.GetAuraDataByIndex = function() return nil end
-        dispel:UpdateAuras("party2")
-        issecretvalue = oldSecret
-    end
-    M.combat = false
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index)
-        if unit == "player" and index == 1 then return { dispelName = "Poison" } end
-    end
-    dispel:UpdateAuras()
-    IsPlayerSpell = function(id) return id == 1152 or id == 4987 end
-    C_Spell.GetSpellName = function(id) if id == 1152 then return "Purify" elseif id == 4987 then return "Cleanse" end return oldName(id) end
-    dispel:Refresh()
-    check(r:GetAttribute("spell1") == "Cleanse" and r:GetAttribute("spell2") == nil,
-        "one learned broad dispel handles all its supported types with one click")
-    local oldClass = UnitClass
-    UnitClass = function() return "Shaman", "SHAMAN" end
-    IsPlayerSpell = function(id) return id == 526 or id == 2870 end
-    C_Spell.GetSpellName = function(id)
-        if id == 526 then return "Cure Poison" elseif id == 2870 then return "Cure Disease" end
-        return oldName(id)
-    end
-    dispel:Refresh()
-    check(r:GetAttribute("spell1") == "Cure Poison" and r:GetAttribute("spell2") == "Cure Disease",
-        "different learned dispels remain separately available on the compact square")
-    UnitClass = oldClass
-    IsPlayerSpell = function(id) return id == 1152 end
-    C_Spell.GetSpellName = function(id) if id == 1152 then return "Purify" end return oldName(id) end
-    dispel:Refresh()
-    check(dispel:Toggle() and not dispel.holder:IsShown(), "dispel panel can be hidden per character")
-    dispel:Refresh()
-    check(not dispel.holder:IsShown(), "dispel panel stays hidden after a refresh")
-    check(dispel:Toggle() and dispel.holder:IsShown(), "dispel panel can be shown again")
-    M.combat = true
-    check(not dispel:Toggle() and dispel.holder:IsShown(), "combat cannot change dispel panel visibility")
-    IsPlayerSpell = function() return false end
-    dispel:Refresh()
-    check(r:GetAttribute("spell1") == "Purify", "combat never changes secure spell attributes")
-    M.combat = false
-    dispel:Refresh()
-    check(dispel.holder:IsShown() and r:GetAttribute("spell1") == nil and #r.actions == 0,
-        "the dispel panel stays visible without a learned cure and does not cast a spell")
-    r._scripts.OnEnter(r)
-    check(table.concat(GameTooltip._lines or {}, " "):find("No supported dispel", 1, true),
-        "the tooltip explains when no dispel is available")
-    check(dispel:Toggle() and not dispel.holder:IsShown() and dispel:Toggle() and dispel.holder:IsShown(),
-        "the panel can still be hidden and shown without a learned dispel")
-    IsPlayerSpell, C_Spell.GetSpellName = oldSpell, oldName
-    local heal = ns.modules.healing
-    UnitHealth = function() return 75 end
-    UnitHealthMax = function() return 100 end
-    heal:Refresh()
-    PlaySoundFile = oldSound
-    local point, relative, relativePoint = dispel.holder:GetPoint()
-    check(point == "BOTTOMLEFT" and relative == heal.rows[1].portraitButton and relativePoint == "TOPLEFT",
-        "the compact dispel panel sits above the first healing portrait")
-    check(heal.holder and #heal.rows == 92 and heal.rows[1]:GetAttribute("unit") == "player"
-        and heal.rows[46]:GetAttribute("unit") == "pet" and heal.rows[51]:GetAttribute("unit") == "raidpet1"
-        and heal.rows[1]:GetAttribute("type1") == "target" and heal.rows[1]:GetAttribute("useOnKeyDown") == false,
-        "healing frames provide secure group and optional pet targets with reliable mouse-up casting")
-    local previousAuraGetter = C_UnitAuras.GetAuraDataByIndex
-    local previousAuraTooltip, previousSpellDescription = C_TooltipInfo.GetUnitAura, C_Spell.GetSpellDescription
-    C_TooltipInfo.GetUnitAura = function(_, _, filter)
-        if filter == "HELPFUL" then return { lines = { { leftText = "Fortitude" }, { leftText = "Increases stamina." } } } end
-    end
-    C_Spell.GetSpellDescription = function(id) if id == 12 then return "Deals damage over time." end end
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "player" and index == 1 and filter == "HELPFUL" then
-            return { name = "Fortitude", icon = 1234, applications = 2, expirationTime = GetTime() + 30 }
-        end
-        if unit == "player" and index == 1 and filter == "HARMFUL" then return { name = "Poison", icon = 5678, spellId = 12 } end
-    end
-    heal.rows[1]._scripts.OnEnter(heal.rows[1])
-    local tooltipText = table.concat(GameTooltip._lines or {}, " | ")
-    check(tooltipText:find("Fortitude", 1, true) and tooltipText:find("2 stacks", 1, true)
-        and tooltipText:find("30s", 1, true) and tooltipText:find("Poison", 1, true)
-        and tooltipText:find("|T1234:16:16|t", 1, true) and tooltipText:find("Increases stamina.", 1, true)
-        and tooltipText:find("Deals damage over time.", 1, true),
-        "healing-frame tooltip shows aura icons, descriptions, stacks and duration")
-    C_UnitAuras.GetAuraDataByIndex = function() error("aura lookup denied") end
-    C_TooltipInfo.GetUnitAura = function(_, index, filter)
-        if index == 1 and filter == "HELPFUL" then
-            return { lines = { { leftText = "Fallback buff" }, { leftText = "A readable effect." } } }
-        end
-    end
-    heal:ShowAuraTooltip(heal.rows[1])
-    tooltipText = table.concat(GameTooltip._lines or {}, " | ")
-    check(tooltipText:find("Fallback buff", 1, true) and tooltipText:find("A readable effect.", 1, true)
-        and tooltipText:find("Can't read effects right now", 1, true),
-        "tooltip falls back to readable aura tooltip data and reports denied sections")
-    local oldOwned = GameTooltip.IsOwned
-    GameTooltip.IsOwned = function(_, owner) return owner == heal.rows[1] end
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "player" and index == 1 and filter == "HARMFUL" then return { name = "New debuff" } end
-    end
-    M.fire("UNIT_AURA", "player")
-    check(table.concat(GameTooltip._lines or {}, " | "):find("New debuff", 1, true),
-        "the open healing-frame tooltip updates when auras change")
-    GameTooltip.IsOwned = oldOwned
-    C_UnitAuras.GetAuraDataByIndex = previousAuraGetter
-    C_TooltipInfo.GetUnitAura, C_Spell.GetSpellDescription = previousAuraTooltip, previousSpellDescription
-    heal.rows[1]._scripts.OnLeave(heal.rows[1])
-    check(heal.rows[1].portraitButton:GetAttribute("unit") == "player"
-        and heal.rows[1].portraitButton:GetAttribute("type1") == "target"
-        and heal.rows[1].portraitButton:GetAttribute("useOnKeyDown") == false,
-        "the portrait uses a separate secure left-click target action")
-    local partyBefore, positionBefore, flagBefore = PartyFrame, ns.db.pos.healing, ns.db.healPartyPositionV1
-    local partyForPosition = CreateFrame("Frame", nil, UIParent)
-    partyForPosition:SetSize(180, 180)
-    partyForPosition.GetLeft = function() return 320 end
-    partyForPosition.GetTop = function() return 700 end
-    PartyFrame = partyForPosition
-    ns.db.healPartyPositionV1 = nil
-    heal:InitialPartyPosition(heal.holder)
-    check(ns.db.pos.healing and ns.db.pos.healing.x == 408 and ns.db.pos.healing.y == 696,
-        "healing frames move beside the original party frame on first load")
-    ns.db.pos.healing.x = 450
-    heal:InitialPartyPosition(heal.holder)
-    check(ns.db.pos.healing.x == 450, "later healing-frame moves are preserved")
-    PartyFrame, ns.db.pos.healing, ns.db.healPartyPositionV1 = partyBefore, positionBefore, flagBefore
-    check(heal.rows[91]:GetAttribute("unit") == "target" and heal.rows[91]._driver == "[@target,exists,help] show; hide"
-        and heal.rows[92]._driver == "[@focus,exists,help] show; hide" and heal.targetHolder._driver == "hide",
-        "optional target and focus frames use friendly-only secure visibility")
-    ns.db.opts.healTargets = true
-    heal:Refresh()
-    check(heal.targetHolder._driver == "show", "friendly target and focus frames can be enabled")
-    ns.db.opts.healTargets = false
-    heal:Refresh()
-    ns.db.opts.healReplaceParty = false
-    heal:Refresh()
-    local nativeMember = PartyFrame:GetPartyMemberFrame(1)
-    PartyFrame:SetAlpha(0.8)
-    nativeMember._mouseEnabled = true
-    nativeMember.IsMouseEnabled = function(self) return self._mouseEnabled end
-    nativeMember.EnableMouse = function(self, value) self._mouseEnabled = value end
-    CompactPartyFrame = CreateFrame("Frame", "CompactPartyFrame", UIParent)
-    CompactPartyFrame:SetAlpha(0.7)
-    local compactMember = CreateFrame("Button", "CompactPartyFrameMember1", CompactPartyFrame)
-    CompactPartyFrame.MemberFrame1 = compactMember
-    compactMember._mouseEnabled = true
-    compactMember.IsMouseEnabled = function(self) return self._mouseEnabled end
-    compactMember.EnableMouse = function(self, value) self._mouseEnabled = value end
-    ns.db.opts.healReplaceParty = true
-    heal:Refresh()
-    check(PartyFrame:GetAlpha() == 0 and not nativeMember._mouseEnabled
-        and CompactPartyFrame:GetAlpha() == 0 and not compactMember._mouseEnabled,
-        "healing frames replace native and compact party frames")
-    M.combat = true
-    ns.db.opts.healReplaceParty = false
-    heal:Refresh()
-    check(PartyFrame:GetAlpha() == 0 and not nativeMember._mouseEnabled,
-        "native party frames are not changed during combat")
-    M.combat = false
-    heal:Refresh()
-    check(PartyFrame:GetAlpha() == 0.8 and nativeMember._mouseEnabled
-        and CompactPartyFrame:GetAlpha() == 0.7 and compactMember._mouseEnabled,
-        "disabling replacement restores native party frame visibility and mouse input")
-    ns.db.opts.healReplaceParty = true
-    heal:Refresh()
-    local handle = heal.moveHandle
-    check(handle.fuiPanel and handle.fuiGrip and #handle.fuiGrip == 6,
-        "healing move handle has a themed panel and four-way gold grip")
-    local originalAfter = C_Timer.After
-    handle._scripts.OnMouseDown(handle, "LeftButton")
-    check(heal.holder.fuiDragging, "pressing the corner handle starts a drag straight away, outside combat")
-    handle._scripts.OnMouseUp(handle, "LeftButton")
-    check(not heal.holder.fuiDragging and ns.db.pos.healing and ns.db.pos.healing.x,
-        "dragging the healing frame saves its position")
-    handle._scripts.OnMouseUp(handle, "RightButton")
-    check(ns.db.healMoveLocked and handle.fuiLockMark:IsShown() and not handle.fuiGrip[1]:IsShown()
-        and #handle.fuiLock == 4, "right-click locks the healing frame and shows a gold lock icon")
-    handle._scripts.OnMouseDown(handle, "LeftButton")
-    check(not heal.holder.fuiDragging, "the locked handle cannot start a drag")
-    handle._scripts.OnMouseUp(handle, "RightButton")
-    check(not ns.db.healMoveLocked and not handle.fuiLockMark:IsShown() and handle.fuiGrip[1]:IsShown(),
-        "right-click unlocks the healing frame and restores the move icon")
-    M.combat = true
-    handle._scripts.OnMouseDown(handle, "LeftButton")
-    check(not heal.holder.fuiDragging, "healing frame cannot start moving in combat")
-    M.combat = false
-    C_Timer.After = originalAfter
-    ns.db.opts.healSolo = true
-    heal:Refresh()
-    check(heal.holder._driver == "show", "solo mode shows the healing frames without a group")
-    M.combat = true
-    ns.db.opts.healSolo = false
-    heal:Refresh()
-    check(heal.holder._driver == "show", "combat does not change the secure visibility driver")
-    M.combat = false
-    heal:Refresh()
-    check(heal.holder._driver == "[group] show; hide", "group visibility is restored outside combat")
-    ns.db.opts.healDeficit = true
-    heal:UpdateUnits("player")
-    check(heal.rows[1].status:GetText() == "-25", "healing frames can display missing health")
-    ns.db.opts.healDeficit = false
-    ns.db.opts.healScale = 1.25
-    heal:Refresh()
-    check(heal.holder:GetScale() == 1.25, "healing frame size follows the configured scale")
-    ns.db.opts.healScale = 1
-    heal:Refresh()
-    ns.db.opts.healWidth, ns.db.opts.healHeight, ns.db.opts.healRaidRows = 150, 30, 5
-    heal:Refresh()
-    local raidSix = heal.rows[11]
-    local _, _, _, raidX, raidY = raidSix:GetPoint(1)
-    check(heal.rows[1]:GetWidth() == 150 and heal.rows[1]:GetHeight() == 30
-        and raidX == 216 and raidY == 0,
-        "raid layout uses configured frame dimensions and members per column")
-    M.combat = true
-    ns.db.opts.healWidth = 170
-    heal:Refresh()
-    check(heal.rows[1]:GetWidth() == 150, "healing frame layout does not change during combat")
-    M.combat = false
-    heal:Refresh()
-    check(heal.rows[1]:GetWidth() == 170, "pending healing frame layout applies after combat")
-    ns.db.opts.healWidth, ns.db.opts.healHeight, ns.db.opts.healRaidRows = 120, 25, 8
-    heal:Refresh()
-    local healthBar, powerBar = heal.rows[1].bar, heal.rows[1].power
-    check(powerBar:GetHeight() == 8, "healing frames use a more visible resource bar")
-    healthBar.SetStatusBarColor = function(self, r, g, b) self._healingColor = { r, g, b } end
-    powerBar.SetStatusBarColor = function(self, r, g, b) self._healingColor = { r, g, b } end
-    local oldClass, oldClassColors, oldPower, oldPowerMax, oldThreat = UnitClass, RAID_CLASS_COLORS, UnitPower, UnitPowerMax, UnitThreatSituation
-    UnitClass = function() return "Shaman", "SHAMAN" end
-    RAID_CLASS_COLORS = { SHAMAN = { r = 0, g = 0.44, b = 0.87 } }
-    UnitPower, UnitPowerMax = function() return 30 end, function() return 100 end
-    UnitThreatSituation = function() return 3 end
-    ns.db.opts.healClassColor = true
-    heal:UpdateUnits("player")
-    check(healthBar._healingColor[3] == 0.87 and powerBar:GetAlpha() == 1
-        and powerBar._healingColor[1] == 1 and heal.rows[1].threat._color[4] == 1,
-        "group frames show class color, power type, and high threat")
-    local oldRole = UnitGroupRolesAssigned
-    UnitGroupRolesAssigned = function() return "HEALER" end
-    M.fire("PLAYER_ROLES_ASSIGNED")
-    check(healthBar._healingColor[1] == 0.95 and healthBar._healingColor[2] == 0.78,
-        "healer role overrides the class color with yellow")
-    check(heal.rows[1].roleBadge:IsShown() and heal.rows[1].roleIcon._texture:find("heal%-role%-healer"),
-        "assigned healer gets the green healing icon")
-    UnitGroupRolesAssigned = function() return "TANK" end
-    M.fire("PLAYER_ROLES_ASSIGNED")
-    check(healthBar._healingColor[1] == 0.86 and healthBar._healingColor[2] == 0.22,
-        "tank role overrides the class color with red")
-    check(heal.rows[1].roleBadge:IsShown() and heal.rows[1].roleIcon._texture:find("heal%-role%-tank"),
-        "assigned tank gets the blue shield icon")
-    ns.db.opts.healRoleColor = false
-    UnitGroupRolesAssigned = function() return "DAMAGER" end
-    heal:UpdateUnits("player")
-    check(heal.rows[1].roleBadge:IsShown() and heal.rows[1].roleIcon._texture:find("heal%-role%-damage"),
-        "assigned damage role gets the red icon even with role colors off")
-    M.combat = true
-    UnitGroupRolesAssigned = function() return "HEALER" end
-    heal:UpdateUnits("player")
-    check(heal.rows[1].roleIcon._texture:find("heal%-role%-healer")
-        and heal.rows[1].portraitButton:GetAttribute("type1") == "target",
-        "role indicators update during combat without changing the portrait's target action")
-    M.combat = false
-    UnitGroupRolesAssigned = function() return "NONE" end
-    heal:UpdateUnits("player")
-    check(not heal.rows[1].roleBadge:IsShown(), "unassigned roles do not show a misleading icon")
-    UnitGroupRolesAssigned = function() return "TANK" end
-    heal:UpdateUnits("pet")
-    check(not heal.rows[46].roleBadge:IsShown(), "pets do not show player role icons")
-    ns.db.opts.healRoleColor = true
-    UnitGroupRolesAssigned = oldRole
-    ns.db.opts.healPower, ns.db.opts.healThreat, ns.db.opts.healClassColor = false, false, false
-    heal:UpdateUnits("player")
-    check(powerBar:GetAlpha() == 0 and heal.rows[1].threat._color[4] == 0
-        and healthBar._healingColor[2] > healthBar._healingColor[1],
-        "group power, threat and class colors can be disabled")
-    ns.db.opts.healPower, ns.db.opts.healThreat = true, true
-    UnitPower, UnitPowerMax = function() return 30 end, function() return 60 end
-    heal:UpdateUnits("player")
-    check(heal.rows[1].powerText:GetText() == "50%", "healing frames show the resource percentage")
-    do
-        local row = heal.rows[1]
-        local hp, hpTo, hpRel, hpX = row.status:GetPoint()
-        local mp, mpTo, mpRel, mpX = row.powerText:GetPoint()
-        check(hp == "RIGHT" and hpTo == row.bar and hpRel == "RIGHT" and mp == "RIGHT" and mpTo == row.power
-            and mpRel == "RIGHT" and hpX == mpX + 2,
-            "health and power percentages both end at the right edge, lined up")
-    end
-    UnitClass, RAID_CLASS_COLORS, UnitPower, UnitPowerMax, UnitThreatSituation = oldClass, oldClassColors, oldPower, oldPowerMax, oldThreat
-    local savedKey, savedGuid = ns.healingCharacterKey, UnitGUID
-    ns.healingCharacterKey = nil
-    UnitGUID = function() return "Player-test-one" end
-    heal:SetBinding("button4", "Healing Wave")
-    ns.healingCharacterKey = nil
-    UnitGUID = function() return "Player-test-two" end
-    heal:SetBinding("button4", "Holy Light")
-    check(ns.db.healBindings["guid:Player-test-one"].button4 == "Healing Wave"
-        and ns.db.healBindings["guid:Player-test-two"].button4 == "Holy Light",
-        "healing bindings stay separate for characters sharing a name")
-    ns.db.healBindings["guid:Player-test-one"], ns.db.healBindings["guid:Player-test-two"] = nil, nil
-    ns.healingCharacterKey, UnitGUID = savedKey, savedGuid
-    heal:SetBinding("shift-left", "Healing Touch")
-    check(heal.rows[1]:GetAttribute("shift-type1") == "spell"
-        and heal.rows[1]:GetAttribute("shift-spell1") == "Healing Touch", "healing clicks bind a spell for this character")
-    M.combat = true
-    heal:SetBinding("shift-left", "Other Spell")
-    check(heal.rows[1]:GetAttribute("shift-spell1") == "Healing Touch", "healing bindings stay unchanged during combat")
-    M.combat = false
-    heal:SetBinding("shift-left", "clear")
-    check(heal.rows[1]:GetAttribute("shift-spell1") == nil, "healing bindings can be cleared")
-    heal:SetBinding("button4", "item:Heavy Linen Bandage")
-    check(heal.rows[1]:GetAttribute("type4") == "item" and heal.rows[1]:GetAttribute("item4") == "Heavy Linen Bandage",
-        "healing frames support mouse button four using an item")
-    heal:SetBinding("button4", "macro:Quick Heal")
-    check(heal.rows[1]:GetAttribute("type4") == "macro" and heal.rows[1]:GetAttribute("macro4") == "Quick Heal"
-        and heal.rows[1]:GetAttribute("item4") == nil, "switching actions clears the previous secure item")
-    heal:SetBinding("alt-ctrl-shift-button5", "focus")
-    check(heal.rows[1]:GetAttribute("alt-ctrl-shift-type5") == "focus",
-        "healing frames support combined modifiers and focus")
-    ns.db.opts.healPets = false
-    check(heal:SetAuraConfig("list", "444, 555"), "aura spell ID list saves")
-    local originalAuras = C_UnitAuras.GetAuraDataByIndex
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "player" and index == 1 and filter == "HELPFUL" then return { spellId = 444, icon = 44 } end
-        if unit == "player" and index == 1 and filter == "HARMFUL" then return { spellId = 555, icon = 55 } end
-    end
-    local tracked = heal:TrackedAuras("player")
-    check(#tracked == 2 and tracked[1].icon == 44 and tracked[2].icon == 55,
-        "configured IDs find both helpful and harmful effects")
-    heal:UpdateUnits("player")
-    check(heal.rows[1].buffs[1]._texture == 44 and heal.rows[1].harmfulIcon._texture == 55,
-        "helpful and harmful tracked effects appear in separate areas")
-    check(not heal:SetAuraConfig("list", "444, invalid") and heal:GetAuraConfig().ids[444],
-        "invalid aura input does not overwrite the saved list")
-    C_UnitAuras.GetAuraDataByIndex = originalAuras
-    ns.db.opts.plateThreat = false
-    M.cvars.nameplateGlobalScale = "1.25"
-    check(heal:SaveProfile("Raid"), "healing and nameplate settings can be saved as a profile")
-    heal:SetBinding("left", "Other Spell")
-    heal:SetAuraConfig("off", "")
-    ns.db.opts.plateThreat = true
-    M.cvars.nameplateGlobalScale = "1.5"
-    check(heal:LoadProfile("Raid") and heal.rows[1]:GetAttribute("macro4") == "Quick Heal"
-        and heal:GetAuraConfig().ids[444] and ns.db.opts.plateThreat == false and M.cvars.nameplateGlobalScale == "1.25",
-        "loading a profile restores bindings, aura IDs and nameplate options and size")
-    M.cvars.nameplateGlobalScale = "1"
-    M.combat = true
-    check(not heal:LoadProfile("Default"), "profiles cannot change secure bindings during combat")
-    M.combat = false
-    check(not heal:DeleteProfile("Raid") and heal:LoadProfile("Default") and heal:DeleteProfile("Raid"),
-        "an active profile is protected from deletion until another is loaded")
-    heal:SetAuraConfig("mine", "")
-    ns.db.opts.plateThreat = true
-    heal:ShowConfig()
-    local oldCursor, oldClear, oldSpellName = GetCursorInfo, ClearCursor, C_Spell.GetSpellName
-    local cleared = false
-    GetCursorInfo = function() return "spell", 5, "spell", 331 end
-    ClearCursor = function() cleared = true end
-    C_Spell.GetSpellName = function(id) if id == 331 then return "Healing Wave" end return oldSpellName(id) end
-    heal.config.inputs["shift-left"]._scripts.OnReceiveDrag(heal.config.inputs["shift-left"])
-    check(heal.config.inputs["shift-left"]:GetText() == "Healing Wave" and cleared,
-        "dragging a spell into a healing binding fills the field")
-    C_Spell.GetSpellSubtext = function() return "Rank 2" end
-    check(heal:DropBindingSpell(heal.config.inputs["shift-left"])
-        and heal.config.inputs["shift-left"]:GetText() == "Healing Wave(Rank 2)",
-        "dragging a ranked spell retains the selected rank")
-    C_Spell.GetSpellSubtext = nil
-    heal.config.inputs["shift-left"]:SetText("Healing Wave")
-    cleared = false
-    GetCursorInfo = function() return "item", 123 end
-    check(not heal:DropBindingSpell(heal.config.inputs["shift-left"]) and not cleared
-        and heal.config.inputs["shift-left"]:GetText() == "Healing Wave", "other dragged objects do not overwrite bindings")
-    GetCursorInfo = function() return "spell", 5, "spell", 331 end
-    M.combat = true
-    check(not heal:DropBindingSpell(heal.config.inputs["shift-left"]) and not cleared,
-        "dragging a spell does not alter bindings in combat")
-    M.combat = false
-    GetCursorInfo, ClearCursor, C_Spell.GetSpellName = oldCursor, oldClear, oldSpellName
-    local oldKnown = IsPlayerSpell
-    IsPlayerSpell = function(id) return id == 635 end
-    C_Spell.GetSpellName = function(id) if id == 635 then return "Holy Light" end return oldSpellName(id) end
-    heal.config.inputs["shift-left"]:SetText("")
-    check(heal:SuggestBindings() == 1 and heal.config.inputs["shift-left"]:GetText() == "Holy Light",
-        "suggestions fill an empty field with a learned class spell")
-    heal.config.inputs["shift-left"]:SetText("My Custom Spell")
-    check(heal:SuggestBindings() == 0 and heal.config.inputs["shift-left"]:GetText() == "My Custom Spell",
-        "suggestions preserve existing binding text")
-    IsPlayerSpell, C_Spell.GetSpellName = oldKnown, oldSpellName
-    heal.config.inputs["left"]:SetText("Healing Touch")
-    heal.config.save._scripts.OnClick(heal.config.save)
-    check(heal.rows[1]:GetAttribute("spell1") == "Healing Touch" and not heal.config:IsShown(),
-        "the healing binding editor saves secure click spells")
-    dispel.spells = { Poison = "Purify" }
-    ns.db.opts.healDispelButtons = true -- the optional portrait controls can still be enabled separately
-    UnitInRange = function(unit) if unit == "player" then return false, true end return true, true end
-    UnitGetIncomingHeals = function() return 10 end
-    UnitGetTotalAbsorbs = function() return 20 end
-    UnitGetTotalHealAbsorbs = function() return 5 end
-    heal.rows[1].predict.SetValue = function(self, value) self._observedValue = value end
-    heal.rows[1].absorb.SetValue = function(self, value) self._observedValue = value end
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "player" and index == 1 then
-            if filter == "HARMFUL" then return { dispelName = "Poison" } end
-            if filter == "HELPFUL|PLAYER" then return { icon = 1234, applications = 3, expirationTime = GetTime() + 20 } end
-        end
-    end
-    heal:Refresh()
-    local inlineDispel = heal.rows[1].dispelButton
-    check(inlineDispel and inlineDispel:GetAttribute("unit") == "player"
-        and inlineDispel:GetAttribute("type1") == "spell" and inlineDispel:GetAttribute("spell1") == "Purify"
-        and inlineDispel.fill._color[4] == 0.85,
-        "learned dispel buttons above portraits target and highlight the affected unit")
-    M.combat = true
-    heal:Refresh()
-    check(inlineDispel:GetAttribute("spell1") == "Purify", "inline dispel spell attributes remain fixed during combat")
-    M.combat = false
-    dispel.spells = { Poison = "Purify", Disease = "Purify", Magic = "Cleanse" }
-    heal:Refresh()
-    check(#heal.dispelGroups == 2 and inlineDispel:GetAttribute("spell1") == "Cleanse"
-        and inlineDispel:GetAttribute("spell2") == "Purify" and inlineDispel.label:GetText() == "R",
-        "one dispel square uses right-click for the second learned spell")
-    dispel.spells = { Poison = "Purify" }
-    heal:Refresh()
-    heal:UpdateUnits("player")
-    check(heal.rows[1].status:GetText() == "75%  +5" and heal.rows[1].bar:GetAlpha() == 0.45
-        and heal.rows[1].debuff._color[4] == 1, "healing frames show health, range and curable debuffs")
-    check(heal.rows[1].hasPrediction and heal.rows[1].predict:GetAlpha() == 0.45
-        and heal.rows[1].buffs[1]._texture == 1234 and heal.rows[1].buffs[1]:IsShown()
-        and heal.rows[1].buffStacks[1]:GetText() == "3" and heal.rows[1].buffStacks[1]:IsShown(),
-        "healing frames show incoming heals and aura stacks")
-    check(heal.rows[1].predict._observedValue == 80 and heal.rows[1].absorb._observedValue == 100
-        and heal.rows[1].hasAbsorb and heal.rows[1].absorb:GetAlpha() == 0.45,
-        "healing predictions account for heal absorbs and show damage shields")
-    check(heal.rows[2]:GetAttribute("unit") == "party1" and heal.rows[2]:GetAttribute("*unit1") == "party1"
-        and heal.rows[2]:GetAttribute("checkselfcast") == false,
-        "party healing clicks explicitly use the clicked party member")
-    do
-        local oldHealth, oldSecret = UnitHealth, ns.Secret
-        local secretValue, incomingValue = {}, {}
-        ns.Secret = function(value) return value == secretValue or value == incomingValue or oldSecret(value) end
-        UnitHealth = function() return secretValue end
-        local row = heal.rows[1]
-        row.predictFill = row.bar:CreateTexture()
-        row.secretPredict.SetValue = function(self, value) self.observed = value end
-        CreateUnitHealPredictionCalculator = function() return { GetIncomingHeals = function() return incomingValue end } end
-        UnitGetDetailedHealPrediction = function(unit, healer) check(unit == "player" and healer == "player", "calculator uses the displayed unit") end
-        heal:UpdateUnits("player")
-        check(row.secretPredict:IsShown() and row.secretPredict.observed == incomingValue,
-            "restricted incoming heals are passed directly to the prediction bar")
-        -- Secret health and power: the client's percent functions write the text.
-        local oldPower, oldPowerMax = UnitPower, UnitPowerMax
-        UnitPower, UnitPowerMax = function() return secretValue end, function() return 100 end
-        local points = {}
-        C_CurveUtil = { CreateCurve = function()
-            return { SetType = function() end, AddPoint = function(_, x, y) points[#points + 1] = { x, y } end }
-        end }
-        local healthArgs, powerArgs
-        UnitHealthPercent = function(unit, predicted, scale) healthArgs = { unit, predicted, scale }; return 62.4 end
-        UnitPowerPercent = function(unit, kind, predicted, scale) powerArgs = { unit, kind, predicted, scale }; return 33 end
-        for _, text in ipairs({ row.status, row.powerText }) do
-            text.SetFormattedText = function(self, pattern, value) self:SetText(string.format(pattern, value)) end
-        end
-        heal:UpdateUnits("player")
-        check(row.status:GetText() == "62%" and healthArgs[1] == "player" and healthArgs[3] == heal.PercentCurve()
-            and points[2][1] == 1 and points[2][2] == 100,
-            "with hidden health the frame still shows a percentage")
-        check(row.powerText:GetText() == "33%" and powerArgs[1] == "player" and powerArgs[4] == heal.PercentCurve(),
-            "with hidden mana the power bar still shows a percentage")
-        UnitPower, UnitPowerMax, UnitHealthPercent, UnitPowerPercent, C_CurveUtil = oldPower, oldPowerMax, nil, nil, nil
-        UnitHealth, ns.Secret, CreateUnitHealPredictionCalculator, UnitGetDetailedHealPrediction = oldHealth, oldSecret, nil, nil
-        heal:UpdateUnits("player")
-    end
-    ns.db.opts.healAbsorbs = false
-    M.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
-    check(not heal.rows[1].hasAbsorb and heal.rows[1].predict._observedValue == 85,
-        "the absorb display can be disabled")
-    ns.db.opts.healAbsorbs = true
-    ns.db.opts.healAuraTimers = true
-    heal:UpdateRanges()
-    check(heal.rows[1].buffTimes[1]:IsShown() and heal.rows[1].buffTimes[1]:GetText() == "20",
-        "healing frames show the remaining time of tracked auras")
-    ns.db.opts.healAuraTimers = false
-    heal:UpdateRanges()
-    check(not heal.rows[1].buffTimes[1]:IsShown(), "healing aura timers can be disabled")
-    local oldDead, oldIncoming = UnitIsDeadOrGhost, UnitHasIncomingResurrection
-    UnitIsDeadOrGhost, UnitHasIncomingResurrection = function() return true end, function() return true end
-    M.fire("INCOMING_RESURRECT_CHANGED", "player")
-    check(heal.rows[1].status:GetText() == "Resurrect", "healing frames show incoming resurrection")
-    UnitIsDeadOrGhost, UnitHasIncomingResurrection = oldDead, oldIncoming
-    UnitInRange = nil
-    UnitGetIncomingHeals = nil
-    UnitGetTotalAbsorbs, UnitGetTotalHealAbsorbs = nil, nil
-    dispel.spells = {}
-    heal:Refresh()
-    check(not inlineDispel:IsShown(), "inline dispel buttons hide when no supported cure is learned")
-    local plateBar = CreateFrame("StatusBar", nil, UIParent)
-    plateBar.SetStatusBarTexture = function(self, tex) self._fill = tex end
-    plateBar.SetStatusBarColor = function(self, r, g, b) self._fillColor = { r, g, b } end
-    plateBar.GetStatusBarColor = function() return 0.4, 0.6, 0.2, 1 end
-    plateBar.selectedBorder, plateBar.bgTexture = plateBar:CreateTexture(), plateBar:CreateTexture()
-    local castBar = CreateFrame("StatusBar", nil, UIParent)
-    castBar.SetStatusBarTexture = function(self, tex) self._fill = tex end
-    castBar.UpdateBarFillTexture = function(self) self:SetStatusBarTexture("native-cast") end
-    local plate = { UnitFrame = { unit = "nameplate1", HealthBarsContainer = { healthBar = plateBar }, CastBarsContainer = { castBar = castBar } } }
-    C_NamePlate.GetNamePlateForUnit = function() return plate end
-    UnitThreatSituation = function() return 3 end
-    ns.modules.nameplates:Add("nameplate1")
-    check(plateBar._fill == "Interface\\TargetingFrame\\UI-StatusBar" and plateBar.fuiPlateEdge and plateBar.fuiPlateShade
-        and plateBar.selectedBorder:GetAlpha() == 0 and plateBar._fillColor[1] > plateBar._fillColor[2],
-        "accessible nameplates get a shaded fill, themed border and red high-threat color")
-    ns.db.opts.plateThreatText = true
-    ns.modules.nameplates:UpdateThreat("nameplate1")
-    check(plateBar.fuiPlateThreat:IsShown() and plateBar.fuiPlateThreat:GetText() == "Aggro",
-        "nameplate threat label identifies who has aggro")
-    UnitDetailedThreatSituation = function() return false, 3, 87.3, 87.3, 100 end
-    ns.db.opts.plateThreatPercent = true
-    ns.modules.nameplates:UpdateThreat("nameplate1")
-    check(plateBar.fuiPlateThreat:GetText() == "87%", "nameplate threat label can show a percentage")
-    UnitDetailedThreatSituation, ns.db.opts.plateThreatPercent = nil, false
-    ns.db.opts.plateThreatText = false
-    ns.modules.nameplates:UpdateThreat("nameplate1")
-    check(not plateBar.fuiPlateThreat:IsShown(), "nameplate threat labels can be disabled")
-    check(castBar._fill == ns.FLAT and castBar.fuiPlateCast, "nameplate cast bars use the flat themed fill")
-    castBar:UpdateBarFillTexture()
-    check(castBar._fill == ns.FLAT, "nameplate cast styling survives the native cast refresh")
-    ns.db.opts.plateCast = false
-    ns.modules.nameplates:ApplyOptions()
-    check(castBar._fill == "native-cast" and castBar.fuiPlateCast:GetAlpha() == 0,
-        "disabling nameplate cast styling restores the native fill")
-    ns.db.opts.plateCast = true
-    ns.modules.nameplates:ApplyOptions()
-    local oldUnitIsUnit = UnitIsUnit
-    UnitIsUnit = function(unit, target) return unit == "nameplate1" and target == "target" end
-    ns.db.opts.plateHealthText = true
-    ns.modules.nameplates:UpdateInfo("nameplate1")
-    check(plateBar.fuiPlateHealth:IsShown() and plateBar.fuiPlateHealth:GetText() == "75%"
-        and plateBar.fuiPlateTarget:IsShown(), "nameplates show health percentage and the current target indicator")
-    UnitIsUnit = function() return false end
-    M.fire("PLAYER_TARGET_CHANGED")
-    check(not plateBar.fuiPlateTarget:IsShown(), "nameplate target highlight follows the current target")
-    local oldUnitName = UnitName
-    UnitIsUnit = function(unit, token) return unit == "nameplate1" and token == "focus" end
-    UnitName = function(unit) if unit == "nameplate1target" then return "Xeon Mana" end return oldUnitName(unit) end
-    ns.db.opts.plateFocus, ns.db.opts.plateTargetOfTarget = true, true
-    M.fire("UNIT_TARGET", "nameplate1")
-    check(plateBar.fuiPlateFocus:IsShown() and plateBar.fuiPlateTargetName:IsShown()
-        and plateBar.fuiPlateTargetName:GetText() == "Xeon Mana", "nameplates can show focus and the unit's target")
-    UnitName = function(unit) if unit == "nameplate1target" then return nil end return oldUnitName(unit) end
-    M.fire("UNIT_TARGET", "nameplate1")
-    check(not plateBar.fuiPlateTargetName:IsShown(), "nameplate target text clears when the unit loses its target")
-    UnitName = oldUnitName
-    ns.db.opts.plateFocus, ns.db.opts.plateTargetOfTarget = false, false
-    UnitIsUnit, ns.db.opts.plateHealthText = oldUnitIsUnit, false
-    ns.db.opts.plateAuras = true
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "nameplate1" and index == 1 and filter == "HARMFUL|PLAYER" then return { icon = 987, applications = 2, expirationTime = GetTime() + 24 } end
-    end
-    ns.modules.nameplates:ApplyOptions()
-    check(plateBar.fuiPlateAuras and plateBar.fuiPlateAuras[1]:IsShown() and plateBar.fuiPlateAuras[1]._texture == 987
-        and plateBar.fuiPlateAuraStacks[1]:GetText() == "2" and plateBar.fuiPlateAuraStacks[1]:IsShown()
-        and plateBar.fuiPlateAuraTimes[1]:IsShown() and plateBar.fuiPlateAuraTimes[1]:GetText() == "24",
-        "nameplates can display the player's debuffs, stacks and time remaining")
-    ns.db.opts.plateAuraSize, ns.db.opts.plateAuraCount = 20, 1
-    ns.modules.nameplates:ApplyOptions()
-    check(#plateBar.fuiPlateAuras == 5 and plateBar.fuiPlateAuras[1]:GetWidth() == 20,
-        "nameplate aura icon size is configurable")
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "nameplate1" and filter == "HARMFUL" then
-            if index == 1 then return { icon = 111, spellId = 111 } end
-            if index == 2 then return { icon = 222, spellId = 222 } end
-        end
-    end
-    check(ns.modules.nameplates:SetAuraFilter("list", "222"), "nameplate spell ID filter saves")
-    check(plateBar.fuiPlateAuras[1]._texture == 222 and plateBar.fuiPlateAuras[1]:IsShown(),
-        "nameplate filters display only listed spell IDs")
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "nameplate1" and index == 1 and filter == "HELPFUL" then return { icon = 222, spellId = 222 } end
-    end
-    ns.modules.nameplates:UpdateAuras("nameplate1")
-    check(plateBar.fuiPlateAuras[1]:IsShown() and plateBar.fuiPlateAuras[1]._texture == 222,
-        "a listed spell is found among helpful nameplate effects")
-    check(not ns.modules.nameplates:SetAuraFilter("list", "bad") and ns.modules.nameplates:GetAuraFilter().ids[222],
-        "invalid nameplate IDs do not replace the saved filter")
-    check(heal:SaveProfile("Plate Test"), "profile saves the nameplate aura filter")
-    ns.modules.nameplates:SetAuraFilter("all", "")
-    check(heal:LoadProfile("Plate Test") and ns.modules.nameplates:GetAuraFilter().ids[222],
-        "profile restores the nameplate aura filter")
-    ns.modules.nameplates:SetAuraFilter("mine", "")
-    ns.db.opts.plateAuraSize, ns.db.opts.plateAuraCount = 16, 3
-    C_UnitAuras.GetAuraDataByIndex = function() return nil end
-    M.fire("UNIT_AURA", "nameplate1")
-    check(not plateBar.fuiPlateAuras[1]:IsShown() and not plateBar.fuiPlateAuraStacks[1]:IsShown(),
-        "nameplate debuffs and stacks clear when their auras expire")
-    ns.db.opts.plateAuras = false
-    ns.db.opts.plateThreat = false
-    ns.modules.nameplates:UpdateThreat("nameplate1")
-    check(plateBar._fillColor[1] == 0.4 and plateBar._fillColor[2] == 0.6,
-        "disabling threat coloring restores the native color")
-    ns.db.opts.plateThreat = true
-    UnitThreatSituation = function() return nil end
-    ns.modules.nameplates:UpdateThreat("nameplate1")
-    check(plateBar._fillColor[1] == 0.4 and plateBar._fillColor[2] == 0.6,
-        "unavailable threat information restores the native color")
-    UnitThreatSituation = function() return 3 end
-    ns.db.opts.plateBorder = false
-    ns.modules.nameplates:ApplyOptions()
-    check(plateBar.fuiPlateEdge:GetAlpha() == 0, "nameplate borders can be hidden")
-    ns.db.opts.plateBorder = true
-    ns.modules.nameplates:ApplyOptions()
-    plateBar.GetStatusBarColor = function() return 0.2, 0.5, 0.7, 1 end
-    CompactUnitFrame_UpdateHealthColor = function(frame) frame.HealthBarsContainer.healthBar:SetStatusBarColor(0.2, 0.5, 0.7) end
-    ns.modules.nameplates:InstallHooks()
-    CompactUnitFrame_UpdateHealthColor(plate.UnitFrame)
-    check(plateBar._fillColor[1] > plateBar._fillColor[2], "threat color survives native color updates")
-    ns.modules.nameplates:Remove("nameplate1")
-    check(plateBar._fillColor[1] == 0.2 and plateBar._fillColor[3] == 0.7 and not ns.modules.nameplates.units.nameplate1,
-        "recycled nameplates restore their latest native color")
-    local combatBar = CreateFrame("StatusBar", nil, UIParent)
-    combatBar.SetStatusBarTexture = plateBar.SetStatusBarTexture
-    combatBar.SetStatusBarColor = plateBar.SetStatusBarColor
-    combatBar.GetStatusBarColor = plateBar.GetStatusBarColor
-    combatBar.IsProtected = function() return false end
-    plate.UnitFrame.HealthBarsContainer.healthBar = combatBar
-    M.combat = true
-    ns.db.opts.plateAuras = true
-    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-        if unit == "nameplate3" and index == 1 and filter == "HARMFUL|PLAYER" then return { icon = 4321 } end
-    end
-    ns.modules.nameplates:Add("nameplate3")
-    check(ns.modules.nameplates.units.nameplate3 and combatBar._fill == "Interface\\TargetingFrame\\UI-StatusBar" and not combatBar.fuiPlateEdge,
-        "accessible nameplates appearing in combat get threat styling without creating frames")
-    check(combatBar.fuiPlateAuras and combatBar.fuiPlateAuras[1]:IsShown() and combatBar.fuiPlateAuras[1]._texture == 4321
-        and combatBar.fuiPlateHealth and combatBar.fuiPlateTarget,
-        "unprotected nameplates appearing in combat receive aura and info regions")
-    ns.db.opts.plateAuras = false
-    combatBar.IsProtected = function() return true end
-    combatBar._fillColor = { 0.11, 0.22, 0.33 }
-    ns.modules.nameplates:UpdateThreat("nameplate3")
-    check(combatBar._fillColor[1] == 0.11, "a nameplate becoming protected is not recolored in combat")
-    ns.modules.nameplates:Add("nameplate4")
-    check(not ns.modules.nameplates.units.nameplate4, "protected nameplates are not modified in combat")
-    M.combat = false
-    combatBar.IsProtected = function() return false end
-    ns.modules.nameplates:Add("nameplate3")
-    check(combatBar.fuiPlateEdge ~= nil, "nameplate borders are added after combat")
-    UnitGroupRolesAssigned = function() return "TANK" end
-    ns.modules.nameplates:UpdateThreat("nameplate3")
-    check(combatBar._fillColor[2] > combatBar._fillColor[1], "a tank holding threat sees green")
-    UnitGroupRolesAssigned = nil
-    plate.IsForbidden = function() return true end
-    ns.modules.nameplates:Add("nameplate2")
-    check(not ns.modules.nameplates.units.nameplate2, "forbidden nameplates are left alone")
 end
 local xp = ns.modules.xpbar
 do
@@ -1579,18 +765,7 @@ check(settingsPoint == "TOPLEFT" and settingsOwner == mm.buttonRow and settingsA
     and select(4, mm.settings:GetPoint()) == mm.settings:GetWidth() + 4, "encyclopedia occupies the second cell")
 check(mm.gold and mm.gold:GetWidth() == mm.settings:GetWidth() and mm.gold:GetParent() == mm.holder,
     "Forever Gold has an equal-sized shortcut on the second row")
-do
-    local point, owner, anchor, x, y = mm.instanceGuide:GetPoint()
-    check(point == "TOPLEFT" and owner == mm.extraButtonRow and anchor == "TOPLEFT"
-        and x == mm.gold:GetWidth() + 4 and y == 0 and mm.instanceGuide:GetWidth() == mm.gold:GetWidth(),
-        "Instance Guide is the equal-sized cell immediately right of Forever Gold")
-    check(mm.instanceGuide.icon._texture == "Interface\\AddOns\\ForeverUI\\Art\\instance-guide.tga",
-        "Instance Guide has its own themed icon")
-    mm.instanceGuide:Click()
-    check(ns.InstanceGuide.frame and ns.InstanceGuide.frame:IsShown(), "Instance Guide button opens its own window")
-    mm.instanceGuide:Click()
-    check(not ns.InstanceGuide.frame:IsShown(), "Instance Guide button closes its own window")
-end
+check(mm.instanceGuide == nil, "the minimap has no Dungeon Journal shortcut")
 do
     local oldGold, opened = ForeverGold, false
     ForeverGold = { ToggleUI = function() opened = true end }
@@ -1732,6 +907,7 @@ check(#(GameTooltip._lines or {}) >= 4, "hovering it shows home and world latenc
 -- cast bar
 do
     local custom = ns.CustomAuras
+    C_UnitAuras = C_UnitAuras or {}
     local oldGet = C_UnitAuras.GetAuraDataByIndex
     C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
         if unit == "player" and index == 1 and filter == "HELPFUL" then return { spellId = 444, icon = 44 } end
@@ -1747,325 +923,8 @@ do
     check(custom:Save(""), "custom indicators can be cleared")
     C_UnitAuras.GetAuraDataByIndex = oldGet
 end
-do
-    local tracker, oldLog = ns.DungeonQuestTracker, C_QuestLog
-    C_QuestLog = C_QuestLog or {}
-    local log = C_QuestLog
-    local oldInstance, oldInfo = IsInInstance, GetInstanceInfo
-    local oldCount, oldLogInfo, oldObjectives = log.GetNumQuestLogEntries, log.GetInfo, log.GetQuestObjectives
-    IsInInstance = function() return true, "party" end
-    GetInstanceInfo = function() return "Ragefire Chasm" end
-    log.GetNumQuestLogEntries = function() return 1 end
-    log.GetInfo = function() return { questID = 5723, title = "Testing an Enemy's Strength" } end
-    log.GetQuestObjectives = function() return { { text = "Troggs slain: 2/8", finished = false } } end
-    tracker:Refresh()
-    check(tracker.frame:IsShown() and tracker.title:GetText():find("Ragefire Chasm", 1, true)
-        and tracker.lines[2]:GetText():find("Troggs slain", 1, true), "dungeon tracker shows active dungeon quest objectives")
-    do
-        local oldComplete = log.IsComplete
-        tracker.lines[1].SetTextColor = function(self, r, g, b) self.testColor = { r, g, b } end
-        tracker.lines[2].SetTextColor = function(self, r, g, b) self.testColor = { r, g, b } end
-        log.IsComplete = function(id) return id == 5723 end
-        tracker:Refresh()
-        check(tracker.rowButtons[1].row.status == "Ready to turn in"
-            and tracker.lines[2]:GetText() == "Ready to turn in"
-            and tracker.rowButtons[1].statusIcon._texture:find("tracker%-quest"),
-            "active finished quest displays ready to turn in without a completion checkmark")
-        local _, _, _, titleX = tracker.lines[1]:GetPoint()
-        local _, _, _, detailX = tracker.lines[2]:GetPoint()
-        check(tracker.lines[1].testColor[1] == 1 and tracker.lines[2].testColor[2] == 0.85
-            and tracker.lines[2].testColor[1] == 0.35 and detailX > titleX
-            and tracker.rowButtons[1].questBackground:IsShown() and not tracker.rowButtons[2].questBackground:IsShown(),
-            "ready status is green, its quest stays yellow, and details are indented under the header")
-        log.IsComplete = function() return false end
-        log.GetQuestObjectives = function() return { { text = "Troggs slain: 8/8", finished = true } } end
-        tracker:Refresh()
-        check(tracker.rowButtons[1].row.status == "In progress" and tracker.lines[2]:GetText() == "Troggs slain: 8/8",
-            "a finished objective alone does not claim a quest is ready")
-        log.IsComplete = nil
-        log.GetInfo = function() return { questID = 5723, isComplete = true } end
-        tracker:Refresh()
-        check(tracker.lines[2]:GetText() == "Ready to turn in", "quest-log completion is used if the completion API is unavailable")
-        log.IsComplete = oldComplete
-        log.GetInfo = function() return { questID = 5723, title = "Testing an Enemy's Strength" } end
-        log.GetQuestObjectives = function() return { { text = "Troggs slain: 2/8", finished = false } } end
-    end
-    IsInInstance = function() return false, "none" end
-    tracker:SetTracked("rfc")
-    check(tracker.frame:IsShown() and tracker:GetTracked() == "rfc" and tracker.title:GetText():find("Ragefire Chasm", 1, true),
-        "a selected dungeon can be tracked outside the instance")
-    tracker.collapse:Click()
-    check(tracker.collapsed and ns.db.dungeonTrackerCollapsed and tracker.frame:GetHeight() == 22,
-        "instance tracker can be minimized and remembers that preference")
-    tracker.collapse:Click()
-    check(not tracker.collapsed and tracker.lines[1]:IsShown(), "instance tracker restores its quest list")
-    tracker.rowButtons[1]:Click()
-    check(ns.InstanceGuide.frame:IsShown() and ns.InstanceGuide.view == "Quests"
-        and ns.InstanceGuide.entry == tracker.rowButtons[1].row.quest,
-        "clicking a tracked quest opens its guide details")
-    ns.InstanceGuide.frame:Hide()
-    ns.InstanceGuide.dungeon, ns.InstanceGuide.entry = nil, nil
-    check(tracker.header:GetScript("OnDragStart") ~= nil and tracker.header:GetScript("OnDragStop") ~= nil,
-        "instance tracker header can be dragged")
-    do
-        local read = tracker.Read
-        tracker.Read = function()
-            local rows = {}; for i = 1, 15 do rows[i] = {title = "Quest " .. i, status = "Not recorded"} end
-            return "Test dungeon", rows, 0, 15, false
-        end
-        tracker:Refresh()
-        tracker.frame:GetScript("OnMouseWheel")(tracker.frame, -1)
-        check(tracker.offset == 3 and tracker.lines[1]:GetText():find("Quest 4", 1, true),
-            "instance tracker scrolls through longer quest lists")
-        tracker.Read, tracker.offset = read, 0
-        tracker:Refresh()
-    end
-    check(#select(2, tracker:Read()) > 1, "tracking includes recorded quests beyond the active quest log")
-    do
-        local page, old = ns.Encyclopedia.QuestPage, ns.Encyclopedia.QuestPage.Status
-        page.Status = function(entry) return entry.data.id == 5724 and "Completed" or "Not recorded" end
-        local _, rows = tracker:Read(); local inside
-        for _, row in ipairs(rows) do if row.title == "Returning the Lost Satchel" then inside = row end end
-        check(inside and inside.status == "Completed" and inside.chain and inside.inside,
-            "tracker distinguishes completed quests and recorded chain and inside starts")
-        tracker:Refresh()
-        local matching
-        for _, row in ipairs(tracker.rowButtons) do if row.row and row.row.title == "Returning the Lost Satchel" then matching = row end end
-        check(matching and matching.statusIcon._texture:find("tracker%-complete") and matching.chainIcon:IsShown()
-            and matching.insideIcon:IsShown(), "tracker uses status, chain and inside icons")
-        page.Status = old
-    end
-    tracker:SetTracked(nil)
-    tracker:Refresh(); check(not tracker.frame:IsShown(), "dungeon tracker hides outside instances")
-    IsInInstance, GetInstanceInfo = oldInstance, oldInfo
-    log.GetNumQuestLogEntries, log.GetInfo, log.GetQuestObjectives = oldCount, oldLogInfo, oldObjectives
-    C_QuestLog = oldLog
-end
-do
-    local guide, page = ns.InstanceGuide, ns.Encyclopedia.QuestPage
-    local oldStatus, oldFaction = page.Status, UnitFactionGroup
-    UnitFactionGroup = function() return "Horde" end
-    page.Status = function(entry) return entry.data.id == 1 and "Completed" or "Not recorded" end
-    local done, total, unknown = guide:QuestProgress({quests = {{id=1,side="Horde"},{id=2,side="Alliance"},{id=3,side="Both"},{id=1,side="Horde"}}})
-    check(done == 1 and total == 2 and not unknown, "instance progress counts each applicable quest once")
-    page.Status = function() return "Unknown" end
-    done, total, unknown = guide:QuestProgress({quests={{id=4,side="Horde"}}})
-    check(done == 0 and total == 1 and unknown, "instance progress preserves unknown completion state")
-    page.Status, UnitFactionGroup = oldStatus, oldFaction
-    -- Green tick on a card: run (a boss kill there) and every quest done.
-    do
-        local d = { key = "tickTest", name = "Tick Caverns", quests = {{id=1,side="Both"}} }
-        page.Status = function() return "Completed" end
-        local oldWFT = WFTSyncDB
-        WFTSyncDB = nil
-        check(not guide:Finished(d), "no tick before the dungeon has been run")
-        WFTSyncDB = { bossGroups = { { where = "Somewhere Else" }, { where = "Tick Caverns", boss = "Boss" } } }
-        check(guide:HasRun(d) and guide:Finished(d), "a boss kill there (WoW Forever Tracker's log) and all quests done: tick")
-        page.Status = function(entry) return "Not recorded" end
-        check(not guide:Finished(d), "run but a quest still to do: no tick")
-        page.Status = function() return "Completed" end
-        WFTSyncDB = nil
-        local oldInInst, oldInfo = IsInInstance, GetInstanceInfo
-        IsInInstance = function() return true, "party" end
-        GetInstanceInfo = function() return "The Stockade" end
-        M.fire("ENCOUNTER_END", 1, "Boss", 1, 5, 1)
-        local stocks
-        for _, x in ipairs(guide:Instances()) do if x.name == "The Stockade" then stocks = x end end
-        check(stocks and guide:HasRun(stocks), "a boss kill inside is also remembered by Forever UI itself")
-        -- An optional lead-in left undone doesn't hold the count back
-        local od = { key = "optTest", name = "Opt Deeps", quests = {{id=6562,side="Both"},{id=6563,side="Both"}} }
-        page.Status = function(entry) return entry.data.id == 6562 and "Not recorded" or "Completed" end
-        local d1, t1 = guide:QuestProgress(od)
-        page.Status = function() return "Completed" end
-        local d2, t2 = guide:QuestProgress(od)
-        check(d1 == 1 and t1 == 1 and d2 == 2 and t2 == 2,
-            "an optional lead-in only counts once done (Blackfathom 7/8 with its follow-up done)")
-        IsInInstance, GetInstanceInfo, WFTSyncDB = oldInInst, oldInfo, oldWFT
-        page.Status = oldStatus
-    end
-    do
-        local oldClass, oldFaction = UnitClass, UnitFactionGroup
-        UnitFactionGroup = function() return "Horde" end
-        UnitClass = function() return "Paladin", "PALADIN" end
-        local sfk
-        for _, dungeon in ipairs(guide:Instances()) do if dungeon.key == "sfk" then sfk = dungeon; break end end
-        local _, count = guide:QuestProgress(sfk)
-        check(count == 4, "Shadowfang Keep counts only Horde paladin quests, including Old Fire-Eye")
-        local present = {}
-        for _, row in ipairs(guide:QuestRows(sfk)) do
-            for _, quest in ipairs(row.chain or {row.quest}) do present[quest.id] = true end
-        end
-        check(present[1098] and present[1013] and present[1014] and present[95140]
-            and not present[1740] and not present[78261] and not present[1654],
-            "Shadowfang quest rows hide other classes and the opposite faction")
-        local tracker = ns.DungeonQuestTracker
-        tracker:SetTracked("sfk")
-        local _, trackedRows, _, trackedTotal = tracker:Read()
-        local tracked = {}; for _, row in ipairs(trackedRows or {}) do tracked[row.title] = true end
-        check(trackedTotal == 4 and tracked["Old Fire-Eye"] and not tracked["The Orb of Soran'ruk"] and not tracked["The Horn of Xelthos"],
-            "the instance tracker uses the same class and faction filters")
-        tracker:SetTracked(nil)
-        UnitClass = function() return "Warlock", "WARLOCK" end
-        local warlock = {}
-        for _, row in ipairs(guide:QuestRows(sfk)) do
-            for _, quest in ipairs(row.chain or {row.quest}) do warlock[quest.id] = true end
-        end
-        check(warlock[1740] and not warlock[95140] and not warlock[78261],
-            "changing class rebuilds the quest list")
-        local bits = { WARRIOR=1, PALADIN=2, HUNTER=4, ROGUE=8, PRIEST=16, SHAMAN=64, MAGE=128, WARLOCK=256, DRUID=1024 }
-        local classChecks = true
-        for class in pairs(bits) do
-            UnitClass = function() return class, class end
-            for _, dungeon in ipairs(ns.IndependentReference.DUNGEONS) do
-                for _, quest in ipairs(tracker:Quests(dungeon)) do
-                    if quest.class and (quest.side == "Both" or quest.side == "Horde") then
-                        if tracker:QuestVisible(quest) ~= (quest.class:upper() == class) then classChecks = false end
-                    end
-                end
-            end
-        end
-        check(classChecks, "every dungeon and raid applies its recorded class restrictions")
-        local oldQuestDB = QuestDB
-        UnitClass = function() return "Paladin", "PALADIN" end
-        QuestDB = { requiredClasses = function(id) if id == 998100 then return bits.WARLOCK end end }
-        check(not tracker:QuestVisible({id=998100, name="Questie-only restriction", side="Both"})
-            and tracker:QuestVisible({id=998100, name="Forever override", side="Both", class="PALADIN"})
-            and tracker:QuestVisible({id=998101, name="Normal quest", side="Both"})
-            and tracker:QuestVisible({id=998102, name="Shared class quest", side="Both", classes="Paladin, Warrior"}),
-            "Questie restrictions supplement missing class data without overriding explicit Forever data")
-        QuestDB = oldQuestDB
-        UnitClass, UnitFactionGroup = oldClass, oldFaction
-        guide.chainCache = {}
-    end
-    guide:Toggle()
-    check(guide.frame:IsShown() and guide.frame.title:GetText() == "Instance Guide" and guide.frame.instances:IsShown(),
-        "instance guide opens on the full-width artwork grid")
-    local rfc
-    for _, d in ipairs(guide:Instances()) do if d.key == "rfc" then rfc = d; break end end
-    guide:SelectDungeon(rfc)
-    guide.frame.views.Quests:Click()
-    check(not guide.frame.instances:IsShown() and guide.frame.banner:IsShown() and guide.frame.back:IsShown()
-        and guide.frame.track:IsShown() and guide.frame.entries.rows[1].value ~= nil,
-        "selecting a dungeon opens its own full-width page with quest list")
-    do
-        local chain
-        for _, row in ipairs(guide:QuestRows(rfc)) do
-            if row.quest.id == 5722 then chain = row.chain; break end
-        end
-        check(chain and #chain >= 2 and chain[2].id == 5724,
-            "the Ragefire satchel quests use their recorded chain links")
-        local marked
-        for _, row in ipairs(guide.frame.entries.rows) do
-            if row.data and row.data.quest and row.data.quest.id == 5722 then marked = row end
-        end
-        check(marked and marked.chainIcon:IsShown() and marked.chain:IsShown()
-            and marked.sub:GetText():find("Chain 1/", 1, true),
-            "quest chain is marked and identified in the instance guide")
-        if marked then
-            marked.chain:Click()
-            local first, step
-            for _, row in ipairs(guide.frame.entries.rows) do
-                if row.data and row.data.quest and row.data.quest.id == 5722 then first = row end
-                if row.data and row.data.quest and row.data.quest.id == 5724 then step = row end
-            end
-            local stepX
-            if step then local _, _, _, x = step:GetPoint(); stepX = x end
-            check(first and step and step:GetHeight() < first:GetHeight() and step:GetWidth() < first:GetWidth()
-                and stepX == 25 and step.icon:GetWidth() < first.icon:GetWidth(),
-                "expanded quest chain steps are smaller and indented under the starting quest")
-            marked.chain:Click()
-        end
-    end
-    do
-        local oldJournal = _G.ForeverDungeonJournal_NS
-        local oldLayers, oldTextures = C_Map.GetMapArtLayers, C_Map.GetMapArtLayerTextures
-        local mapInstance = {name="Test Interior", bosses={{name="Test boss"}}, quests={}}
-        _G.ForeverDungeonJournal_NS = {DUNGEON_MAPS={["Test Interior"]={
-            floors={{texture="test-floor-one", label="Upper"}, {texture="test-floor-two", label="Lower"}},
-            entrance={x=.2,y=.3}, bosses={{name="Test boss",x=.5,y=.6}, {name="Second boss",floor=2,x=.1,y=.2}},
-        }}}
-        guide:SelectDungeon(mapInstance)
-        guide.frame.views.Map:Click()
-        local canvas = guide.frame.mapPanel.canvas
-        check(canvas:IsShown() and canvas.art:IsShown() and canvas.entrance:IsShown()
-            and canvas.pins[1]:IsShown() and canvas.pins[1].value == mapInstance.bosses[1],
-            "custom dungeon maps show their floor artwork, entrance and linked boss")
-        local _, parent, anchor, x, y = canvas.pins[1]:GetPoint()
-        check(parent == canvas and anchor == "TOPLEFT" and x == 300 and y == -240,
-            "boss map markers use normalized map coordinates")
-        canvas.pins[1]:Click()
-        check(guide.view == "Bosses" and guide.entry == mapInstance.bosses[1], "map marker opens boss details")
-        guide.frame.views.Map:Click()
-        guide.frame.mapPanel.next:Click()
-        check(guide.mapFloor == 2 and not canvas.entrance:IsShown() and canvas.pins[1].bossName == "Second boss"
-            and guide.frame.mapPanel.floor:GetText():find("Lower", 1, true),
-            "floor switching refreshes map markers and entrance")
-        _G.ForeverDungeonJournal_NS = nil
-        C_Map.GetMapArtLayers = function() return {{layerWidth=512,layerHeight=256,tileWidth=256,tileHeight=256}} end
-        C_Map.GetMapArtLayerTextures = function() return {123, 456} end
-        guide:SelectDungeon(rfc)
-        check(guide.mapFloor == 1 and canvas.tiles[1]:IsShown() and canvas.tiles[2]:IsShown()
-            and not canvas.art:IsShown() and not canvas.entrance:IsShown(),
-            "client dungeon map tiles work without the journal and reset the selected floor")
-        C_Map.GetMapArtLayers = nil
-        C_Map.GetMapArtLayerTextures = nil
-        guide:Render()
-        check(canvas.tiles[1]:IsShown() and canvas.tiles[12]:IsShown(), "legacy dungeon map tiles provide an API fallback")
-        guide:SelectDungeon({name="No interior", bosses={}, quests={}})
-        check(guide.frame.mapPanel.message:IsShown() and not canvas:IsShown(), "missing interiors show a clear fallback")
-        _G.ForeverDungeonJournal_NS = oldJournal
-        C_Map.GetMapArtLayers, C_Map.GetMapArtLayerTextures = oldLayers, oldTextures
-        guide:SelectDungeon(rfc)
-        guide.frame.views.Quests:Click()
-    end
-    do
-        local oldStatus = page.Status
-        local status = "Ready to turn in"
-        page.Status = function() return status end
-        local row = guide.frame.entries.rows[1]
-        local oldColor = row.name.SetTextColor
-        row.name.SetTextColor = function(self, r, g, b) self.testColor = {r,g,b} end
-        guide.entry = row.value
-        guide:Render()
-        check(row.name.testColor[1] == 1 and row.sub:GetText():find("|cff59d966Ready to turn in|r", 1, true)
-            and guide.frame.detailPanel.meta:GetText():find("|cff59d966Ready to turn in|r", 1, true),
-            "ready quests have yellow titles and green turn-in status in the list and details")
-        status = "Completed"
-        guide:Render()
-        check(row.name.testColor[2] == .85 and row.sub:GetText():find("|cff59d966Completed|r", 1, true),
-            "completed quests have green titles and status")
-        status = "In progress"
-        guide:Render()
-        check(row.name.testColor[1] == 1 and row.sub:GetText():find("|cffffd140In progress|r", 1, true),
-            "in-progress quests use yellow")
-        row.name.SetTextColor, page.Status = oldColor, oldStatus
-        guide:Render()
-    end
-    guide.frame.track:Click()
-    check(ns.DungeonQuestTracker:GetTracked() == "rfc", "the guide starts the selected dungeon tracker")
-    guide.frame.track:Click()
-    check(ns.DungeonQuestTracker:GetTracked() == nil, "the guide stops the selected dungeon tracker")
-    do
-        local synthetic = { quests = {
-            { id=998001, name="First step", side="Both", classic={next=998002} },
-            { id=998002, name="Second step", side="Both", classic={previous=998001, next=998003} },
-            { id=998003, name="Third step", side="Both", classic={previous=998002} },
-        } }
-        local rows = guide:QuestRows(synthetic)
-        check(#rows == 1 and rows[1].quest.id == 998001 and #rows[1].chain == 3
-            and rows[1].chainIndex == 1 and rows[1].chainLength == 3,
-            "recorded sequential quests start as a collapsed chain")
-        guide.chainOpen[998001] = true
-        rows = guide:QuestRows(synthetic)
-        check(#rows == 3 and rows[2].quest.id == 998002 and rows[2].depth == 1 and rows[3].quest.id == 998003
-            and rows[2].chainIndex == 2 and rows[3].chainIndex == 3 and rows[3].chainLength == 3,
-            "expanding a chain shows its later steps in order")
-        guide.chainOpen[998001] = nil
-    end
-    guide.frame.back:Click()
-    check(guide.frame.instances:IsShown() and not guide.frame.banner:IsShown(), "back returns to the instance artwork grid")
-    guide:Toggle()
-end
+check(ns.DungeonQuestTracker == nil and _G.ForeverUIDungeonQuestTracker == nil, "the instance quest tracker is gone")
+check(SlashCmdList.FOREVERUI and ns.OpenDungeonJournal == nil, "no Dungeon Journal shortcut function or /fui journal")
 local cb = PlayerCastingBarFrame
 local castPoint, castRel, castAnchor = cb.fuiCastLabel:GetPoint(1)
 local castRight, castRightRel, castRightAnchor = cb.fuiCastLabel:GetPoint(2)
@@ -2468,14 +1327,6 @@ check(sx == 112 and sy == 131, "disabling Edit Mode snap preserves free position
 EditModeManagerFrame = nil
 ns.ToggleMoveMode(true)
 check(ns.moving, "move mode opens")
-local healMover = ns.moveBoxes.healing
-ns.db.healMoveLocked = true
-local healingPos = ns.db.pos.healing
-healMover._scripts.OnDragStart(healMover)
-healMover._scripts.OnMouseUp(healMover, "RightButton")
-check(not healMover.fuiDragging and ns.db.pos.healing == healingPos,
-    "the healing lock prevents moving or resetting it in Edit Mode")
-ns.db.healMoveLocked = false
 local mover = ns.moveBoxes.minimap
 mover:SetSize(200, 200) -- mock SetAllPoints does not derive dimensions
 local priorPos = { x = 123, y = 456 }
@@ -2686,9 +1537,19 @@ do
     UIParent:SetWidth(screenWidth)
     page:Refresh()
     check(page.panel:IsShown(), "the wider layout returns when space is available")
+    -- Forever protects the character window in combat; our panel never is.
     local combatFrames = { CharacterFrame, CharacterFrame.LeftPaneHost, CharacterStatsPaneScrollBox,
-        CharacterStatsPaneScrollBox.ScrollBox, CharacterStatsPaneScrollBox.ScrollBar, page.panel }
-    for _, frame in ipairs(combatFrames) do frame.IsProtected = function() return M.characterProtected or false end end
+        CharacterStatsPaneScrollBox.ScrollBox, CharacterStatsPaneScrollBox.ScrollBar }
+    local blockedCalls = 0
+    page.panel.IsProtected = function() return false end
+    for _, frame in ipairs(combatFrames) do
+        frame.IsProtected = function() return M.characterProtected or false end
+        frame.EnableMouse = function(self, on)
+            if M.combat and M.characterProtected then blockedCalls = blockedCalls + 1 end
+            self.mouseOn = on and true or false
+        end
+        frame.IsMouseEnabled = function(self) return self.mouseOn ~= false end
+    end
     M.combat = true
     M.fire("PLAYER_REGEN_DISABLED")
     M.advance(0.1)
@@ -2699,20 +1560,37 @@ do
     CharacterStatsPaneScrollBox:UpdateStats(combatData)
     check(page.rows[2].statData == combatData[2], "the wide stats update in combat when the frames are unprotected")
     M.characterProtected = true
+    local wideWidth = CharacterFrame:GetWidth()
     page:Refresh()
-    check(not page.panel:IsShown() and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 1
-        and CharacterStatsPaneScrollBox.ScrollBar:GetAlpha() == 1,
-        "protected frames fall back to native stats without changing their layout")
-    CharacterFrame:Hide(); CharacterFrame:SetWidth(500); CharacterFrame:Show()
+    CharacterFrame:Hide(); page:Refresh(); CharacterFrame:Show()
+    page:Refresh()
+    check(page.panel:IsShown() and CharacterFrame:GetWidth() == wideWidth
+        and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 0 and CharacterStatsPaneScrollBox.ScrollBar:GetAlpha() == 0,
+        "a protected character window keeps its stat columns in combat, also when reopened")
+    local protectedData = { { isHeader = true, name = "General" }, { name = "PROTECTED UPDATED", statIndex = 1, unit = "player" } }
+    CharacterStatsPaneScrollBox:UpdateStats(protectedData)
+    check(page.rows[2].statData == protectedData[2], "the columns keep updating while the window is protected")
+    CharacterFrame:Hide(); page:Refresh()
+    check(not page.panel:IsShown() and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 1,
+        "closing it in combat shows the native list again")
+    CharacterFrame:SetWidth(500); CharacterFrame:Show()
+    CharacterStatsPaneScrollBox.elementData = data
     CharacterFrame:UpdateSize(); page:Refresh()
     check(CharacterFrame:GetWidth() == 500 and not page.panel:IsShown()
         and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 1,
         "opening a narrow character window in combat does not draw stats outside it")
+    check(blockedCalls == 0, "nothing calls EnableMouse on the protected native list in combat")
+    local realPanelProtected = page.panel.IsProtected
+    page.panel.IsProtected = function() return true end
+    CharacterFrame:SetWidth(wideWidth); page:Refresh()
+    check(not page.panel:IsShown(), "if our panel itself were protected, the native list is used")
+    page.panel.IsProtected = realPanelProtected
     M.combat = false
     M.characterProtected = false
     CharacterStatsPaneScrollBox.elementData = data
     M.fire("PLAYER_REGEN_ENABLED")
-    check(CharacterFrame:GetWidth() > 500 and page.panel:IsShown() and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 0,
+    check(CharacterFrame:GetWidth() > 500 and page.panel:IsShown() and CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 0
+        and not CharacterStatsPaneScrollBox.ScrollBox:IsMouseEnabled(),
         "leaving combat restores the full width and multi-column statistics")
     M.combat = true
     M.characterProtected = true
@@ -3391,8 +2269,8 @@ local settingsWindow = ns.optionsWindow
 check(settingsWindow and settingsWindow:IsShown() and #settingsWindow.tabs == 6,
     "Forever UI opens a categorized settings window")
 check(settingsWindow.heading:GetText() == "General & QoL", "settings start with general and quality of life")
-settingsWindow.tabs[3]:Click()
-check(settingsWindow.heading:GetText() == "Healing & Dispels", "category buttons switch settings pages")
+settingsWindow.tabs[2]:Click()
+check(settingsWindow.heading:GetText() == "UI Modules", "category buttons switch settings pages")
 settingsWindow.content._scripts.OnMouseWheel(settingsWindow.content, -1)
 check(settingsWindow.offset == 0 and settingsWindow.smooth.target == 44, "a wheel notch over the settings glides instead of jumping")
 ns.Encyclopedia:FinishSmoothScroll()
@@ -3525,18 +2403,18 @@ do
         and formatted:find("31|TInterface\\MoneyFrame\\UI%-CopperIcon"), "prices format into gold, silver and copper coin icons")
     check(enc.FormatMoney(0):find("0|TInterface\\MoneyFrame\\UI%-CopperIcon"), "zero prices use a copper coin icon") end
     check(enc.window:IsShown() and #enc:Find("All", "anvil") >= 4, "encyclopedia searches all linked categories")
-    local tabPoint, tabOwner, tabAnchor, tabX, tabY = enc.window.tabs.Dungeons:GetPoint()
-    check(not enc.window.tabs.All and not enc.window.tabs.Camping and not enc.window.tabs.Favor
+    local tabPoint, tabOwner, tabAnchor, tabX, tabY = enc.window.tabs.Professions:GetPoint()
+    check(not enc.window.tabs.All and not enc.window.tabs.Camping and not enc.window.tabs.Favor and not enc.window.tabs.Dungeons
         and tabPoint == "TOPLEFT" and tabOwner == enc.window and tabAnchor == "TOPLEFT" and tabX == 132 and tabY == -83,
-        "main encyclopedia categories appear across the top without All, Camping or Favor")
+        "main encyclopedia categories appear across the top without All, Camping, Favor or Dungeons")
     local _, _, _, firstX = enc.window.tabs.Armory:GetPoint()
     local _, _, _, lastX = enc.window.tabs.NPCs:GetPoint()
-    check(firstX == 18 and lastX == 816 and select(4, enc.window.tabs.Items:GetPoint()) == 930 and enc.window.tabs.Quests, "top tabs include Quests, NPCs and Items")
+    check(firstX == 18 and lastX == 702 and select(4, enc.window.tabs.Items:GetPoint()) == 816 and enc.window.tabs.Quests, "top tabs include Quests, NPCs and Items")
     check(enc.window.tabs.Armory.icon._texture:find("encyclopedia%-tab%-armory")
         and enc.window.tabs["Library Books"].icon._texture:find("encyclopedia%-tab%-library"), "encyclopedia categories use their custom icons")
     do
         local legend = enc.window.iconLegendText
-        check(legend:IsShown() and legend:GetText():find("Drop chance",1,true) and not enc.window.iconLegendButton,
+        check(legend:IsShown() and legend:GetText() ~= "" and not enc.window.iconLegendButton,
             "the contextual icon legend stays visible in the encyclopedia footer")
         enc.window.tabs.NPCs:Click()
         check(legend:GetText():find("npc%-role%-vendor") and legend:GetText():find("npc%-role%-trainer") and legend:GetText():find("npc%-role%-quest"),
@@ -3544,139 +2422,10 @@ do
         enc.window.tabs.Quests:Click()
         check(legend:GetText():find("Horde",1,true) and legend:GetText():find("Alliance",1,true) and legend:GetText():find("Completed",1,true),
             "quest legend explains faction icons and status colors")
-        for _, category in ipairs({ "Armory", "Dungeons", "Professions", "Reputations", "Pets", "Library Books", "Quests", "NPCs", "Items" }) do
+        for _, category in ipairs({ "Armory", "Professions", "Reputations", "Pets", "Library Books", "Quests", "NPCs", "Items" }) do
             enc.window.UpdateIconLegend(category)
             check(legend:GetText() ~= "", category .. " has a contextual legend")
         end
-        enc.window.tabs.Dungeons:Click()
-    end
-    local dPoint, _, _, dX, dY = enc.window.instanceTabs.dungeon:GetPoint()
-    local rPoint, _, _, rX, rY = enc.window.instanceTabs.raid:GetPoint()
-    local lPoint, _, _, lX, lY = enc.window.levelTabs[10]:GetPoint()
-    check(dPoint == "TOPLEFT" and rPoint == "TOPLEFT" and lPoint == "TOPLEFT" and dX == 18 and rX == 18 and lX == 18
-        and dY > rY and rY > lY, "dungeons, raids and level brackets stack in the left sidebar")
-    check(enc.window.rows[1].entry and enc.window.rows[1].entry.kind == "dungeonGroup" and enc.window.rows[2].entry.kind == "dungeon", "dungeon browser groups instances by level")
-    check(enc.window.list:IsShown() and enc.window.list:GetWidth() == 864 and not enc.window.detail:IsShown(), "dungeon browse list fills the right side")
-    enc.window.levelTabs[10]:Click()
-    check(enc.window.rows[2].entry and enc.window.rows[2].entry.name == "The Deadmines" and enc.window.rows[2].sub:GetText():find("15%-24"),
-        "level bracket shows a dungeon row with level and location")
-    enc.window.levelToggle:Click()
-    check(not enc.window.levelTabs[10]:IsShown() and enc.levelGroup == 10 and enc.window.rows[2].entry.name == "The Deadmines",
-        "level brackets collapse without clearing the selected filter")
-    enc.window.levelToggle:Click()
-    check(enc.window.levelTabs[10]:IsShown(), "level brackets can be expanded again")
-    enc.window.rows[1]:Click()
-    check(enc.collapsedLevels["dungeon:10"] and not enc.window.rows[2]:IsShown() and enc.levelGroup == 10, "instance level group collapses without clearing its filter")
-    enc.window.rows[1]:Click()
-    check(enc.window.rows[2].entry and enc.window.rows[2].entry.name == "The Deadmines", "instance level group expands again")
-    enc.window.instanceTabs.raid:Click()
-    check(enc.window.rows[1].entry.data.groupKey == "raid:10" and enc.window.rows[2].entry.name == "Test Raid Ten"
-        and enc.window.rows[3].entry.data.groupKey == "raid:40" and enc.window.rows[4].entry.name == "Test Raid Forty"
-        and enc.window.rows[5].entry.data.groupKey == "raid:unknown", "raids appear under their player counts, with unknown sizes separate")
-    check(not enc.window.levelTabs[10]:IsShown() and enc.window.raidSizeTabs[2].sizeFilter == 10
-        and enc.window.raidSizeTabs[3].sizeFilter == 40, "raid size filters replace dungeon level filters")
-    enc.window.rows[1]:Click()
-    check(enc.collapsedLevels["raid:10"] and enc.window.rows[2].entry.data.groupKey == "raid:40", "raid size group collapses")
-    enc.window.raidSizeTabs[3]:Click()
-    check(enc.raidSize == 40 and enc.window.rows[2].entry.name == "Test Raid Forty", "raid size filter selects its group")
-    enc.window.rows[2]:Click()
-    check(enc.current.name == "Test Raid Forty" and enc.window.detail:GetWidth() == 864 and not enc.window.list:IsShown()
-        and enc.window.bossBack.text:GetText() == "< Raids", "raid opens its own full-width page with a raid back button")
-    enc.window.bossBack:Click()
-    check(enc.raidSize == 40 and enc.window.list:IsShown() and not enc.window.detail:IsShown(), "returning from a raid preserves its size filter")
-    enc.window.instanceTabs.dungeon:Click()
-    enc.window.levelTabs[10]:Click()
-    enc.query = "gilnid"; enc:Render()
-    check(enc.window.rows[2].entry and enc.window.rows[2].entry.name == "The Deadmines", "search finds a dungeon by its boss")
-    enc.query = ""; enc:Render()
-    check(enc.window.rows[2].icon:IsShown() and enc.window.rows[2].icon._texture == 131833, "dungeon row uses loading-screen art")
-    local texture, left, right, top, bottom = enc.DungeonArt(enc.window.rows[2].entry.data, 70, 32)
-    check(texture == 131833 and left >= 0.03 and right <= 0.97 and top >= 0.2 and bottom <= 0.8,
-        "loading-screen crop stays within the source image")
-    check(enc.DungeonArt({ key = "missing" }, 70, 32) == nil, "missing artwork has a clean fallback")
-    enc.window.rows[2]:Click()
-    check(not enc.window.list:IsShown() and enc.window.detail:IsShown() and enc.window.detail:GetWidth() == 864
-        and enc.window.bossBack:IsShown(), "opening a dungeon shows its full-width page and back button")
-    do
-    local oldMap, oldPoint, oldTrack, oldWorldMap = C_Map, UiMapPoint, C_SuperTrack, WorldMapFrame
-    local waypoint, tracking
-    WorldMapFrame = CreateFrame("Frame", nil, UIParent); WorldMapFrame:Hide()
-    function WorldMapFrame:SetMapID(id) self.mapID = id end
-    UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { mapID = mapID, x = x, y = y } end }
-    C_Map = { SetUserWaypoint = function(point) waypoint = point end }
-    C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracking = on end }
-    enc:Render(); enc.window.dungeonMap:Click()
-    check(waypoint and waypoint.mapID == 1436 and waypoint.x == 0.42 and waypoint.y == 0.71 and tracking,
-        "dungeon waypoint uses the recorded entrance coordinates")
-    check(WorldMapFrame:IsShown() and WorldMapFrame.mapID == 1436, "map action opens the correct zone as well as setting its marker")
-    C_Map, UiMapPoint, C_SuperTrack, WorldMapFrame = oldMap, oldPoint, oldTrack, oldWorldMap
-    end
-    check(enc.window.dungeonOverview:IsShown() and enc.window.dungeonOverview.info:GetText():find("Westfall", 1, true),
-        "dungeon overview separates location and key facts from the description")
-    enc.window.dungeonTabs.Quests:Click()
-    check(enc.window.dungeonList:IsShown() and enc.window.dungeonList.rows[1].entry and enc.window.dungeonList.rows[1].entry.kind == "quest", "each dungeon has its own full-height quest list")
-    check(enc.window.dungeonList.rows[1].icon._texture:find("encyclopedia%-quest") and enc.window.dungeonList.rows[1].text:GetText():find("[18]", 1, true),
-        "quest links show the custom icon and recorded level")
-    do
-        local quest = enc.window.dungeonList.rows[1].guideQuest
-        enc.window.dungeonList.rows[1]:Click()
-        check(quest and ns.InstanceGuide.frame:IsShown() and ns.InstanceGuide.view == "Quests"
-            and ns.InstanceGuide.dungeon == enc.current.data and ns.InstanceGuide.entry.id == quest.id and not enc.window:IsShown(),
-            "clicking a dungeon quest opens the corresponding Instance Guide quest")
-        ns.InstanceGuide.frame:Hide(); enc.window:Show(); enc:Render()
-    end
-    enc.window.dungeonTabs.Bosses:Click()
-    check(enc.window.rows[1].entry and enc.window.rows[1].entry.kind == "boss" and enc.window.bossPane:IsShown(), "each dungeon has its own ordered boss list and loot pane")
-    check(enc.window.list:IsShown() and enc.window.list:GetWidth() == 300 and enc.window.detail:GetWidth() == 552,
-        "boss page fits boss list and loot side by side")
-    check(enc.window.rows[1].icon._texture == "gilnid-portrait" and enc.window.bossPane.meta:GetText():find("20", 1, true)
-        and enc.window.bossPane.meta:GetText():find("Humanoid", 1, true), "boss portrait, level and creature type are displayed")
-    check(enc.window.instanceHeader:IsShown() and enc.window.instanceHeader.title:GetText() == "The Deadmines"
-        and enc.window.instanceHeader.art._texture == 131833, "instance header displays its name and loading-screen artwork")
-    check(enc.window.rows[1].entry.name == "Gilnid" and enc.window.rows[2].entry.name == "VanCleef"
-        and enc.window.rows[2].icon._texture == "vancleef-portrait", "bosses retain source order and individual portraits")
-    check(enc.window.bossPane.rows[1].chance:GetText() == "34%" and enc.window.bossPane.rows[1].dropKills == 120,
-        "boss loot displays the observed drop chance and preserves its evidence")
-    enc.window.rows[2]:Click()
-    check(enc.window.bossPane.name:GetText() == "VanCleef" and enc.window.bossPane.rows[1].chance:GetText() == "?",
-        "selecting another boss updates loot and leaves unknown chances unknown")
-    enc.window.rows[1]:Click()
-    enc.window.bossPane.rows[1]:Click()
-    check(enc.current.kind == "item", "clicking boss loot opens the item")
-    enc:Back()
-    check(enc.dungeonView == "Bosses" and enc.boss and enc.boss.name == "Gilnid" and enc.window.bossPane:IsShown(),
-        "back from loot restores the selected dungeon boss")
-    enc.window.dungeonTabs.Loot:Click()
-    check(enc.window.dungeonList.rows[1].entry and enc.window.dungeonList.rows[1].entry.kind == "item" and not enc.window.linksNext:IsShown(), "dungeon loot uses a scrollable grid without pages")
-    local oldItemAPI = C_Item
-    C_Item = { GetItemIconByID = function(id) return "item-icon-" .. id end }
-    enc:Render()
-    check(enc.window.dungeonList.rows[1].icon._texture == "item-icon-100", "item links use the item icon")
-    C_Item = oldItemAPI
-    do
-        local links = enc.current.links
-        local originalCount = #links
-        for i = 1, 22 do
-            links[#links + 1] = {kind="item", category="Armory", key="item:fake" .. i, name=string.format("Extra loot %02d", i), data={id=900000+i}, links={}}
-        end
-        enc:Render()
-        check(enc.window.dungeonList.rows[18]:IsShown() and enc.window.dungeonList.scrollbar.fuiMaximum > 0,
-            "long loot lists fill the panel and offer a draggable scrollbar")
-        enc.window.dungeonList.scrollbar._scripts.OnValueChanged(enc.window.dungeonList.scrollbar, enc.window.dungeonList.scrollbar.fuiMaximum)
-        check(enc.dungeonListOffset > 0 and enc.window.dungeonList.rows[1].entry ~= nil,
-            "dragging the loot scrollbar reaches additional items")
-        while #links > originalCount do table.remove(links) end
-        enc:Render()
-        local oldClass, oldFaction = UnitClass, UnitFactionGroup
-        UnitClass = function() return "Paladin", "PALADIN" end
-        UnitFactionGroup = function() return "Horde" end
-        links[#links + 1] = {kind="quest", key="quest:class-test", name="Other class", data={id=998001, class="ROGUE", side="Both"}, links={}}
-        enc.window.dungeonTabs.Quests:Click()
-        local foundOther = false
-        for _, row in ipairs(enc.window.dungeonList.rows) do if row.entry and row.entry.name == "Other class" then foundOther = true end end
-        check(not foundOther, "the encyclopedia dungeon quest tab hides quests for other classes")
-        table.remove(links)
-        UnitClass, UnitFactionGroup = oldClass, oldFaction
     end
     enc.window.tabs.Pets:Click()
     check(enc.window.rows[1].entry and enc.window.rows[1].entry.kind == "family", "pet browser starts with families")
@@ -4137,10 +2886,13 @@ do
     local bossLink
     for _, b in ipairs(enc.window.recipePane.related) do if b.entry == bossEntry then bossLink = b end end
     if not bossLink then enc.window.recipePane.more:Click(); for _, b in ipairs(enc.window.recipePane.related) do if b.entry == bossEntry then bossLink = b end end end
+    check(bossLink ~= nil, "the recipe still lists the boss that drops it")
     if bossLink then bossLink:Click() end
-    check(enc.current == bossEntry and enc.selected == "Dungeons", "related link navigates to its boss")
-    enc:Back()
-    check(enc.current.kind == "recipe", "back returns to the recipe")
+    check(enc.current.kind == "recipe" and enc.selected ~= "Dungeons", "a boss link doesn't open a page now the Dungeons tab is gone")
+    local dungeonEntry
+    for _, e in ipairs(enc.entries) do if e.kind == "dungeon" then dungeonEntry = e; break end end
+    enc:OpenEntry(dungeonEntry)
+    check(dungeonEntry and enc.current.kind == "recipe", "nor does a dungeon")
     local hasSet, hasQuest, hasBoss, hasRecipe = false, false, false, false
     for _, entry in ipairs(itemEntry.links) do
         hasSet = hasSet or entry.kind == "set"; hasQuest = hasQuest or entry.kind == "quest"
@@ -4343,52 +3095,6 @@ do
     check(ns.IndependentReference.GearValue and ns.IndependentReference.SkillUp and #ns.IndependentReference.GearIndex() > 1000, "standalone gear and profession engines have indexed data")
     check(enc.independentAvailable and #enc:Find("Dungeons", "Wailing Caverns") > 0 and #enc:Find("Pets", "Bat") > 0 and #enc:Find("Professions", "Elixir of Minor Defense") > 0 and #enc:Find("Reputations", "Argent Dawn") > 0 and #enc:Find("Library Books", "Dalaran Digest") > 0, "dungeons, pets, recipes, reputation and books work without OneForAll")
     check(enc.byKey["dungeon:wc"] and enc.DungeonArt(enc.byKey["dungeon:wc"].data, 70, 32) == 131882, "standalone dungeons retain game loading-screen art")
-    M.testLordaeron = function()
-        local oldFaction, oldClass = UnitFactionGroup, UnitClass
-        UnitFactionGroup = function() return "Horde" end
-        UnitClass = function() return "Paladin", "PALADIN" end
-        local instance = enc.byKey["dungeon:lordaeron"]
-        local guide = ns.InstanceGuide
-        guide.chainCache = {}; guide.chainOpen = {}
-        local chainCount, stepCount = 0, 0
-        for _, row in ipairs(guide:QuestRows(instance.data)) do
-            if row.quest.name == "Unending Torment" then
-                chainCount = chainCount + 1
-                if row.chain then stepCount = #row.chain end
-            end
-        end
-        check(chainCount == 1 and stepCount == 5, "Ruins of Lordaeron's five Unending Torment steps form one recorded chain")
-        enc:OpenEntry(instance); enc.window.dungeonTabs.Quests:Click()
-        local seen, duplicate, root, rootCount = {}, false, nil, 0
-        for _, row in ipairs(enc.window.dungeonList.rows) do
-            if row:IsShown() and row.entry then
-                local id = tonumber(row.entry.data.id)
-                if id and seen[id] then duplicate = true end
-                if id then seen[id] = true end
-                if row.entry.name == "Unending Torment" then root, rootCount = row, rootCount + 1 end
-            end
-        end
-        check(not duplicate and rootCount == 1 and root.text:GetText():find("Chain (5)", 1, true),
-            "encyclopedia dungeon list deduplicates source links and identifies the single quest chain")
-        local originalStatus, originalPresentation, originalColor = enc.QuestPage.Status, enc.QuestPage.Presentation, root.text.SetTextColor
-        root.text.SetTextColor = function(self, r, g, b) self.testColor = {r,g,b} end
-        for _, state in ipairs({{"Completed","5ee879"},{"In progress","ffd15a"},{"Not recorded","ff6969"},{"Unknown","a9a9a9"}}) do
-            enc.QuestPage.Status = function() return state[1] end
-            enc.QuestPage.Presentation = function() return state[1], state[2] end
-            enc:Render()
-            check(math.abs(root.text.testColor[1] - tonumber(state[2]:sub(1,2),16)/255) < .001,
-                "dungeon quest color follows " .. state[1])
-        end
-        root.text.SetTextColor, enc.QuestPage.Status, enc.QuestPage.Presentation = originalColor, originalStatus, originalPresentation
-        enc:Render()
-        if root then root:Click() end
-        check(guide.frame:IsShown() and guide.dungeon == instance.data and guide.entry.id == 97288
-            and guide.chainOpen[97288], "quest chain opens the correct dungeon and expanded chain in Instance Guide")
-        guide.frame:Hide(); enc.window:Show(); enc:Back()
-        UnitFactionGroup, UnitClass = oldFaction, oldClass
-        guide.chainCache = {}
-    end
-    M.testLordaeron(); M.testLordaeron = nil
     check(enc.DropInfo({name = "Wailing Caverns"}, {name = "Lord Serpentis"}, 6469) == 17, "standalone boss drops retain reference rates")
     check(enc.byKey["item:60"] and enc.byKey["quest:bulk:6"] and containsLink(enc.byKey["item:60"], enc.byKey["quest:bulk:6"]), "bulk quest reward remains linked without OneForAll")
     check(npc and quest2 and ring and containsLink(npc, localQuest) and containsLink(localQuest, npc)
@@ -5126,22 +3832,6 @@ do
     C_AddOnProfiler, C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded = oldProf, oldNum, oldInfo, oldLoaded
 end
 
-M.testOptionalLeadIn = function()
-    local oldFaction = UnitFactionGroup
-    UnitFactionGroup = function() return "Horde" end
-    local bfd
-    for _, d in ipairs(ns.IndependentReference.DUNGEONS) do if d.key == "bfd" then bfd = d end end
-    ns.InstanceGuide.chainCache = {}; ns.InstanceGuide.chainOpen = {[6562]=true}
-    local first, second
-    for _, row in ipairs(ns.InstanceGuide:QuestRows(bfd)) do
-        if row.quest.id == 6562 then first = row end
-        if row.quest.id == 6563 then second = row end
-    end
-    check(first and second and first.optionalLeadIn and second.optionalLeadIn,
-        "Blackfathom's optional lead-in is distinguished from a required prerequisite")
-    UnitFactionGroup = oldFaction; ns.InstanceGuide.chainCache = {}; ns.InstanceGuide.chainOpen = {}
-end
-M.testOptionalLeadIn(); M.testOptionalLeadIn = nil
 M.testFlightTimer = function()
     local flight, oldTaxi, oldClock = ns.FlightTimer, UnitOnTaxi, M.clock
     local riding = false
@@ -5158,259 +3848,6 @@ M.testFlightTimer = function()
     riding = false; flight:Update(); UnitOnTaxi, M.clock = oldTaxi, oldClock
 end
 M.testFlightTimer(); M.testFlightTimer = nil
--- Paladin blessings: spec-aware plan, exceptions, sync and the cast buttons.
-do
-    local B = ns.Blessings
-    check(B and ns.modules.blessings and ns.modules.blessings.built and B.bar ~= nil, "the blessings module builds a bar for a paladin")
-    -- Planning on its own: three paladins, two melee warriors and a tank.
-    local all = { might = true, wisdom = true, kings = true, salvation = true, light = true, sanctuary = true }
-    local pals = { { name = "A", families = all }, { name = "B", families = all }, { name = "C", families = all } }
-    local plan = B.Plan({
-        { name = "Axe", class = "WARRIOR", role = "melee", unit = "raid1" },
-        { name = "Cut", class = "WARRIOR", role = "melee", unit = "raid2" },
-        { name = "Brick", class = "WARRIOR", role = "tank", unit = "raid3" },
-    }, pals)
-    local w = plan.classes.WARRIOR
-    local given = {}
-    for _, fam in pairs(w.give) do given[fam] = true end
-    check(w.role == "melee" and given.might and given.kings and given.salvation, "mostly melee warriors get Might, Kings and Salvation")
-    local tankSalv, tankGets = false, {}
-    for _, p in ipairs(pals) do
-        local over = plan.overrides[p.name].Brick
-        local fam = over or w.give[p.name]
-        if fam == "salvation" then tankSalv = true end
-        if fam then tankGets[fam] = true end
-    end
-    check(not tankSalv and tankGets.kings and tankGets.might and tankGets.sanctuary,
-        "the tank never gets Salvation: that paladin gives Sanctuary instead")
-    check(plan.overrides.A.Axe == nil and plan.overrides.B.Axe == nil and plan.overrides.C.Axe == nil,
-        "melee warriors who fit the class plan get no exceptions")
-    -- Solo, Auto-Assign still fills every class column.
-    local solo = B.Plan({ { name = "Solo", class = "PALADIN", role = "healer", unit = "player" } },
-        { { name = "Solo", families = all, role = "healer" } })
-    local filled = 0
-    for _, class in ipairs(B.CLASSES) do
-        if solo.classes[class] and solo.classes[class].give.Solo then filled = filled + 1 end
-    end
-    check(filled == #B.CLASSES and solo.classes.WARRIOR.give.Solo == "might" and solo.classes.MAGE.give.Solo == "wisdom",
-        "solo, every class gets a blessing: Might for warriors, Wisdom for mages")
-
-    -- A raid: two paladins, three hunters (one Survival), a tank and a rogue.
-    local saved = { GetNumGroupMembers, IsInRaid, UnitExists, UnitName, UnitClass, UnitGroupRolesAssigned,
-        C_UnitAuras, C_ChatInfo, IsPlayerSpell, C_Spell, GetTalentTabInfo }
-    local raid = {
-        { "Xeon", "PALADIN" }, { "Lumen", "PALADIN" }, { "Tom", "HUNTER" }, { "Ana", "HUNTER" },
-        { "Rex", "HUNTER" }, { "Brick", "WARRIOR", "TANK" }, { "Shiv", "ROGUE" },
-    }
-    local byUnit = {}
-    for i, r in ipairs(raid) do byUnit["raid" .. i] = r end
-    byUnit.player = raid[1]
-    local auras, sent = {}, {}
-    GetNumGroupMembers = function() return #raid end
-    IsInRaid = function() return true end
-    UnitExists = function(u) return byUnit[u] ~= nil end
-    UnitName = function(u) local r = byUnit[u]; if r then return r[1] end return "Xeon" end
-    UnitClass = function(u) local r = byUnit[u] or raid[1]; return r[2], r[2] end
-    UnitGroupRolesAssigned = function(u) local r = byUnit[u]; return r and r[3] or "NONE" end
-    C_UnitAuras = { GetAuraDataByIndex = function(u, i)
-        local list = auras[UnitName(u)] or {}
-        return list[i]
-    end }
-    C_ChatInfo = { SendAddonMessage = function(prefix, msg, ch) sent[#sent + 1] = { prefix, msg, ch } end,
-        RegisterAddonMessagePrefix = function() end }
-    local knows = { [19740] = true, [19742] = true, [20217] = true, [25782] = true, [25894] = true, [25898] = true,
-        [465] = true, [19746] = true }
-    IsPlayerSpell = function(id) return knows[id] or false end
-    local names = { [19740] = "Blessing of Might", [25782] = "Greater Blessing of Might", [19742] = "Blessing of Wisdom",
-        [25894] = "Greater Blessing of Wisdom", [20217] = "Blessing of Kings", [25898] = "Greater Blessing of Kings",
-        [465] = "Devotion Aura", [19746] = "Concentration Aura", [7294] = "Retribution Aura" }
-    C_Spell = { GetSpellName = function(id) return names[id] end, GetSpellTexture = function() return 135906 end }
-    GetTalentTabInfo = function(i) return "Tree" .. i, nil, i == 1 and 31 or 0 end
-    B.state.known, B.state.roles, B.state.manual, B.state.manualOver = {}, {}, {}, {}
-    B.state.manualAura = {}
-    B.Receive("K|might,wisdom,kings,salvation|g|devotion,retribution|14", "Lumen-Realm")
-    B.Receive("R|melee", "Tom")
-    check(B.state.known.Lumen and B.state.known.Lumen.families.salvation and B.state.known.Lumen.greater,
-        "a paladin's Forever UI says which blessings they know")
-    check(B.state.roles.Tom == "melee", "a Survival hunter's Forever UI says they play melee")
-    check(B.OwnRole() == "healer", "your own role comes from your talents (most points in Holy)")
-    B.Refresh()
-    local hunters = B.plan.classes.HUNTER
-    check(hunters.role == "ranged" and hunters.give.Xeon == "kings" and hunters.give.Lumen == "wisdom",
-        "ranged hunters get Kings and Wisdom")
-    check(B.plan.overrides.Lumen.Tom == "might" and B.plan.overrides.Xeon.Tom == nil,
-        "the Survival hunter gets single Might instead of Wisdom, and keeps Kings")
-    check(B.plan.classes.WARRIOR.give.Xeon ~= "salvation" and B.plan.classes.WARRIOR.give.Lumen ~= "salvation",
-        "the group's tank warrior gets no Salvation")
-    -- Tom already has Kings: the button points at a hunter without it.
-    auras.Tom = { { spellId = 25898, expirationTime = M.clock + 600 } }
-    B.Refresh()
-    local row
-    for _, r in ipairs(B.bar.rows) do if r.row and r.row.class == "HUNTER" and r.row.kind == "class" then row = r end end
-    check(row and row:GetAttribute("spell1") == "Greater Blessing of Kings" and row:GetAttribute("type1") == "spell",
-        "left-click on the hunter row casts Greater Blessing of Kings")
-    check(row and row:GetAttribute("spell2") == "Blessing of Kings", "right-click casts the single blessing")
-    check(row and (row:GetAttribute("unit1") == "raid4" or row:GetAttribute("unit1") == "raid5"),
-        "the button targets a hunter who's missing it, not Tom")
-    check(row and row.row.missing == 2 and row.count:GetText() == "1/3", "the row counts who has it: 1/3")
-    -- The aura on top: a Holy paladin takes Concentration, the other a different one.
-    check(B.state.known.Lumen.auras and B.state.known.Lumen.auras.retribution and B.state.known.Lumen.symbols == 14,
-        "a paladin's Forever UI says which auras they know and how many symbols they carry")
-    check(B.plan.auras.Xeon == "concentration" and B.plan.auras.Lumen and B.plan.auras.Lumen ~= "concentration",
-        "each paladin gets their own aura: Holy takes Concentration")
-    check(B.bar.aura:GetAttribute("type1") == "spell" and B.bar.aura:GetAttribute("spell1") == "Concentration Aura",
-        "the aura button casts your aura")
-    check(B.bar.aura.count:GetText() == "off", "the aura button says when your aura is off")
-    check(B.bar.aura.tint.state == "off", "an aura that's off is coloured red")
-    -- 2026-12-01: clicking an aura that's on mustn't turn it off; in combat
-    -- (auras hidden) it stays green.
-    auras.Xeon = { { spellId = 19746 } }
-    B.Refresh()
-    check(B.bar.aura.tint.state == "on" and B.bar.aura:GetAttribute("type1") == nil,
-        "with the aura on, the button is green and a click casts nothing")
-    local savedAuras = C_UnitAuras
-    C_UnitAuras = { GetAuraDataByIndex = function() error("restricted") end }
-    M.combat = true
-    B.Refresh()
-    check(B.bar.aura.tint.state == "on", "in combat, with auras hidden, it stays green")
-    M.combat = false
-    C_UnitAuras = savedAuras
-    auras.Xeon = nil
-    B.Refresh()
-    check(B.bar.aura.tint.state == "on" and B.bar.aura:GetAttribute("type1") == nil,
-        "an aura that blinks off for a moment stays green and a click still casts nothing")
-    auras.Xeon = { { spellId = 19746 } }
-    B.Refresh()
-    auras.Xeon = nil
-    B.Refresh()
-    M.advance(2)
-    B.Refresh()
-    check(B.bar.aura.tint.state == "off" and B.bar.aura:GetAttribute("spell1") == "Concentration Aura",
-        "off for longer than a moment, it goes red and a click casts it")
-    -- A moment where the game answers nothing about your spells or the group
-    -- keeps your aura, not "No aura yet" with Devotion's icon.
-    local savedKnown, savedUnitName = IsPlayerSpell, UnitName
-    IsPlayerSpell = function() return false end
-    B.Refresh()
-    check(B.plan.auras.Xeon == "concentration" and B.bar.aura.label:GetText() == "Concentration Aura",
-        "a moment of the game not answering about your spells keeps your aura")
-    UnitName = function() return nil end
-    B.Refresh()
-    check(B.plan.auras.Xeon == "concentration", "a moment of the game not answering about the group keeps the plan")
-    UnitName, IsPlayerSpell = savedUnitName, savedKnown
-    B.Refresh()
-    -- Each person in a class row pops out on hover.
-    local hunterRow
-    for _, r in ipairs(B.bar.rows) do if r.row and r.row.class == "HUNTER" and r.row.kind == "class" then hunterRow = r end end
-    B.ShowPeople(hunterRow)
-    local shownPeople, tomBar = 0, nil
-    for _, b in ipairs(B.bar.people or {}) do
-        if b:IsShown() then
-            shownPeople = shownPeople + 1
-            if b.person.name == "Tom" then tomBar = b end
-        end
-    end
-    check(shownPeople == #hunterRow.row.people and shownPeople >= 2, "hovering the hunter row pops out a bar per hunter")
-    check(tomBar and tomBar.tint.state == "on" and tomBar:GetAttribute("unit1") == "raid3"
-        and tomBar:GetAttribute("spell1") == "Blessing of Kings", "Tom's bar is green and casts single Kings on just him")
-    B.HidePeople()
-    check(not B.peopleFor and not B.bar.people[1]:IsShown(), "the pop-out closes")
-    check(B.CycleAura({ auras = { devotion = true, concentration = true } }, "concentration") == "devotion",
-        "right-click on the aura goes to the next one you know")
-    B.SetAura("Xeon", "devotion")
-    M.advance(1)
-    check(sent[#sent][2] == "U|Xeon|devotion" and B.plan.auras.Xeon == "devotion"
-        and B.bar.aura:GetAttribute("spell1") == "Devotion Aura", "an aura picked by hand goes to the group and to the button")
-    B.SetAura("Xeon", nil)
-    M.advance(1)
-    -- Apply blessing: each click casts the next one needed, down the list.
-    local apply = B.bar.apply
-    local first = B.NextCast(B.rows)
-    check(first and apply:GetAttribute("type1") == "spell" and apply:GetAttribute("spell1") == first.spell
-        and apply:GetAttribute("unit1") == first.unit and apply.label:GetText() == "Apply blessing",
-        "Apply blessing is aimed at the first blessing still needed")
-    check(B.rows[1].kind == "class" and first.row == B.rows[1], "it starts at the top of the list")
-    check(apply.tint.state == "off" and B.bar.rows[1].tint.state == "off",
-        "Apply and rows still missing a blessing are coloured red")
-    B.Tint(apply, "on")
-    check(apply.tint.state == "on", "a row with everything done is coloured green")
-    local soon = { { kind = "class", fam = "kings", missing = 0, left = 400, unit = "raid3" },
-        { kind = "class", fam = "might", missing = 0, left = 90, unit = "raid6" } }
-    check(B.NextCast(soon) == nil, "with everyone blessed it casts nothing, even a blessing running low")
-    soon[2].missing, soon[2].total = 1, 3
-    local n = B.NextCast(soon)
-    check(n and n.unit == "raid6" and n.spell == "Greater Blessing of Might", "once one is missing, Apply goes to that class")
-    check(B.bar:GetHeight() == 2 * B.ROW_H + 2 and B.bar:GetWidth() == B.ROW_W and B.ROW_W >= 3 * B.ROW_H
-        and not B.bar.apply.label:IsShown(), "the bar is two long PallyPower-style bars (aura, Apply) with no name text; rows hang below")
-    local p1, _, p2 = B.bar.rows[1].count:GetPoint(1)
-    check(p1 == "RIGHT" and p2 == "RIGHT" and B.bar.rows[1].icon:GetPoint(1) == "LEFT",
-        "icon at the left of each bar, its count/timer inside at the right")
-    -- The corner grip and lock, as on the healing frames.
-    local lock = B.bar.lockHandle
-    local wasLocked = ns.db.blessMoveLocked
-    ns.db.blessMoveLocked = nil
-    lock:UpdateLock()
-    check(lock and lock.fuiGrip[1]:IsShown() and not lock.fuiLock[1]:IsShown(), "the bar has a move grip, unlocked")
-    lock._scripts.OnMouseUp(lock, "RightButton")
-    check(ns.db.blessMoveLocked and lock.fuiLock[1]:IsShown() and not lock.fuiGrip[1]:IsShown(),
-        "right-click on the grip locks the bar and shows the padlock")
-    lock._scripts.OnMouseDown(lock, "LeftButton")
-    check(not lock.holding and not B.bar.fuiDragging, "a locked bar can't be dragged")
-    lock._scripts.OnMouseUp(lock, "RightButton")
-    check(not ns.db.blessMoveLocked and lock.fuiGrip[1]:IsShown(), "right-click again unlocks it")
-    lock._scripts.OnMouseDown(lock, "LeftButton")
-    check(B.bar.fuiDragging, "pressing the grip drags the bar straight away")
-    lock._scripts.OnMouseUp(lock, "LeftButton")
-    check(not B.bar.fuiDragging and ns.db.pos.blessings and ns.db.pos.blessings.x, "letting go saves where the bar is")
-    ns.db.blessMoveLocked = wasLocked
-    -- Changing a blessing by hand tells the group and wins over the plan.
-    B.SetClass("Lumen", "HUNTER", "salvation")
-    M.advance(1)
-    check(sent[#sent][2] == "M|Lumen|HUNTER|salvation" and sent[#sent][3] == "RAID", "a change by hand goes to the raid")
-    check(B.plan.classes.HUNTER.give.Lumen == "salvation", "the hand-set blessing replaces the planned one")
-    B.Receive("A", "Lumen")
-    M.advance(1)
-    check(B.plan.classes.HUNTER.give.Lumen == "wisdom", "Auto-assign from another paladin plans it again")
-    -- Picking a role by hand.
-    B.SetRole("Ana", "melee")
-    M.advance(1)
-    check(B.plan.classes.HUNTER.role == "melee" and B.plan.overrides.Xeon.Rex == "wisdom",
-        "with two melee hunters set by hand, the class plays melee and the ranged one gets Wisdom")
-    B.SetRole("Ana", nil)
-    B.Toggle()
-    M.advance(1)
-    local text = {}
-    for _, r in ipairs(B.window.people) do if r:IsShown() then text[#text + 1] = r.text:GetText() end end
-    text = table.concat(text, "\n")
-    check(B.window:IsShown() and text:find("Tom", 1, true) and text:find("Might from Lumen instead", 1, true),
-        "the window lists Tom's single Might from Lumen")
-    check(#B.window.heads == 10 and B.window.heads[1].text:GetText() == "Aura"
-        and B.window.heads[2].text:GetText() == "Warrior", "the window has an aura column, then every class")
-    check(B.window.auraCells[1]:IsShown() and B.window.auraCells[2]:IsShown(), "each paladin's aura shows in the grid")
-    B.ClearAll()
-    M.advance(1)
-    local empty = true
-    for _, c in pairs(B.plan.classes) do if next(c.give) then empty = false end end
-    check(sent[#sent][2] == "C" and empty, "Clear empties every assignment and tells the group")
-    B.AutoAssign()
-    M.advance(1)
-    check(B.plan.classes.HUNTER.give.Xeon == "kings", "Auto-Assign plans it all again")
-    B.Toggle()
-    B.bar.gear._scripts.OnClick(B.bar.gear)
-    check(B.window:IsShown() and B.bar.gear:GetParent() == B.bar, "the gear on the bar opens the assignment window")
-    B.bar.gear._scripts.OnClick(B.bar.gear)
-    check(not B.window:IsShown(), "and closes it again")
-    -- In combat the buttons keep what they cast.
-    M.combat = true
-    auras.Ana = { { spellId = 25898, expirationTime = M.clock + 600 } }
-    local before = row:GetAttribute("unit1")
-    B.Refresh()
-    check(row:GetAttribute("unit1") == before, "buttons aren't changed in combat")
-    M.combat = false
-    GetNumGroupMembers, IsInRaid, UnitExists, UnitName, UnitClass, UnitGroupRolesAssigned,
-        C_UnitAuras, C_ChatInfo, IsPlayerSpell, C_Spell, GetTalentTabInfo = unpack(saved, 1, 11)
-    B.Refresh()
-end
 -- Loot feed (2026-12-01): what you pick up, as fading lines.
 do
     local L = ns.LootFeed
@@ -5452,6 +3889,91 @@ do
         "with the message hidden, the bags say 4 Linen Cloth came in")
     L.entries = {}
     L.Layout()
+end
+-- Style 1: health in the unit's colour, and the panel reaching in behind the portrait.
+do
+    local health = TargetFrame.TargetFrameContent.TargetFrameContentMain.HealthBarsContainer.HealthBar
+    local saved = { UnitIsPlayer, UnitClass, RAID_CLASS_COLORS, UnitReaction, UnitIsTapDenied }
+    UnitIsPlayer = function(unit) return unit == "target" end
+    UnitClass = function() return "Paladin", "PALADIN" end
+    RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73 } }
+    health:SetStatusBarColor(0, 1, 0)
+    local c = health._fillColor
+    check(math.abs(c[1] - 0.96 * 0.9) < 0.001 and math.abs(c[3] - 0.73 * 0.9) < 0.001,
+        "a player target's health is in their class colour")
+    UnitIsPlayer = function() return false end
+    UnitReaction = function() return 2 end
+    health:SetStatusBarColor(0, 1, 0)
+    check(health._fillColor[1] > health._fillColor[2], "a hostile creature's health is red")
+    UnitIsTapDenied = function() return true end
+    health:SetStatusBarColor(0, 1, 0)
+    check(health._fillColor[1] == 0.5 and health._fillColor[2] == 0.5, "a creature tagged by someone else is grey")
+    UnitIsPlayer, UnitClass, RAID_CLASS_COLORS, UnitReaction, UnitIsTapDenied = saved[1], saved[2], saved[3], saved[4], saved[5]
+    local skin = TargetFrame.fuiTargetSkin
+    local _, rel, _, x = skin.panel:GetPoint(2)
+    check(skin.panel and skin.panel ~= skin.body and rel == skin.body and x >= 4
+        and skin.panel:GetFrameLevel() <= TargetFrame:GetFrameLevel(),
+        "the target panel reaches behind the portrait and sits under it")
+end
+
+-- The game's party frames hide while HealBot is loaded.
+do
+    local savedParty, savedFlag = _G.PartyFrame, M.loadedAddons.HealBot
+    local group = CreateFrame("Frame")
+    group.MemberFrame1 = CreateFrame("Button", nil, group)
+    local member = group.MemberFrame1
+    member.EnableMouse = function(self, on) self.mouseOn = on and true or false end
+    member.IsMouseEnabled = function(self) return self.mouseOn end
+    member:EnableMouse(true)
+    _G.PartyFrame = group
+    M.loadedAddons.HealBot = nil
+    ns.UpdatePartyHide()
+    check(group:GetAlpha() == 1, "without HealBot the party frames stay")
+    -- A member with a portrait keeps it (and its ring), clickable to target.
+    member.Portrait, member.Name, member.Texture = member:CreateTexture(), member:CreateFontString(), member:CreateTexture()
+    local ring = member:CreateTexture()
+    member.fuiPartySkin = { portrait = ring }
+    member.HealthBarContainer = CreateFrame("Frame", nil, member)
+    member.ManaBar = CreateFrame("StatusBar", nil, member)
+    member.GetChildren = function() return member.HealthBarContainer, member.ManaBar end
+    member.GetRegions = function() return member.Portrait, member.Name, member.Texture, ring end
+    member.GetLeft, member.GetRight, member.GetTop, member.GetBottom = function() return 10 end, function() return 130 end,
+        function() return 500 end, function() return 450 end
+    member.Portrait.GetLeft, member.Portrait.GetRight, member.Portrait.GetTop, member.Portrait.GetBottom = function() return 14 end,
+        function() return 54 end, function() return 495 end, function() return 455 end
+    member.SetHitRectInsets = function(self, l, r, t, b) self.insets = { l, r, t, b } end
+    member.GetHitRectInsets = function(self) return unpack(self.insets or { 0, 0, 0, 0 }) end
+    M.loadedAddons.HealBot = true
+    ns.UpdatePartyHide()
+    local ins = member.insets or {}
+    check(group:GetAlpha() == 1 and member.Portrait:GetAlpha() == 1 and ring:GetAlpha() == 1 and member:IsMouseEnabled(),
+        "with HealBot each party member keeps a clickable portrait")
+    check(member.Name:GetAlpha() == 0 and member.Texture:GetAlpha() == 0
+        and member.HealthBarContainer:GetAlpha() == 0 and member.ManaBar:GetAlpha() == 0,
+        "their bars, name and backdrop are hidden")
+    check(ins[1] == 4 and ins[2] == 76 and ins[3] == 5 and ins[4] == 5, "only the portrait takes clicks")
+    M.fire("GROUP_ROSTER_UPDATE")
+    check(member.Portrait:GetAlpha() == 1 and member.Name:GetAlpha() == 0 and member.insets[2] == 76,
+        "a group change keeps the portraits-only look")
+    ns.O().partyHideWithHealBot = false
+    ns.UpdatePartyHide()
+    check(member.Name:GetAlpha() == 1 and member.HealthBarContainer:GetAlpha() == 1 and member.insets[2] == 0
+        and member:IsMouseEnabled(),
+        "switching the setting off brings the full frames back")
+    -- A member frame without a portrait is still hidden whole.
+    ns.O().partyHideWithHealBot = nil
+    local bare = CreateFrame("Button", nil, group)
+    bare.EnableMouse = function(self, on) self.mouseOn = on and true or false end
+    bare.IsMouseEnabled = function(self) return self.mouseOn end
+    bare:EnableMouse(true)
+    group.MemberFrame1 = bare
+    ns.UpdatePartyHide()
+    check(bare:GetAlpha() == 0 and not bare:IsMouseEnabled(), "a member frame without a portrait is hidden")
+    ns.O().partyHideWithHealBot = false
+    ns.UpdatePartyHide()
+    check(bare:GetAlpha() == 1 and bare:IsMouseEnabled(), "and comes back with the setting off")
+    ns.O().partyHideWithHealBot = nil
+    _G.PartyFrame, M.loadedAddons.HealBot = savedParty, savedFlag
 end
 if failed > 0 then
     M.realPrint("FAILED: " .. failed)

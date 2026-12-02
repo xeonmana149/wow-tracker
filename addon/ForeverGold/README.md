@@ -183,8 +183,9 @@ under the tabs is on every tab: your **banker**, **Change banker**, and
   (whoever your banker is), and keeps an amount in your bags (counted across
   every stack). A rule can be account-wide or for one character. Rules run top
   to bottom and the first enabled one that matches owns the item. Anything
-  addressed to the character you're on, soulbound, a quest item or locked
-  stays. "Add suggested rules" adds cloth to Xeon Hexspark (keep 20), herbs to
+  addressed to the character you're on, soulbound or locked stays. Quest
+  items that aren't soulbound, like the Green Hills of Stranglethorn pages,
+  can be mailed. "Add suggested rules" adds cloth to Xeon Hexspark (keep 20), herbs to
   Xeon Raincaller (keep 5), ore and bars to Xeon Mana (keep 20), leather to Xeon
   Ironfang (keep 10) and auction stock to your banker, all switched off for you
   to check. "Preview matching mail" shows the result on Send mail. "Ask when a

@@ -1379,6 +1379,18 @@ local function collectStatistics()
         end
     end
 
+    -- Raid entries the addon counts itself (1.9.24) - see "Raid entries"
+    -- below. A made-up ID, negative so it never meets a real one; the
+    -- website's Raider badge reads it by name.
+    local raids = type(WFTSyncDB) == "table" and WFTSyncDB.raidEntries
+    local total = type(raids) == "table" and tonumber(raids.total) or 0
+    table.insert(out, {
+        id = -1001,
+        category = "Dungeons & Raids",
+        name = "Forever raids entered (tracked)",
+        value = total > 0 and tostring(total) or "--",
+    })
+
     return out
 end
 
@@ -1922,7 +1934,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.23",
+        addonVersion = "1.9.24",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
@@ -2016,6 +2028,11 @@ local function ensureSyncDB()
         end
         if n > WFTSyncDB.pvpKillCount then WFTSyncDB.pvpKillCount = n end
     end
+    -- Raid entries counted by the addon (1.9.24) - see "Raid entries"
+    local raids = type(WFTSyncDB.raidEntries) == "table" and WFTSyncDB.raidEntries or {}
+    raids.total = tonumber(raids.total) or 0
+    raids.byRaid = type(raids.byRaid) == "table" and raids.byRaid or {}
+    WFTSyncDB.raidEntries = raids
     return WFTSyncDB
 end
 
@@ -5408,6 +5425,60 @@ local function queueStatStamp(delay)
         end)
     end
 end
+-- Raid entries (1.9.24, 2026-12-02, "yeah do the addon raid count"). The
+-- game's "Total 10-player raids entered" also counts Upper Blackrock Spire,
+-- a 10-player dungeon, so the website can't use it for the Raider badge.
+-- The addon counts entries into raids itself instead, leaving out
+-- Blackrock Spire and the 20- and 40-player raids (the game's own stats for
+-- those are fine). Re-entering the same raid within 4 hours of last being
+-- in it - a corpse run, a disconnect - is the same run, not a new entry.
+local RAID_GAP_SECONDS = 4 * 60 * 60
+local RAID_NOT_COUNTED = { ["Blackrock Spire"] = true, ["Upper Blackrock Spire"] = true }
+local function countedRaid()
+    local ok, name, instanceType, _, _, maxPlayers = safeCall(_G.GetInstanceInfo)
+    if not ok or instanceType ~= "raid" or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    if RAID_NOT_COUNTED[name] or maxPlayers == 20 or maxPlayers == 40 then
+        return nil
+    end
+    return name
+end
+-- entering: true on loading into the world (may count a new entry);
+-- false for a boss kill inside (only keeps the run's time fresh).
+local function noteRaid(entering)
+    local okT, now = safeCall(_G.time)
+    if not okT or type(now) ~= "number" then
+        return
+    end
+    local raids = ensureSyncDB().raidEntries
+    local last = type(raids.last) == "table" and raids.last or nil
+    local name = countedRaid()
+    if name then
+        local sameRun = last and last.name == name and type(last.seen) == "number"
+            and now - last.seen <= RAID_GAP_SECONDS
+        if entering and not sameRun then
+            raids.total = raids.total + 1
+            raids.byRaid[name] = (tonumber(raids.byRaid[name]) or 0) + 1
+        end
+        raids.last = { name = name, seen = now, inside = true }
+    elseif entering and last and last.inside then
+        -- Just left it: the 4 hours count from leaving, not from entering
+        last.seen, last.inside = now, false
+    end
+end
+local function queueRaidCheck()
+    local Timer = _G.C_Timer
+    if type(Timer) == "table" and type(Timer.After) == "function" then
+        -- A moment after loading, once the instance info has settled
+        Timer.After(2, function()
+            pcall(noteRaid, true)
+        end)
+    else
+        pcall(noteRaid, true)
+    end
+end
+
 pcall(statTimesFrame.RegisterEvent, statTimesFrame, "PLAYER_ENTERING_WORLD")
 pcall(statTimesFrame.RegisterEvent, statTimesFrame, "ENCOUNTER_END")
 pcall(statTimesFrame.RegisterEvent, statTimesFrame, "BOSS_KILL")
@@ -5416,13 +5487,16 @@ statTimesFrame:SetScript("OnEvent", function(_, event, ...)
         local _, encounterName, _, _, success = ...
         if success == 1 or success == true then
             pcall(recordBossGroup, encounterName)
+            pcall(noteRaid, false)
             queueStatStamp(3)
         end
     elseif event == "BOSS_KILL" then
         local _, encounterName = ...
         pcall(recordBossGroup, encounterName)
+        pcall(noteRaid, false)
         queueStatStamp(3)
     elseif event == "PLAYER_ENTERING_WORLD" then
+        queueRaidCheck()
         -- First look a little after loading in (records starting values)
         queueStatStamp(15)
         local Timer = _G.C_Timer
@@ -5971,6 +6045,225 @@ WFTHub.siteName = function()
     return ok and type(basic) == "table" and basic.name or nil
 end
 
+-- Automatic combat logging (2026-12-03, run breakdowns on the website).
+-- The tray app builds each dungeon and raid run's breakdown from the
+-- game's combat log file, so logging is switched on when you enter a
+-- dungeon or raid and off again when you leave - but only if this turned
+-- it on, so a /combatlog you started yourself is left alone.
+-- /wft autolog off (or on) switches this per character; on by default.
+local function updateAutoLog()
+    WFTSyncDB = WFTSyncDB or {}
+    local db = WFTSyncDB
+    local logging = _G.LoggingCombat
+    if type(logging) ~= "function" then
+        return
+    end
+    local okI, _, instanceType = safeCall(_G.GetInstanceInfo)
+    local inside = okI and (instanceType == "party" or instanceType == "raid")
+    local okL, on = pcall(logging)
+    on = okL and on and true or false
+    if inside and db.autoLogOff ~= true then
+        if not on then
+            local okS = pcall(logging, true)
+            if okS then
+                db.autoLogged = true
+                print("|cffffcc00WoW Forever Tracker:|r combat logging on for this run (breakdown goes to the website). /wft autolog off to stop this.")
+            end
+        end
+    elseif db.autoLogged then
+        if on then
+            pcall(logging, false)
+        end
+        db.autoLogged = nil
+    end
+end
+
+local autoLogFrame = CreateFrame("Frame")
+pcall(autoLogFrame.RegisterEvent, autoLogFrame, "PLAYER_ENTERING_WORLD")
+pcall(autoLogFrame.RegisterEvent, autoLogFrame, "ZONE_CHANGED_NEW_AREA")
+autoLogFrame:SetScript("OnEvent", function()
+    -- Instance info settles a moment after loading in
+    local Timer = _G.C_Timer
+    if type(Timer) == "table" and type(Timer.After) == "function" then
+        Timer.After(2, function()
+            pcall(updateAutoLog)
+        end)
+    else
+        pcall(updateAutoLog)
+    end
+end)
+
+local function cmdAutoLog(arg)
+    WFTSyncDB = WFTSyncDB or {}
+    if arg == "off" then
+        WFTSyncDB.autoLogOff = true
+        if WFTSyncDB.autoLogged and type(_G.LoggingCombat) == "function" then
+            pcall(_G.LoggingCombat, false)
+            WFTSyncDB.autoLogged = nil
+        end
+        print("|cffffcc00WFT|r automatic combat logging is off for this character.")
+    elseif arg == "on" then
+        WFTSyncDB.autoLogOff = nil
+        print("|cffffcc00WFT|r automatic combat logging is on: dungeons and raids are logged for the website's run breakdowns.")
+        pcall(updateAutoLog)
+    else
+        local okL, on = pcall(_G.LoggingCombat or function() return nil end)
+        print(("|cffffcc00WFT|r automatic combat logging: %s. Logging right now: %s. (/wft autolog on|off)"):format(
+            WFTSyncDB.autoLogOff and "off" or "on", okL and on and "yes" or "no"))
+    end
+end
+
+-- /wft meterdump (2026-12-02, "track a full damage done, healing, tanking
+-- breakdown ... after each dungeon raid"): this client restricts the combat
+-- log like retail's, so run breakdowns have to come from the built-in
+-- damage meter (C_DamageMeter). This saves what that API returns into
+-- WFTSyncDB.meterDump so its shape can be read from SavedVariables.
+-- Diagnostic only; nothing is sent to the website.
+local function meterDumpValue(v, depth, seen)
+    local isSecret = _G.issecretvalue
+    if type(isSecret) == "function" then
+        local okS, secret = pcall(isSecret, v)
+        if okS and secret then
+            return "<secret>"
+        end
+    end
+    local t = type(v)
+    if t == "table" then
+        if depth > 5 or seen[v] then
+            return "<table>"
+        end
+        seen[v] = true
+        local out, n = {}, 0
+        for k, val in pairs(v) do
+            n = n + 1
+            if n > 40 then
+                out["..."] = "more entries"
+                break
+            end
+            out[tostring(k)] = meterDumpValue(val, depth + 1, seen)
+        end
+        return out
+    elseif t == "function" or t == "userdata" or t == "thread" then
+        return "<" .. t .. ">"
+    end
+    return v
+end
+
+local function cmdMeterDump()
+    local dump = { calls = {} }
+    local okT, now = safeCall(_G.time)
+    dump.time = okT and now or nil
+    local okC, inCombat = safeCall(_G.InCombatLockdown)
+    dump.inCombat = okC and inCombat or nil
+    local okI, iName, iType, diff, diffName, maxPlayers = safeCall(_G.GetInstanceInfo)
+    dump.instance = okI and { name = iName, type = iType, difficulty = diff, difficultyName = diffName, maxPlayers = maxPlayers } or nil
+    local function call(label, fn, ...)
+        if type(fn) ~= "function" then
+            dump.calls[label] = "<missing>"
+            return nil
+        end
+        local results = { pcall(fn, ...) }
+        if not results[1] then
+            dump.calls[label] = "ERROR: " .. tostring(results[2])
+            return nil
+        end
+        table.remove(results, 1)
+        dump.calls[label] = meterDumpValue(results, 0, {})
+        return results[1]
+    end
+
+    local secrets = _G.C_Secrets
+    if type(secrets) == "table" then
+        local names = {}
+        for k, v in pairs(secrets) do
+            if type(v) == "function" and k:match("^Should") then
+                names[#names + 1] = k
+            end
+        end
+        table.sort(names)
+        for _, k in ipairs(names) do
+            call("C_Secrets." .. k, secrets[k])
+        end
+    end
+    dump.combatLog = {
+        CombatLogGetCurrentEventInfo = type(_G.CombatLogGetCurrentEventInfo) == "function",
+    }
+    local probe = CreateFrame("Frame")
+    local okR, errR = pcall(probe.RegisterEvent, probe, "COMBAT_LOG_EVENT_UNFILTERED")
+    dump.combatLog.register = okR and "ok" or ("ERROR: " .. tostring(errR))
+    local okReg, registered = pcall(probe.IsEventRegistered, probe, "COMBAT_LOG_EVENT_UNFILTERED")
+    dump.combatLog.registered = okReg and registered or nil
+    pcall(probe.UnregisterAllEvents, probe)
+
+    local meter = _G.C_DamageMeter
+    if type(meter) ~= "table" then
+        dump.meter = "<C_DamageMeter missing>"
+    else
+        local fnNames = {}
+        for k, v in pairs(meter) do
+            fnNames[#fnNames + 1] = k .. (type(v) == "function" and "()" or (" = " .. tostring(v)))
+        end
+        table.sort(fnNames)
+        dump.meterFunctions = fnNames
+        local enums = {}
+        if type(_G.Enum) == "table" then
+            for k, v in pairs(_G.Enum) do
+                if type(k) == "string" and k:match("DamageMeter") then
+                    enums[k] = meterDumpValue(v, 0, {})
+                end
+            end
+        end
+        dump.enums = enums
+        call("IsDamageMeterAvailable", meter.IsDamageMeterAvailable)
+        local sessions = call("GetAvailableCombatSessions", meter.GetAvailableCombatSessions)
+        local types = type(_G.Enum) == "table" and _G.Enum.DamageMeterType or nil
+        local sessionTypes = type(_G.Enum) == "table" and _G.Enum.DamageMeterSessionType or nil
+        local typeList = {}
+        if type(types) == "table" then
+            for k, v in pairs(types) do
+                typeList[#typeList + 1] = { name = k, value = v }
+            end
+            table.sort(typeList, function(a, b) return tostring(a.value) < tostring(b.value) end)
+        end
+        -- The newest sessions, every meter type
+        local picked = {}
+        if type(sessions) == "table" then
+            for i = #sessions, math.max(1, #sessions - 1), -1 do
+                picked[#picked + 1] = sessions[i]
+            end
+        end
+        for _, s in ipairs(picked) do
+            local id = type(s) == "table" and (s.sessionID or s.id or s.combatSessionID) or s
+            for _, t in ipairs(typeList) do
+                local result = call(("FromID(%s,%s)"):format(tostring(id), t.name), meter.GetCombatSessionFromID, id, t.value)
+                -- One player's spell breakdown, for the first source
+                local sources = type(result) == "table" and (result.combatSources or result.sources) or nil
+                local first = type(sources) == "table" and sources[1] or nil
+                if type(first) == "table" and t.name:match("Damage") then
+                    local guid = first.sourceGUID or first.guid
+                    call(("SourceFromID(%s,%s)"):format(tostring(id), t.name), meter.GetCombatSessionSourceFromID, id, t.value, guid)
+                end
+            end
+        end
+        if type(sessionTypes) == "table" then
+            for sName, sValue in pairs(sessionTypes) do
+                call(("FromType(%s,DamageDone)"):format(sName), meter.GetCombatSessionFromType, sValue,
+                    type(types) == "table" and types.DamageDone or 0)
+            end
+        end
+        -- No-argument getters, for anything not covered above
+        for k, v in pairs(meter) do
+            if type(v) == "function" and k:match("^Get") and dump.calls[k] == nil
+                and not k:match("FromID$") and not k:match("FromType$") then
+                call(k .. "()", v)
+            end
+        end
+    end
+    WFTSyncDB = WFTSyncDB or {}
+    WFTSyncDB.meterDump = dump
+    print("|cffffcc00WFT meterdump|r saved. /reload (or log out) so it's written to disk.")
+end
+
 SLASH_WFT1 = "/wft"
 SlashCmdList["WFT"] = function(rawMsg)
     -- Kept in its original case (profession names are case-sensitive, e.g.
@@ -6001,6 +6294,10 @@ SlashCmdList["WFT"] = function(rawMsg)
         cmdProfDump()
     elseif msg == "pvpdump" then
         cmdPvpDump()
+    elseif msg == "meterdump" then
+        cmdMeterDump()
+    elseif msg == "autolog" or msg:match("^autolog%s") then
+        cmdAutoLog(msg:match("^autolog%s+(%S+)"))
     elseif msg == "specprobe" then
         cmdSpecProbe()
     elseif msg == "counters" then
@@ -6074,6 +6371,8 @@ SlashCmdList["WFT"] = function(rawMsg)
         print("  /wft savetest - test whether this client saves data to disk across a full logout/login")
         print("  /wft profdump - dump raw GetProfessions() values (diagnostic, for me to look at)")
         print("  /wft pvpdump - dump raw PvP stat values (diagnostic, for me to look at)")
+        print("  /wft meterdump - save what the built-in damage meter reports (diagnostic, for me to look at)")
+        print("  /wft autolog - combat logging in dungeons and raids for the website's run breakdowns; /wft autolog off (or on)")
         print("  /wft pvplog - show your last PvP kills/deaths; /wft pvplog off (or on) to switch logging")
         print("  /wft specprobe - check for a spec API on this client (diagnostic, for me to look at)")
         print("  /wft counters - show your current death count (PvP kill tracking is paused)")
