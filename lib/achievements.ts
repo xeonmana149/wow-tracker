@@ -441,7 +441,7 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
   },
   raids_entered: {
     label: "Raider",
-    description: "20 and 40-player raids entered, combined (Upper Blackrock Spire doesn't count).",
+    description: "Raids entered, combined: 20 and 40-player raids, plus 10-player raids such as Barrow Deeps (Upper Blackrock Spire doesn't count).",
     family: "adventure",
     thresholds: [
       { tier: "Platinum", value: 200 },
@@ -692,9 +692,13 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   // No "Total 10-player raids entered": in Classic that's Upper Blackrock
   // Spire, a 10-player dungeon, so UBRS runs earned "Raider" before raids
   // were even open (2026-12-02, "raids arent even unlocked yet").
+  // 10-player raids like Barrow Deeps come from the tracker addon instead
+  // (1.9.24+): it counts raid entries itself, leaving out Blackrock Spire
+  // and 20/40-player raids, and exports the count as stat_id -1001.
   raids_entered: [
     { category: "Dungeons & Raids", name: "Total 20-player raids entered" },
     { category: "Dungeons & Raids", name: "Total 40-player raids entered" },
+    { category: "Dungeons & Raids", name: "Forever raids entered (tracked)" },
   ],
   exalted_factions: [{ category: "Reputation", name: "Most factions at Exalted" }],
   mounts_owned: [{ category: "Gear", name: "Mounts owned" }],

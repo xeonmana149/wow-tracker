@@ -1,0 +1,274 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { supabase } from "../../../../../lib/supabase";
+import {
+  formatAmount,
+  formatDuration,
+  RUN_CLASS_COLORS,
+  type RunPlayer,
+  type RunRow,
+  type RunSpell,
+} from "../../../../../lib/runs";
+
+// One dungeon or raid run (2026-12-03): the group's damage, healing and
+// damage taken with per-spell detail, each boss, and every death with what
+// killed them. Built from the combat log by the tray app.
+export const dynamic = "force-dynamic";
+
+type Tracked = { id: string; class: string | null };
+
+function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> }) {
+  const t = tracked.get(p.name.toLowerCase());
+  const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
+  const label = (
+    <span style={color ? { color } : undefined} className="font-semibold">
+      {p.name}
+      {p.isLogger ? <span className="ml-1 text-xs font-normal text-gray-500">(logged)</span> : null}
+    </span>
+  );
+  return t ? (
+    <Link href={`/character/${t.id}`} className="hover:underline">
+      {label}
+    </Link>
+  ) : (
+    label
+  );
+}
+
+function SpellTable({ spells, total }: { spells: RunSpell[]; total: number }) {
+  if (spells.length === 0) return <p className="p-2 text-xs text-gray-500">Nothing recorded.</p>;
+  return (
+    <table className="w-full text-xs">
+      <thead className="text-left text-gray-500">
+        <tr>
+          <th className="px-2 py-1">Spell</th>
+          <th className="px-2 py-1 text-right">Amount</th>
+          <th className="px-2 py-1 text-right">%</th>
+          <th className="px-2 py-1 text-right">Hits</th>
+          <th className="px-2 py-1 text-right">Crit</th>
+          <th className="px-2 py-1 text-right">Biggest</th>
+        </tr>
+      </thead>
+      <tbody>
+        {spells.map((s) => (
+          <tr key={s.name} className="border-t border-neutral-700/60">
+            <td className="px-2 py-1">
+              {s.id ? (
+                <a href={`https://www.wowhead.com/classic/spell=${s.id}`} data-wowhead={`spell=${s.id}`} className="hover:underline">
+                  {s.name}
+                </a>
+              ) : (
+                s.name
+              )}
+            </td>
+            <td className="px-2 py-1 text-right tabular-nums">{formatAmount(s.amount)}</td>
+            <td className="px-2 py-1 text-right tabular-nums">{total > 0 ? ((s.amount / total) * 100).toFixed(1) : "0"}%</td>
+            <td className="px-2 py-1 text-right tabular-nums">{s.hits}</td>
+            <td className="px-2 py-1 text-right tabular-nums">{s.hits > 0 ? Math.round((s.crits / s.hits) * 100) : 0}%</td>
+            <td className="px-2 py-1 text-right tabular-nums">{formatAmount(s.max)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+type Metric = "damage" | "healing" | "taken";
+
+const METRICS: { key: Metric; title: string; rate: string; spells: (p: RunPlayer) => RunSpell[]; perSec: (p: RunPlayer) => number | null }[] = [
+  { key: "damage", title: "Damage done", rate: "DPS", spells: (p) => p.damageSpells, perSec: (p) => p.dps },
+  { key: "healing", title: "Healing", rate: "HPS", spells: (p) => p.healingSpells, perSec: (p) => p.hps },
+  { key: "taken", title: "Damage taken", rate: "", spells: (p) => p.takenFrom, perSec: () => null },
+];
+
+function MetricCard({ metric, group, tracked }: { metric: (typeof METRICS)[number]; group: RunPlayer[]; tracked: Map<string, Tracked> }) {
+  const rows = [...group].filter((p) => p[metric.key] > 0).sort((a, b) => b[metric.key] - a[metric.key]);
+  const max = rows[0]?.[metric.key] ?? 0;
+  const total = rows.reduce((s, p) => s + p[metric.key], 0);
+  return (
+    <section className="rounded bg-neutral-800 p-4">
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-bold">{metric.title}</h2>
+        <span className="text-xs text-gray-400">{formatAmount(total)} total</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-500">None.</p>
+      ) : (
+        <div className="mt-3 flex flex-col gap-1">
+          {rows.map((p) => {
+            const value = p[metric.key];
+            const t = tracked.get(p.name.toLowerCase());
+            const color = (t?.class && RUN_CLASS_COLORS[t.class]) || "#8a8a8a";
+            const rate = metric.perSec(p);
+            return (
+              <details key={p.name} className="group rounded bg-neutral-900/40">
+                <summary className="relative cursor-pointer list-none overflow-hidden rounded px-2 py-1.5 text-sm">
+                  <span
+                    className="absolute inset-y-0 left-0 opacity-25"
+                    style={{ width: `${max > 0 ? (value / max) * 100 : 0}%`, background: color }}
+                  />
+                  <span className="relative flex items-center justify-between gap-2">
+                    <NameCell p={p} tracked={tracked} />
+                    <span className="tabular-nums text-gray-200">
+                      {formatAmount(value)}
+                      {rate != null ? <span className="ml-2 text-gray-400">{formatAmount(rate)} {metric.rate}</span> : null}
+                      <span className="ml-2 text-gray-500">{total > 0 ? Math.round((value / total) * 100) : 0}%</span>
+                    </span>
+                  </span>
+                </summary>
+                <div className="px-1 pb-2">
+                  {metric.key === "healing" && p.overheal > 0 ? (
+                    <p className="px-2 pt-1 text-xs text-gray-500">
+                      Overhealing {formatAmount(p.overheal)} ({Math.round((p.overheal / (p.overheal + p.healing)) * 100)}% of all healing cast)
+                    </p>
+                  ) : null}
+                  <SpellTable spells={metric.spells(p)} total={value} />
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default async function RunPage({ params }: { params: Promise<{ id: string; runId: string }> }) {
+  const { id, runId } = await params;
+  const { data } = await supabase
+    .from("instance_runs")
+    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
+    .eq("id", runId)
+    .eq("character_id", id)
+    .maybeSingle();
+  if (!data) notFound();
+  const run = data as RunRow;
+  const { data: owner } = await supabase.from("characters").select("id, name").eq("id", id).single();
+
+  // Group members who are tracked here get their class colour and a link
+  const names = run.data.group.map((p) => p.name).filter(Boolean);
+  const { data: trackedRows } = names.length
+    ? await supabase.from("characters").select("id, name, class").in("name", names)
+    : { data: [] as { id: string; name: string; class: string | null }[] };
+  const tracked = new Map<string, Tracked>((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), { id: c.id, class: c.class }]));
+
+  const start = new Date(run.started_at).getTime() / 1000;
+  const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
+  const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
+
+  return (
+    <main className="mx-auto max-w-[1300px] p-4 md:p-6">
+      <Link href={`/character/${id}/runs`} className="text-sm text-gray-400">
+        ← {owner?.name ?? "Character"}&apos;s runs
+      </Link>
+      <header className="mt-2 rounded bg-neutral-800 p-4">
+        <h1 className="text-2xl font-bold">{run.instance}</h1>
+        <p className="mt-1 text-sm text-gray-400">
+          {run.kind === "raid" ? "Raid" : "Dungeon"} ·{" "}
+          {new Date(run.started_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </p>
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            ["Time", formatDuration(run.duration_s)],
+            ["Bosses killed", `${run.bosses_killed}${run.data.bosses.length > run.bosses_killed ? ` / ${run.data.bosses.length}` : ""}`],
+            ["Enemies killed", String(run.kills)],
+            ["Deaths", String(run.deaths)],
+            ["Interrupts", String(interrupts)],
+            ["Group", `${run.group_size} ${run.group_size === 1 ? "player" : "players"}`],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded bg-neutral-900/50 p-2">
+              <dt className="text-xs uppercase text-gray-400">{label}</dt>
+              <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {dispels > 0 ? <p className="mt-2 text-xs text-gray-500">{dispels} dispels.</p> : null}
+      </header>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        {METRICS.map((m) => (
+          <MetricCard key={m.key} metric={m} group={run.data.group} tracked={tracked} />
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-gray-500">
+        Click a player for their spells. DPS and HPS count only the time each player was actually fighting.
+      </p>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section className="rounded bg-neutral-800 p-4">
+          <h2 className="font-bold">Bosses</h2>
+          {run.data.bosses.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">No boss fights were logged in this run.</p>
+          ) : (
+            <ol className="mt-3 flex flex-col gap-2">
+              {run.data.bosses.map((b, i) => (
+                <li key={`${b.name}-${i}`} className="rounded bg-neutral-900/40 p-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold">
+                      {b.name}{" "}
+                      <span className={b.kill ? "text-xs text-green-400" : "text-xs text-red-400"}>{b.kill ? "Killed" : "Wipe"}</span>
+                    </span>
+                    <span className="text-xs tabular-nums text-gray-400">
+                      {formatDuration(b.duration)} · {formatDuration(b.start - start)} in
+                    </span>
+                  </div>
+                  <ul className="mt-1 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
+                    {b.players.slice(0, 10).map((p) => (
+                      <li key={p.name} className="flex justify-between tabular-nums">
+                        <span>{p.name}</span>
+                        <span>
+                          {formatAmount(p.damage)}
+                          <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className="rounded bg-neutral-800 p-4">
+          <h2 className="font-bold">Deaths</h2>
+          {run.data.deaths.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Nobody died. Nice.</p>
+          ) : (
+            <ol className="mt-3 flex flex-col gap-2">
+              {run.data.deaths.map((d, i) => (
+                <li key={i} className="rounded bg-neutral-900/40 p-2 text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span>
+                      <span className="font-semibold">{d.name}</span>
+                      {d.spell ? (
+                        <span className="text-gray-300">
+                          {" "}
+                          died to {d.spell}
+                          {d.killer && d.killer !== d.spell ? ` (${d.killer})` : ""}
+                        </span>
+                      ) : (
+                        <span className="text-gray-300"> died</span>
+                      )}
+                      {d.boss ? <span className="text-xs text-gray-500"> · {d.boss}</span> : null}
+                    </span>
+                    <span className="text-xs tabular-nums text-gray-400">{formatDuration(d.t - start)} in</span>
+                  </div>
+                  {d.hits.length > 0 ? (
+                    <ul className="mt-1 text-xs text-gray-400">
+                      {d.hits.map((h, j) => (
+                        <li key={j} className="tabular-nums">
+                          {h.dt.toFixed(1)}s · {h.spell}
+                          {h.source ? ` (${h.source})` : ""} · {formatAmount(h.amount)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

@@ -22,6 +22,8 @@ import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
 import { normalizeLootStats } from "../../../lib/lootStats";
 import DungeonsCard from "./DungeonsCard";
+import RecentRunsCard from "./RecentRunsCard";
+import type { RunRow } from "../../../lib/runs";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
@@ -106,6 +108,15 @@ export default async function CharacterPage({
     .from("achievements")
     .select("kind, tier, earned_at, backfilled")
     .eq("character_id", id);
+
+  // Dungeon and raid runs from the combat log (sql/instance-runs.sql). Before
+  // that table exists the query just errors and the card shows its hint.
+  const { data: runRows } = await supabase
+    .from("instance_runs")
+    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
+    .eq("character_id", id)
+    .order("started_at", { ascending: false })
+    .limit(5);
 
   const { data: prebisRows } = await supabase
     .from("character_prebis")
@@ -397,6 +408,8 @@ export default async function CharacterPage({
             ownerId={character.user_id}
             items={prebis}
           />
+
+          <RecentRunsCard characterId={character.id} runs={(runRows ?? []) as RunRow[]} />
 
           <DungeonsCard stats={statisticRows ?? []} />
         </div>

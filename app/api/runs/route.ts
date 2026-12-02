@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin } from "../../../lib/supabaseAdmin";
+import { cleanRun } from "../../../lib/runs";
+
+// Dungeon and raid runs from the tray app (combatlog.js), one row each in
+// instance_runs (sql/instance-runs.sql). A run belongs to whoever logged
+// it: the character on this account whose name matches the log's "you".
+//
+// POST { token, runs: [...] } -> { stored: [run keys now on the site], skipped: [{ key, reason }] }
+// Keys already stored count as stored, so the tray app stops resending them.
+export const maxDuration = 30;
+
+export async function POST(req: NextRequest) {
+  let body: { token?: string; runs?: unknown[] };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (!token) return NextResponse.json({ error: "Missing token" }, { status: 400 });
+  const { data: row } = await supabaseAdmin.from("user_sync_tokens").select("user_id").eq("token", token).maybeSingle();
+  if (!row) return NextResponse.json({ error: "Unknown sync token" }, { status: 401 });
+  const userId: string = row.user_id;
+
+  const runs = (Array.isArray(body.runs) ? body.runs : []).slice(0, 10).map(cleanRun);
+  const { data: characters } = await supabaseAdmin.from("characters").select("id, name").eq("user_id", userId);
+  const byName = new Map((characters ?? []).map((c) => [String(c.name).toLowerCase(), c.id as string]));
+
+  const stored: string[] = [];
+  const skipped: { key: string; reason: string }[] = [];
+  for (const run of runs) {
+    if (!run) {
+      skipped.push({ key: "?", reason: "unreadable run" });
+      continue;
+    }
+    const characterId = run.logger ? byName.get(run.logger.name.toLowerCase()) : undefined;
+    if (!characterId) {
+      // Not a character on this account (yet): try again on a later sync
+      skipped.push({ key: run.key, reason: `no character named ${run.logger?.name ?? "?"} on this account` });
+      continue;
+    }
+    const data = { group: run.group, bosses: run.bosses, deaths: run.deaths };
+    if (JSON.stringify(data).length > 400_000) {
+      skipped.push({ key: run.key, reason: "too large" });
+      continue;
+    }
+    const { error } = await supabaseAdmin.from("instance_runs").upsert(
+      {
+        run_key: run.key,
+        user_id: userId,
+        character_id: characterId,
+        instance: run.instance,
+        instance_id: run.instanceId,
+        difficulty: run.difficulty,
+        kind: run.kind,
+        started_at: new Date(run.start * 1000).toISOString(),
+        ended_at: new Date(run.end * 1000).toISOString(),
+        duration_s: Math.round(run.duration),
+        kills: run.kills,
+        bosses_killed: run.bosses.filter((b) => b.kill).length,
+        deaths: run.deaths.length,
+        group_size: run.group.length,
+        data,
+      },
+      { onConflict: "run_key", ignoreDuplicates: true }
+    );
+    if (error) {
+      console.warn("run not stored:", error.message);
+      skipped.push({ key: run.key, reason: "database error" });
+      continue;
+    }
+    stored.push(run.key);
+  }
+  return NextResponse.json({ stored, skipped });
+}
