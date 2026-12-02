@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { supabase } from "../../../lib/supabase";
-import { formatAmount, RUN_CLASS_COLORS, type RunRow } from "../../../lib/runs";
-import { FOREVER_LOGS_URL, parseColor, runParses } from "../../../lib/foreverLogs";
+import { formatAmount, RUN_CLASS_COLORS } from "../../../lib/runs";
+import { FOREVER_LOGS_URL, parseColor } from "../../../lib/foreverLogs";
+import { loadBestParses, type BestParse } from "../../../lib/parseBoard";
 
 // Parse leaderboard (2026-12-03, "add a parse ranking to leaderboard"): every
 // tracked character's best parse on each boss from uploaded runs, scored
@@ -10,37 +10,12 @@ import { FOREVER_LOGS_URL, parseColor, runParses } from "../../../lib/foreverLog
 // ?boss=Name shows one boss's best parses instead.
 export const dynamic = "force-dynamic";
 
-type Best = { player: string; className: string; boss: string; location: string; percent: number; amount: number; metric: "dps" | "hps"; runId: string; characterId: string };
+type Best = BestParse;
 
 export default async function ParseLeaderboard({ searchParams }: { searchParams: Promise<{ boss?: string }> }) {
   const { boss: bossFilter } = await searchParams;
-  const { data } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .gt("bosses_killed", 0)
-    .order("started_at", { ascending: false })
-    .limit(300);
-  const runs = (data ?? []) as RunRow[];
-
-  const names = new Set<string>();
-  for (const r of runs) for (const p of r.data.group) if (p.name) names.add(p.name);
-  const { data: tracked } = names.size
-    ? await supabase.from("characters").select("id, name, class").in("name", [...names].slice(0, 500))
-    : { data: [] as { id: string; name: string; class: string | null }[] };
-  const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
-
-  // Best parse per player per boss
-  const best = new Map<string, Best>();
-  for (const run of runs) {
-    for (const bp of await runParses(run, (n) => byName.get(n.toLowerCase())?.class)) {
-      for (const p of bp.parses) {
-        const key = `${p.player.toLowerCase()}|${bp.boss}`;
-        if ((best.get(key)?.percent ?? -1) >= p.percent) continue;
-        best.set(key, { ...p, boss: bp.boss, location: bp.location, runId: run.id, characterId: run.character_id });
-      }
-    }
-  }
-  const all = [...best.values()];
+  const { best: allBest, byName } = await loadBestParses();
+  const all = allBest;
   const bossNames = [...new Set(all.map((b) => `${b.location}|${b.boss}`))].sort();
 
   // Overall: average of each player's best per boss

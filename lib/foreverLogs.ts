@@ -144,12 +144,4 @@ export async function runParses(run: RunRow, classOf: (name: string) => string |
   return out;
 }
 
-export function parseColor(percent: number): string {
-  if (percent >= 100) return "#e5cc80";
-  if (percent >= 99) return "#e268a8";
-  if (percent >= 95) return "#ff8000";
-  if (percent >= 75) return "#a335ee";
-  if (percent >= 50) return "#0070ff";
-  if (percent >= 25) return "#1eff00";
-  return "#9d9d9d";
-}
+export { parseColor } from "./parseColors";

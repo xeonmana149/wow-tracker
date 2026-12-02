@@ -1,854 +1,727 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { classIcon } from "../../lib/icons";
-import { localBadgeIconSrc, TIER_MEDAL_SRC, RANK_ICON_SRC } from "../../lib/badgeFrames";
-import { TIERED_LOCAL_ICONS, RING_TIER_BADGES } from "../../lib/achievementBadges";
+import { RANK_ICON_SRC } from "../../lib/badgeFrames";
+import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
-import TierFramedIcon from "../TierFramedIcon";
-import MilestoneBar from "../MilestoneBar";
-import BadgePlaceholder from "../BadgePlaceholder";
 import {
   TIERED_ACHIEVEMENT_KINDS,
   tierLabel,
-  tierDescription,
-  tierFamily,
-  tierThresholds,
-  FAMILY_META,
-  TIER_POINTS,
   computeCounter,
+  TIER_POINTS,
+  TIER_RANK,
   type AchievementTier,
   type TieredAchievementKind,
-  type AchievementFamily,
 } from "../../lib/achievements";
 
-// The 2026-09-25 leaderboards rework - three modes built on top of the
-// same Statistics-based achievement system as the character page and
-// badges: Overall (achievement points), Achievements (one badge at a
-// time, ranked by progress), and Statistics (any raw stat, searched
-// straight out of character_statistics - nothing hardcoded, so this board
-// never needs an update just because a new stat gets tracked). A
-// head-to-head Compare view is a planned follow-up, not part of this pass.
+// Leaderboards, one table (2026-12-03 redesign, "by default all mains to be
+// compared all the time and you just change what you are comparing"):
+//   - rows: who's in it - every main (default), mains plus picked alts, all
+//     characters, or accounts
+//   - columns: what's compared - a default set, plus anything picked from
+//     one search: any badge, statistic, Legacy Challenge or boss parse
+//   - click a column to rank by it; 1st-3rd get the medal art
+// The choice lives in the URL (?who=&cols=&sort=&picks=), so a link shows a
+// friend the same table, and the columns are remembered per browser.
+// Replaced the Overall/Compare/Achievements/Statistics modes; the old page
+// (with the unfinished Compare work) is in output/leaderboards-backup-2026-12-03.
 
-type Mode = "overall" | "achievements" | "statistics";
-type Scope = "characters" | "accounts";
-
-type CharacterRow = {
+type Character = {
   id: string;
   name: string;
   level: number;
   class: string;
   character_type: string;
   user_id: string;
-  // "Addicted" reads from here, not character_statistics (see counterFor
-  // below) - same fix as the character achievements page (2026-09-27).
   time_played_hours: number | null;
+  money_copper: number | null;
+  deaths: number | null;
+  pvp_kills: number | null;
+  honor_points: number | null;
+  hidden: boolean | null;
+};
+type AchievementRow = { character_id: string; kind: string; tier: AchievementTier | null };
+type StatRow = { character_id: string; category: string; name: string; value: string };
+type LegacyDef = { achievement_id: number; name: string; category: string; ui_points: number | null };
+type LegacyRow = { user_id: string; achievement_id: number; completed: boolean; criteria: { text?: string; completed?: boolean }[] | null };
+type RunData = {
+  parses: Record<string, Record<string, { percent: number; runId: string; loggerId: string; metric: string }>>;
+  bosses: { boss: string; location: string }[];
+  runs: Record<string, number>;
 };
 
-type AchievementRow = {
-  character_id: string;
-  kind: string;
-  tier: AchievementTier | null;
+type Who = "mains" | "plus" | "all" | "accounts";
+type Entity = { key: string; name: string; sub: string; cls: string | null; userId: string; characters: Character[] };
+type Cell = { value: number | null; text?: string; color?: string; href?: string };
+type Column = {
+  id: string;
+  label: string;
+  group: string;
+  hint?: string;
+  lowerIsBetter?: boolean;
+  accountWide?: boolean;
+  cell: (e: Entity) => Cell;
 };
 
-type StatRow = {
-  character_id: string;
-  category: string;
-  name: string;
-  value: string;
-};
+const DEFAULT_COLUMNS = ["points", "level", "parse", "clears", "legacy", "gold", "deaths"];
+const COLUMNS_KEY = "leaderboards.columns";
+const WHO: [Who, string][] = [
+  ["mains", "Mains"],
+  ["plus", "Mains + picks"],
+  ["all", "All characters"],
+  ["accounts", "Accounts"],
+];
 
-type ProfessionRow = {
-  character_id: string;
-  recipes: unknown[] | null;
-};
+// Everything in Boss Kills that isn't one of these counts as a dungeon
+// (same split as the character page's DungeonsCard).
+const RAIDS = new Set(["Onyxia's Lair", "Molten Core", "Blackwing Lair", "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj", "Ahn'Qiraj", "Naxxramas"]);
 
-const TIER_ORDER: AchievementTier[] = ["Platinum", "Gold", "Silver", "Copper"];
-
-// Account display names by user id, so any board can link a character to
-// its owner's account page without passing the map through every prop.
-const OwnerNames = createContext<Record<string, string>>({});
-
-function OwnerLink({ userId }: { userId: string }) {
-  const names = useContext(OwnerNames);
-  const name = names[userId];
-  if (!name) return null;
-  return (
-    <Link href={`/account/${userId}`} className="text-amber-400/80 hover:underline">
-      {name}
-    </Link>
-  );
+async function fetchAll<T>(table: string, columns: string): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from(table).select(columns).range(from, from + PAGE - 1);
+    if (error || !data) break;
+    out.push(...(data as T[]));
+    if (data.length < PAGE) break;
+  }
+  return out;
 }
 
-function parseStatValue(value: string): number | null {
+// A statistic as a number: plain counts, or money text with coin icons
+// (read as gold). "--" and anything unreadable is null.
+function statNumber(value: string | null | undefined): number | null {
+  if (typeof value !== "string") return null;
+  if (value.includes("|T")) {
+    let gold = 0;
+    let found = false;
+    const re = /(\d[\d,]*)\s*\|T[^|]*UI-(Gold|Silver|Copper)Icon[^|]*\|t/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(value))) {
+      found = true;
+      const n = Number(m[1].replace(/,/g, ""));
+      gold += m[2] === "Gold" ? n : m[2] === "Silver" ? n / 100 : n / 10000;
+    }
+    return found ? gold : null;
+  }
   const n = Number(value.replace(/,/g, ""));
   return Number.isFinite(n) ? n : null;
 }
 
+const fmt = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
+const sum = (list: (number | null)[]) => {
+  const vals = list.filter((v): v is number => v != null);
+  return vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+};
+const max = (list: (number | null)[]) => {
+  const vals = list.filter((v): v is number => v != null);
+  return vals.length ? Math.max(...vals) : null;
+};
+function groupBy<T>(list: T[], key: (t: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const t of list) {
+    const k = key(t);
+    const arr = m.get(k);
+    if (arr) arr.push(t);
+    else m.set(k, [t]);
+  }
+  return m;
+}
+
+function RankCell({ rank }: { rank: number | null }) {
+  if (rank === 1 || rank === 2 || rank === 3) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={RANK_ICON_SRC[rank]} alt={`Rank ${rank}`} draggable={false} className="mx-auto w-9 object-contain" />;
+  }
+  return <span className="block text-center text-base font-bold text-gray-500">{rank ?? "–"}</span>;
+}
+
 export default function LeaderboardsPage() {
   const [loading, setLoading] = useState(true);
-  const [characters, setCharacters] = useState<CharacterRow[]>([]);
+  const [characters, setCharacters] = useState<Character[]>([]);
   const [displayNames, setDisplayNames] = useState<Record<string, string>>({});
   const [achievements, setAchievements] = useState<AchievementRow[]>([]);
   const [stats, setStats] = useState<StatRow[]>([]);
-  const [totalRecipes, setTotalRecipes] = useState<Record<string, number>>({});
+  const [recipes, setRecipes] = useState<Record<string, number>>({});
+  const [legacyDefs, setLegacyDefs] = useState<LegacyDef[]>([]);
+  const [legacyRows, setLegacyRows] = useState<LegacyRow[]>([]);
+  const [runData, setRunData] = useState<RunData>({ parses: {}, bosses: [], runs: {} });
+  const [me, setMe] = useState<string | null>(null);
 
-  const [mode, setMode] = useState<Mode>("overall");
-  const [scope, setScope] = useState<Scope>("characters");
-  const [mainsOnly, setMainsOnly] = useState(true);
-  const [achievementKind, setAchievementKind] = useState<TieredAchievementKind>(
-    TIERED_ACHIEVEMENT_KINDS[0]
-  );
-  const [statQuery, setStatQuery] = useState("");
-  const [selectedStat, setSelectedStat] = useState<{ category: string; name: string } | null>(null);
+  const [who, setWho] = useState<Who>("mains");
+  const [columnIds, setColumnIds] = useState<string[]>(DEFAULT_COLUMNS);
+  const [sortId, setSortId] = useState("points");
+  const [picks, setPicks] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [pickQuery, setPickQuery] = useState("");
+  // Set by the restore below, as state so the save effect only runs after
+  // the restored values have rendered (a ref let it save the defaults over
+  // them first).
+  const [restored, setRestored] = useState(false);
+  const tableRef = useRef<HTMLElement>(null);
+
+  // The table's setup from the link, else this browser's last columns. Read
+  // once after mount - the URL and localStorage don't exist while rendering
+  // on the server, so this can't be a useState initialiser.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    let saved: unknown = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "null");
+    } catch {}
+    const w = p.get("who") as Who | null;
+    if (w && WHO.some(([x]) => x === w)) setWho(w);
+    const cols = p.get("cols")?.split(",").filter(Boolean) ?? (Array.isArray(saved) ? (saved as string[]) : null);
+    if (cols?.length) setColumnIds(cols);
+    const s = p.get("sort");
+    if (s) setSortId(s);
+    const pk = p.get("picks")?.split(",").filter(Boolean);
+    if (pk) setPicks(pk);
+    setRestored(true);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!restored) return;
+    const p = new URLSearchParams();
+    if (who !== "mains") p.set("who", who);
+    if (columnIds.join(",") !== DEFAULT_COLUMNS.join(",")) p.set("cols", columnIds.join(","));
+    if (sortId !== "points") p.set("sort", sortId);
+    if (who === "plus" && picks.length) p.set("picks", picks.join(","));
+    const qs = p.toString();
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+    try {
+      localStorage.setItem(COLUMNS_KEY, JSON.stringify(columnIds));
+    } catch {}
+  }, [restored, who, columnIds, sortId, picks]);
 
   useEffect(() => {
     async function load() {
-      // Group-wide, not scoped to the logged-in user - same visibility as
-      // the achievements/character_statistics RLS policies ("viewable by
-      // everyone"), since the whole point is comparing across the group.
-      const [
-        { data: characterRows },
-        { data: profileRows },
-        { data: achievementRows },
-        { data: statRows },
-        { data: professionRows },
-      ] = await Promise.all([
-        supabase.from("characters").select("id, name, level, class, character_type, user_id, time_played_hours"),
-        supabase.from("profiles").select("id, display_name"),
-        supabase.from("achievements").select("character_id, kind, tier"),
-        supabase.from("character_statistics").select("character_id, category, name, value"),
-        supabase.from("character_professions").select("character_id, recipes"),
+      const [chars, profiles, ach, st, profs, defs, legacy, user] = await Promise.all([
+        fetchAll<Character>("characters", "id, name, level, class, character_type, user_id, time_played_hours, money_copper, deaths, pvp_kills, honor_points, hidden"),
+        fetchAll<{ id: string; display_name: string | null }>("profiles", "id, display_name"),
+        fetchAll<AchievementRow>("achievements", "character_id, kind, tier"),
+        fetchAll<StatRow>("character_statistics", "character_id, category, name, value"),
+        fetchAll<{ character_id: string; recipes: unknown[] | null }>("character_professions", "character_id, recipes"),
+        fetchAll<LegacyDef>("legacy_achievement_definitions", "achievement_id, name, category, ui_points"),
+        fetchAll<LegacyRow>("account_legacy_achievements", "user_id, achievement_id, completed, criteria"),
+        supabase.auth.getUser(),
       ]);
-
-      setCharacters((characterRows ?? []) as CharacterRow[]);
-
+      setCharacters(chars.filter((c) => !c.hidden));
       const names: Record<string, string> = {};
-      for (const p of (profileRows ?? []) as { id: string; display_name: string | null }[]) {
-        if (p.display_name) names[p.id] = p.display_name;
-      }
+      for (const p of profiles) if (p.display_name) names[p.id] = p.display_name;
       setDisplayNames(names);
-
-      setAchievements((achievementRows ?? []) as AchievementRow[]);
-      setStats((statRows ?? []) as StatRow[]);
-
-      const recipeTotals: Record<string, number> = {};
-      for (const p of (professionRows ?? []) as ProfessionRow[]) {
-        const count = Array.isArray(p.recipes) ? p.recipes.length : 0;
-        recipeTotals[p.character_id] = (recipeTotals[p.character_id] ?? 0) + count;
-      }
-      setTotalRecipes(recipeTotals);
-
+      setAchievements(ach);
+      setStats(st);
+      const rec: Record<string, number> = {};
+      for (const p of profs) rec[p.character_id] = (rec[p.character_id] ?? 0) + (Array.isArray(p.recipes) ? p.recipes.length : 0);
+      setRecipes(rec);
+      setLegacyDefs(defs);
+      setLegacyRows(legacy);
+      setMe(user.data.user?.id ?? null);
       setLoading(false);
+      // Parses need the server (Forever Logs key); the table shows without them first
+      try {
+        const res = await fetch("/api/leaderboards/runs");
+        if (res.ok) setRunData(await res.json());
+      } catch {}
     }
     load();
   }, []);
 
-  // "Addicted" (total time played) isn't a character_statistics counter -
-  // same special case as CharacterAchievementsPage/achievementBoard.ts, see
-  // sql/items-migration-27.sql. Built here rather than inline in counterFor
-  // so it's computed once, not on every call.
-  const hoursPlayedByCharacter = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const c of characters) map.set(c.id, c.time_played_hours ?? 0);
-    return map;
-  }, [characters]);
-
-  const statsByCharacter = useMemo(() => {
-    const map = new Map<string, StatRow[]>();
-    for (const s of stats) {
-      const list = map.get(s.character_id) ?? [];
-      list.push(s);
-      map.set(s.character_id, list);
+  const statsBy = useMemo(() => groupBy(stats, (s) => s.character_id), [stats]);
+  const tierBy = useMemo(() => {
+    const m = new Map<string, Map<string, AchievementTier>>();
+    for (const a of achievements) {
+      if (!a.tier) continue;
+      if (!m.has(a.character_id)) m.set(a.character_id, new Map());
+      m.get(a.character_id)!.set(a.kind, a.tier);
     }
-    return map;
+    return m;
+  }, [achievements]);
+  const legacyBy = useMemo(() => {
+    const m = new Map<string, Map<number, LegacyRow>>();
+    for (const r of legacyRows) {
+      if (!m.has(r.user_id)) m.set(r.user_id, new Map());
+      m.get(r.user_id)!.set(r.achievement_id, r);
+    }
+    return m;
+  }, [legacyRows]);
+  const pointDefs = useMemo(() => legacyDefs.filter((d) => (d.ui_points ?? 0) > 0), [legacyDefs]);
+
+  // Every numeric statistic anyone has, for the search
+  const statNames = useMemo(() => {
+    const seen = new Map<string, { category: string; name: string }>();
+    for (const s of stats) {
+      const key = `${s.category}|${s.name}`;
+      if (!seen.has(key) && statNumber(s.value) != null) seen.set(key, { category: s.category, name: s.name });
+    }
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [stats]);
 
-  const achievementsByCharacter = useMemo(() => {
-    const map = new Map<string, AchievementRow[]>();
-    for (const a of achievements) {
-      const list = map.get(a.character_id) ?? [];
-      list.push(a);
-      map.set(a.character_id, list);
+  // Every column there is
+  const allColumns = useMemo(() => {
+    const points = (c: Character) => {
+      let t = 0;
+      for (const tier of tierBy.get(c.id)?.values() ?? []) t += TIER_POINTS[tier];
+      return t;
+    };
+    const clears = (c: Character) => {
+      const byPlace = new Map<string, number>();
+      for (const s of statsBy.get(c.id) ?? []) {
+        if (s.category !== "Boss Kills") continue;
+        const m = /^(.*?)\s+kills\s*(?:\((.*)\))?\s*$/i.exec(s.name);
+        const place = m ? m[2] ?? m[1] : s.name;
+        if (RAIDS.has(place)) continue;
+        byPlace.set(place, Math.max(byPlace.get(place) ?? 0, statNumber(s.value) ?? 0));
+      }
+      let t = 0;
+      for (const v of byPlace.values()) t += v;
+      return t;
+    };
+    const parseAvg = (c: Character) => {
+      const list = Object.values(runData.parses[c.id] ?? {});
+      return list.length ? Math.round(list.reduce((a, p) => a + p.percent, 0) / list.length) : null;
+    };
+    const counter = (c: Character, kind: TieredAchievementKind) =>
+      kind === "recipes" ? recipes[c.id] ?? 0 : kind === "addicted" ? c.time_played_hours ?? 0 : computeCounter(kind, statsBy.get(c.id) ?? []);
+    const stat = (c: Character, category: string, name: string) => {
+      const row = (statsBy.get(c.id) ?? []).find((s) => s.category === category && s.name === name);
+      return row ? statNumber(row.value) : null;
+    };
+    const legacyDone = (userId: string) => {
+      const rows = legacyBy.get(userId);
+      return rows ? pointDefs.filter((d) => rows.get(d.achievement_id)?.completed).length : null;
+    };
+    const per = (e: Entity, f: (c: Character) => number | null, how: "sum" | "max" = "sum") => (how === "sum" ? sum : max)(e.characters.map(f));
+
+    const cols: Column[] = [
+      { id: "points", label: "Points", group: "Overall", hint: "Achievement points", cell: (e) => ({ value: per(e, points) }) },
+      { id: "level", label: "Level", group: "Overall", cell: (e) => ({ value: per(e, (c) => c.level, "max") }) },
+      {
+        id: "parse",
+        label: "Avg parse",
+        group: "Overall",
+        hint: "Average best parse per boss, from instance runs",
+        cell: (e) => {
+          const v = max(e.characters.map(parseAvg));
+          return { value: v, color: v != null ? parseColor(v) : undefined };
+        },
+      },
+      { id: "clears", label: "Dungeon clears", group: "Overall", cell: (e) => ({ value: per(e, clears) }) },
+      { id: "runs", label: "Runs logged", group: "Overall", hint: "Instance runs from the combat log", cell: (e) => ({ value: per(e, (c) => runData.runs[c.id] ?? 0) }) },
+      {
+        id: "legacy",
+        label: "Legacy",
+        group: "Overall",
+        hint: `Legacy Challenges done, of ${pointDefs.length}`,
+        accountWide: true,
+        cell: (e) => {
+          const v = legacyDone(e.userId);
+          return { value: v, text: v == null ? undefined : `${v}/${pointDefs.length}` };
+        },
+      },
+      {
+        id: "gold",
+        label: "Gold",
+        group: "Overall",
+        cell: (e) => {
+          const v = per(e, (c) => (c.money_copper ?? 0) / 10000);
+          return { value: v, text: v == null ? undefined : `${fmt(Math.floor(v))}g` };
+        },
+      },
+      {
+        id: "played",
+        label: "Played",
+        group: "Overall",
+        hint: "Hours played",
+        cell: (e) => {
+          const v = per(e, (c) => c.time_played_hours ?? 0);
+          return { value: v, text: v == null ? undefined : `${fmt(v)}h` };
+        },
+      },
+      { id: "deaths", label: "Deaths", group: "Overall", lowerIsBetter: true, cell: (e) => ({ value: per(e, (c) => c.deaths ?? 0) }) },
+      { id: "pvp", label: "PvP kills", group: "Overall", cell: (e) => ({ value: per(e, (c) => c.pvp_kills ?? 0) }) },
+      { id: "honor", label: "Honor", group: "Overall", cell: (e) => ({ value: per(e, (c) => c.honor_points ?? 0) }) },
+    ];
+    for (const kind of TIERED_ACHIEVEMENT_KINDS) {
+      cols.push({
+        id: `badge:${kind}`,
+        label: tierLabel(kind),
+        group: "Badges",
+        cell: (e) => {
+          const value = per(e, (c) => counter(c, kind), "max");
+          let tier: AchievementTier | null = null;
+          for (const c of e.characters) {
+            const t = tierBy.get(c.id)?.get(kind);
+            if (t && (!tier || TIER_RANK[t] > TIER_RANK[tier])) tier = t;
+          }
+          return { value, text: value == null ? undefined : `${fmt(value)}${tier ? ` · ${tier}` : ""}` };
+        },
+      });
     }
-    return map;
-  }, [achievements]);
-
-  // Every tiered badge's current counter value for one character - recipes
-  // comes from character_professions (fetched separately, see above),
-  // "addicted" (total time played) comes from characters.time_played_hours
-  // (see hoursPlayedByCharacter above - it was stuck showing 0/nobody-has-
-  // a-value here until 2026-09-28, same root cause as the achievement
-  // card's progress bar), everything else from character_statistics via the
-  // same computeCounter helper importLogic.ts uses to actually award the
-  // badges, so this page can never disagree with what got awarded.
-  function counterFor(characterId: string, kind: TieredAchievementKind): number {
-    if (kind === "recipes") return totalRecipes[characterId] ?? 0;
-    if (kind === "addicted") return hoursPlayedByCharacter.get(characterId) ?? 0;
-    return computeCounter(kind, statsByCharacter.get(characterId) ?? []);
-  }
-
-  function pointsFor(characterId: string): number {
-    let total = 0;
-    for (const a of achievementsByCharacter.get(characterId) ?? []) {
-      if (a.tier) total += TIER_POINTS[a.tier];
+    for (const d of legacyDefs) {
+      cols.push({
+        id: `legacy:${d.achievement_id}`,
+        label: d.name,
+        group: "Legacy Challenges",
+        hint: d.category,
+        accountWide: true,
+        cell: (e) => {
+          const r = legacyBy.get(e.userId)?.get(d.achievement_id);
+          if (!r) return { value: null };
+          const crit = Array.isArray(r.criteria) ? r.criteria : [];
+          const done = crit.filter((c) => c.completed).length;
+          if (r.completed) return { value: crit.length + 1, text: "Done" };
+          return { value: done, text: crit.length ? `${done}/${crit.length}` : "Not yet" };
+        },
+      });
     }
-    return total;
-  }
-
-  function tierCountsFor(characterId: string): Record<AchievementTier, number> {
-    const counts: Record<AchievementTier, number> = { Platinum: 0, Gold: 0, Silver: 0, Copper: 0 };
-    for (const a of achievementsByCharacter.get(characterId) ?? []) {
-      if (a.tier) counts[a.tier] += 1;
+    for (const b of runData.bosses) {
+      cols.push({
+        id: `parse:${b.boss}`,
+        label: b.boss,
+        group: "Parses",
+        hint: b.location,
+        cell: (e) => {
+          let best: { percent: number; runId: string; loggerId: string } | null = null;
+          for (const c of e.characters) {
+            const p = runData.parses[c.id]?.[b.boss];
+            if (p && (!best || p.percent > best.percent)) best = p;
+          }
+          return best ? { value: best.percent, color: parseColor(best.percent), href: `/character/${best.loggerId}/runs/${best.runId}` } : { value: null };
+        },
+      });
     }
-    return counts;
-  }
-
-  const filteredCharacters = useMemo(
-    () => (mainsOnly ? characters.filter((c) => c.character_type === "Main") : characters),
-    [characters, mainsOnly]
-  );
-
-  // Groups the filtered characters by account (user_id) - used whenever
-  // scope is "accounts", for every mode.
-  const accountGroups = useMemo(() => {
-    const map = new Map<string, CharacterRow[]>();
-    for (const c of filteredCharacters) {
-      const list = map.get(c.user_id) ?? [];
-      list.push(c);
-      map.set(c.user_id, list);
+    for (const s of statNames) {
+      cols.push({
+        id: `stat:${s.category}|${s.name}`,
+        label: s.name,
+        group: "Statistics",
+        hint: s.category,
+        cell: (e) => {
+          const v = per(e, (c) => stat(c, s.category, s.name));
+          return { value: v, text: v == null ? undefined : fmt(v, 2) };
+        },
+      });
     }
-    return Array.from(map.entries()).map(([userId, chars]) => ({
-      userId,
-      label: displayNames[userId] ?? chars[0]?.name ?? "Unknown account",
-      characters: chars,
-    }));
-  }, [filteredCharacters, displayNames]);
+    return cols;
+  }, [tierBy, statsBy, runData, recipes, legacyBy, pointDefs, legacyDefs, statNames]);
 
-  if (loading) {
-    return <main className="mx-auto max-w-[1200px] p-4 md:p-6">Loading leaderboards...</main>;
-  }
+  const columnById = useMemo(() => new Map(allColumns.map((c) => [c.id, c])), [allColumns]);
+  const columns = useMemo(() => columnIds.map((id) => columnById.get(id)).filter((c): c is Column => !!c), [columnIds, columnById]);
+  const sortColumn = columnById.get(sortId) ?? columns[0];
+
+  // Who's in the table
+  const entities = useMemo<Entity[]>(() => {
+    const asChar = (c: Character): Entity => ({
+      key: c.id,
+      name: c.name,
+      sub: `Level ${c.level} ${c.class}${c.character_type && c.character_type !== "Main" && c.character_type !== "Unspecified" ? ` · ${c.character_type}` : ""}`,
+      cls: c.class,
+      userId: c.user_id,
+      characters: [c],
+    });
+    if (who === "accounts") {
+      return [...groupBy(characters, (c) => c.user_id).entries()].map(([userId, list]) => ({
+        key: userId,
+        name: displayNames[userId] ?? list[0].name,
+        sub: `${list.length} character${list.length === 1 ? "" : "s"}`,
+        cls: null,
+        userId,
+        characters: list,
+      }));
+    }
+    if (who === "all") return characters.map(asChar);
+    const mains = characters.filter((c) => c.character_type === "Main");
+    if (who === "plus") return [...mains, ...characters.filter((c) => picks.includes(c.id) && c.character_type !== "Main")].map(asChar);
+    return mains.map(asChar);
+  }, [who, characters, displayNames, picks]);
+
+  // Ranked by the sort column; ties share a place, blanks go last unranked
+  const ranked = useMemo(() => {
+    if (!sortColumn) return [];
+    const dir = sortColumn.lowerIsBetter ? 1 : -1;
+    const rows = entities.map((e) => ({ e, cells: new Map(columns.map((c) => [c.id, c.cell(e)])), key: sortColumn.cell(e).value }));
+    rows.sort((a, b) => (a.key == null ? (b.key == null ? 0 : 1) : b.key == null ? -1 : dir * (a.key - b.key)) || a.e.name.localeCompare(b.e.name));
+    let rank = 0;
+    let prev: number | null | undefined;
+    return rows.map((r, i) => {
+      if (r.key !== prev) {
+        rank = i + 1;
+        prev = r.key;
+      }
+      return { ...r, rank: r.key == null ? null : rank };
+    });
+  }, [entities, columns, sortColumn]);
+
+  const search = query.trim().toLowerCase();
+  const results = search
+    ? allColumns.filter((c) => !columnIds.includes(c.id) && `${c.label} ${c.hint ?? ""} ${c.group}`.toLowerCase().includes(search)).slice(0, 40)
+    : [];
+  const resultGroups = [...new Set(results.map((r) => r.group))];
+  const pickSearch = pickQuery.trim().toLowerCase();
+  const pickResults = pickSearch
+    ? characters.filter((c) => c.character_type !== "Main" && !picks.includes(c.id) && c.name.toLowerCase().includes(pickSearch)).slice(0, 8)
+    : [];
+
+  const addColumn = (id: string) => {
+    setColumnIds((ids) => [...ids, id]);
+    setSortId(id);
+    setQuery("");
+    // The new column lands on the right - bring it into view
+    setTimeout(() => tableRef.current?.scrollTo({ left: tableRef.current.scrollWidth, behavior: "smooth" }), 50);
+  };
+  const removeColumn = (id: string) => {
+    const rest = columnIds.filter((x) => x !== id);
+    setColumnIds(rest);
+    if (sortId === id) setSortId(rest[0] ?? "points");
+  };
+
+  if (loading) return <main className="mx-auto max-w-[1200px] p-4 md:p-6">Loading leaderboards...</main>;
 
   return (
-    <OwnerNames.Provider value={displayNames}>
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
       <h1 className="text-4xl font-bold">Leaderboards</h1>
-      <p className="mt-1 text-gray-400">See how everyone stacks up - overall, by badge, or by any raw stat.</p>
-      <Link href="/leaderboards/parses" className="mt-2 inline-block rounded bg-neutral-800 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:bg-neutral-700">
-        Parses: best DPS and HPS per boss →
-      </Link>
+      <p className="mt-1 text-gray-400">
+        Everyone&apos;s mains side by side. Click a column to rank by it, or add anything to compare: a badge, a
+        statistic, a Legacy Challenge or a boss parse.
+      </p>
 
+      {/* Who's in it */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {(["overall", "achievements", "statistics"] as Mode[]).map((m) => (
+        <span className="w-20 text-xs uppercase tracking-wide text-gray-500">Who</span>
+        {WHO.map(([w, label]) => (
           <button
-            key={m}
+            key={w}
             type="button"
-            onClick={() => setMode(m)}
-            className={`rounded px-3 py-1.5 text-sm font-semibold capitalize ${
-              mode === m ? "bg-red-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"
-            }`}
+            onClick={() => setWho(w)}
+            className={`rounded px-3 py-1.5 text-sm font-semibold ${who === w ? "bg-red-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
           >
-            {m}
+            {label}
           </button>
         ))}
-
-        <span className="mx-2 h-5 w-px bg-neutral-700" />
-
-        <div className="flex overflow-hidden rounded border border-neutral-700">
-          {(["characters", "accounts"] as Scope[]).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setScope(s)}
-              className={`px-3 py-1.5 text-sm capitalize ${
-                scope === s ? "bg-neutral-700 text-white" : "bg-neutral-900 text-gray-400 hover:bg-neutral-800"
-              }`}
-            >
-              By {s === "characters" ? "character" : "account"}
-            </button>
-          ))}
-        </div>
-
-        <label className="flex items-center gap-1.5 text-sm text-gray-400">
-          <input type="checkbox" checked={mainsOnly} onChange={(e) => setMainsOnly(e.target.checked)} />
-          Mains only
-        </label>
       </div>
-
-      {mode === "overall" && (
-        <OverallBoard
-          characters={filteredCharacters}
-          accountGroups={accountGroups}
-          scope={scope}
-          pointsFor={pointsFor}
-          tierCountsFor={tierCountsFor}
-        />
-      )}
-
-      {mode === "achievements" && (
-        <AchievementsBoard
-          characters={filteredCharacters}
-          accountGroups={accountGroups}
-          scope={scope}
-          achievementKind={achievementKind}
-          setAchievementKind={setAchievementKind}
-          counterFor={counterFor}
-          achievementsByCharacter={achievementsByCharacter}
-        />
-      )}
-
-      {mode === "statistics" && (
-        <StatisticsBoard
-          characters={filteredCharacters}
-          accountGroups={accountGroups}
-          scope={scope}
-          stats={stats}
-          statQuery={statQuery}
-          setStatQuery={setStatQuery}
-          selectedStat={selectedStat}
-          setSelectedStat={setSelectedStat}
-        />
-      )}
-    </main>
-    </OwnerNames.Provider>
-  );
-}
-
-function RankBadge({ rank }: { rank: number }) {
-  const medalSrc = rank === 1 || rank === 2 || rank === 3 ? RANK_ICON_SRC[rank] : null;
-  if (medalSrc) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={medalSrc}
-        alt={`Rank ${rank}`}
-        draggable={false}
-        className="w-14 shrink-0 object-contain"
-      />
-    );
-  }
-  return (
-    <span className="w-14 shrink-0 text-center text-lg font-bold text-gray-400">{rank}</span>
-  );
-}
-
-function OverallBoard({
-  characters,
-  accountGroups,
-  scope,
-  pointsFor,
-  tierCountsFor,
-}: {
-  characters: CharacterRow[];
-  accountGroups: { userId: string; label: string; characters: CharacterRow[] }[];
-  scope: Scope;
-  pointsFor: (characterId: string) => number;
-  tierCountsFor: (characterId: string) => Record<AchievementTier, number>;
-}) {
-  if (scope === "characters") {
-    const ranked = characters
-      .map((c) => ({ c, points: pointsFor(c.id), counts: tierCountsFor(c.id) }))
-      .sort((a, b) => b.points - a.points);
-
-    return (
-      <section className="mt-4 flex flex-col gap-2">
-        {ranked.length === 0 && <EmptyState />}
-        {ranked.map((row, i) => (
-          <div
-            key={row.c.id}
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-700 bg-neutral-900/40 p-3"
-          >
-            <RankBadge rank={i + 1} />
-            <GameIcon name={classIcon(row.c.class)} label={row.c.class} size={36} round />
-            <div className="min-w-0 flex-1">
-              <Link href={`/character/${row.c.id}`} className="font-semibold text-white hover:underline">
-                {row.c.name}
-              </Link>
-              <div className="text-xs text-gray-500">
-                Level {row.c.level} {row.c.class} · {row.c.character_type} · <OwnerLink userId={row.c.user_id} />
-              </div>
-            </div>
-            <TierCountsRow counts={row.counts} />
-            <span className="ml-auto shrink-0 text-lg font-bold text-[#c9a566]">
-              {row.points.toLocaleString()} pts
-            </span>
-          </div>
-        ))}
-      </section>
-    );
-  }
-
-  const ranked = accountGroups
-    .map((g) => {
-      const points = g.characters.reduce((sum, c) => sum + pointsFor(c.id), 0);
-      const counts: Record<AchievementTier, number> = { Platinum: 0, Gold: 0, Silver: 0, Copper: 0 };
-      for (const c of g.characters) {
-        const cCounts = tierCountsFor(c.id);
-        for (const t of TIER_ORDER) counts[t] += cCounts[t];
-      }
-      return { ...g, points, counts };
-    })
-    .sort((a, b) => b.points - a.points);
-
-  return (
-    <section className="mt-4 flex flex-col gap-2">
-      {ranked.length === 0 && <EmptyState />}
-      {ranked.map((row, i) => (
-        <div
-          key={row.userId}
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-700 bg-neutral-900/40 p-3"
-        >
-          <RankBadge rank={i + 1} />
-          <div className="min-w-0 flex-1">
-            <Link href={`/account/${row.userId}`} className="font-semibold text-white hover:underline">
-              {row.label}
-            </Link>
-            <div className="text-xs text-gray-500">
-              {row.characters.length} character{row.characters.length === 1 ? "" : "s"}
-            </div>
-          </div>
-          <TierCountsRow counts={row.counts} />
-          <span className="ml-auto shrink-0 text-lg font-bold text-[#c9a566]">
-            {row.points.toLocaleString()} pts
-          </span>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function TierCountsRow({ counts }: { counts: Record<AchievementTier, number> }) {
-  return (
-    <div className="flex shrink-0 items-center gap-1.5 text-sm text-gray-300">
-      {TIER_ORDER.map((t) => (
-        <span key={t} title={`${t} tier badges`} className="flex items-center gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={TIER_MEDAL_SRC[t]} alt={t} draggable={false} className="h-6 w-6 object-contain" />
-          {counts[t]}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// Renders one tiered achievement's actual badge art - the same
-// TIERED_LOCAL_ICONS/RING_TIER_BADGES lookup and TierFramedIcon component
-// the character page, achievement browser and character rows all use now
-// (2026-09-25 badge-art rework). Kinds without uploaded art get
-// BadgePlaceholder instead of the old ring-and-CDN-icon treatment - nothing
-// here renders a WoW CDN icon for a badge any more ("remove the old wow
-// icon badges and only use the ones I upload").
-function AchievementKindIcon({
-  kind,
-  tier,
-  size = 32,
-  dim = false,
-}: {
-  kind: TieredAchievementKind;
-  tier: AchievementTier | null;
-  size?: number;
-  dim?: boolean;
-}) {
-  const localIcon = TIERED_LOCAL_ICONS[kind];
-  const ring = RING_TIER_BADGES[kind];
-  const label = tierLabel(kind);
-
-  if (tier) {
-    if (localIcon) {
-      return <TierFramedIcon icon={localIcon} tier={tier} label={label} size={size} />;
-    }
-    return <BadgePlaceholder tier={tier} label={ring?.[tier]?.label ?? label} size={size} round />;
-  }
-
-  // No tier - either this row hasn't earned one yet, or this is the
-  // header's plain preview icon for whatever achievement is selected.
-  if (localIcon) {
-    return (
-      <span
-        className={`relative inline-block shrink-0 overflow-hidden rounded-sm ${dim ? "opacity-50 grayscale" : ""}`}
-        style={{ width: size, height: size }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={localBadgeIconSrc(localIcon)} alt="" draggable={false} className="h-full w-full object-cover" />
-      </span>
-    );
-  }
-  return <BadgePlaceholder label={label} size={size} dim={dim} />;
-}
-
-function AchievementsBoard({
-  characters,
-  accountGroups,
-  scope,
-  achievementKind,
-  setAchievementKind,
-  counterFor,
-  achievementsByCharacter,
-}: {
-  characters: CharacterRow[];
-  accountGroups: { userId: string; label: string; characters: CharacterRow[] }[];
-  scope: Scope;
-  achievementKind: TieredAchievementKind;
-  setAchievementKind: (k: TieredAchievementKind) => void;
-  counterFor: (characterId: string, kind: TieredAchievementKind) => number;
-  achievementsByCharacter: Map<string, AchievementRow[]>;
-}) {
-  const byFamily = useMemo(() => {
-    const map = new Map<AchievementFamily, TieredAchievementKind[]>();
-    for (const kind of TIERED_ACHIEVEMENT_KINDS) {
-      const fam = tierFamily(kind);
-      const list = map.get(fam) ?? [];
-      list.push(kind);
-      map.set(fam, list);
-    }
-    return map;
-  }, []);
-
-  const thresholds = tierThresholds(achievementKind);
-  const maxThreshold = thresholds[thresholds.length - 1]?.value ?? 1;
-
-  function tierOf(characterId: string): AchievementTier | null {
-    const row = (achievementsByCharacter.get(characterId) ?? []).find((a) => a.kind === achievementKind);
-    return row?.tier ?? null;
-  }
-
-  const rankedCharacters = characters
-    .map((c) => ({ c, value: counterFor(c.id, achievementKind), tier: tierOf(c.id) }))
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  const rankedAccounts = accountGroups
-    .map((g) => {
-      const value = g.characters.reduce((sum, c) => sum + counterFor(c.id, achievementKind), 0);
-      const bestTierRank = g.characters.reduce((best, c) => {
-        const t = tierOf(c.id);
-        if (!t) return best;
-        const rank = TIER_ORDER.indexOf(t);
-        return best === -1 ? rank : Math.min(best, rank);
-      }, -1);
-      return { ...g, value, tier: bestTierRank === -1 ? null : TIER_ORDER[bestTierRank] };
-    })
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  return (
-    <section className="mt-4">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-[220px]">
-          <label className="text-xs uppercase tracking-wide text-gray-500">Achievement</label>
-          <select
-            value={achievementKind}
-            onChange={(e) => setAchievementKind(e.target.value as TieredAchievementKind)}
-            className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-gray-200"
-          >
-            {Array.from(byFamily.entries()).map(([fam, kinds]) => (
-              <optgroup key={fam} label={`${FAMILY_META[fam].icon} ${FAMILY_META[fam].label}`}>
-                {kinds.map((k) => (
-                  <option key={k} value={k}>
-                    {tierLabel(k)}
-                  </option>
+      {who === "plus" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 sm:pl-[88px]">
+          {picks.map((id) => {
+            const c = characters.find((x) => x.id === id);
+            if (!c) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPicks((p) => p.filter((x) => x !== id))}
+                className="rounded border border-neutral-700 bg-neutral-900/60 px-2 py-1 text-sm text-gray-200 hover:border-red-700"
+                title="Remove"
+              >
+                {c.name} ✕
+              </button>
+            );
+          })}
+          <div className="relative">
+            <input
+              value={pickQuery}
+              onChange={(e) => setPickQuery(e.target.value)}
+              placeholder="Add an alt..."
+              className="w-48 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            />
+            {pickSearch && (
+              <ul className="absolute z-30 mt-1 w-64 rounded border border-neutral-700 bg-neutral-900 p-1 shadow-lg">
+                {pickResults.length === 0 && <li className="px-2 py-1 text-sm text-gray-500">No alts match.</li>}
+                {pickResults.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPicks((p) => [...p, c.id]);
+                        setPickQuery("");
+                      }}
+                      className="flex w-full justify-between gap-2 rounded px-2 py-1 text-left text-sm hover:bg-neutral-800"
+                    >
+                      <span>{c.name}</span>
+                      <span className="text-xs text-gray-500">
+                        {c.class} · {displayNames[c.user_id] ?? ""}
+                      </span>
+                    </button>
+                  </li>
                 ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-1 items-start gap-3">
-          <AchievementKindIcon kind={achievementKind} tier={null} size={56} />
-          <div>
-            <p className="text-sm font-semibold text-gray-200">{tierLabel(achievementKind)}</p>
-            <p className="text-xs text-gray-500">{tierDescription(achievementKind)}</p>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {thresholds.map((t) => (
-                <span key={t.tier} className="flex items-center gap-1.5 text-xs text-gray-400">
-                  <AchievementKindIcon kind={achievementKind} tier={t.tier} size={28} />
-                  {t.tier} {t.value.toLocaleString()}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-2">
-        {scope === "characters" &&
-          (rankedCharacters.length === 0 ? (
-            <EmptyState />
-          ) : (
-            rankedCharacters.map((row, i) => (
-              <ProgressRow
-                key={row.c.id}
-                rank={i + 1}
-                label={row.c.name}
-                sublabel={`Level ${row.c.level} ${row.c.class}`}
-                ownerId={row.c.user_id}
-                value={row.value}
-                tier={row.tier}
-                achievementKind={achievementKind}
-                maxThreshold={maxThreshold}
-                thresholds={thresholds}
-                href={`/character/${row.c.id}`}
-              />
-            ))
-          ))}
-        {scope === "accounts" &&
-          (rankedAccounts.length === 0 ? (
-            <EmptyState />
-          ) : (
-            rankedAccounts.map((row, i) => (
-              <ProgressRow
-                key={row.userId}
-                rank={i + 1}
-                label={row.label}
-                sublabel={`${row.characters.length} character${row.characters.length === 1 ? "" : "s"}`}
-                value={row.value}
-                tier={row.tier}
-                achievementKind={achievementKind}
-                maxThreshold={maxThreshold}
-                thresholds={thresholds}
-                href={`/account/${row.userId}`}
-              />
-            ))
-          ))}
-      </div>
-    </section>
-  );
-}
-
-function ProgressRow({
-  rank,
-  label,
-  sublabel,
-  value,
-  tier,
-  achievementKind,
-  maxThreshold,
-  thresholds,
-  href,
-  ownerId,
-}: {
-  rank: number;
-  label: string;
-  sublabel: string;
-  value: number;
-  tier: AchievementTier | null;
-  achievementKind: TieredAchievementKind;
-  maxThreshold: number;
-  thresholds: { tier: AchievementTier; value: number }[];
-  href?: string;
-  ownerId?: string;
-}) {
-  return (
-    <div className="rounded-lg border border-neutral-700 bg-neutral-900/40 p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <RankBadge rank={rank} />
-        <AchievementKindIcon kind={achievementKind} tier={tier} size={48} dim={!tier} />
-        <div className="min-w-0 flex-1">
-          {href ? (
-            <Link href={href} className="font-semibold text-white hover:underline">
-              {label}
-            </Link>
-          ) : (
-            <span className="font-semibold text-white">{label}</span>
-          )}
-          <div className="text-xs text-gray-500">
-            {sublabel}
-            {ownerId && (
-              <>
-                {" · "}
-                <OwnerLink userId={ownerId} />
-              </>
+              </ul>
             )}
           </div>
         </div>
-        <span className="shrink-0 text-sm font-semibold text-gray-300">{tier ?? "Untiered"}</span>
-        <span className="shrink-0 text-lg font-bold text-[#c9a566]">{value.toLocaleString()}</span>
-      </div>
-      <MilestoneBar value={value} maxValue={maxThreshold} thresholds={thresholds} />
-      <div className="mt-1 flex justify-between text-[10px] text-gray-600">
-        {thresholds.map((t) => (
-          <span key={t.tier}>
-            {t.tier} {t.value.toLocaleString()}
+      )}
+
+      {/* What's compared */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="w-20 text-xs uppercase tracking-wide text-gray-500">Comparing</span>
+        {columns.map((c) => (
+          <span key={c.id} className="flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-900/60 px-2 py-1 text-sm text-gray-200">
+            {c.label}
+            <button type="button" onClick={() => removeColumn(c.id)} className="text-gray-500 hover:text-red-400" aria-label={`Remove ${c.label}`}>
+              ✕
+            </button>
           </span>
         ))}
-      </div>
-    </div>
-  );
-}
-
-function StatisticsBoard({
-  characters,
-  accountGroups,
-  scope,
-  stats,
-  statQuery,
-  setStatQuery,
-  selectedStat,
-  setSelectedStat,
-}: {
-  characters: CharacterRow[];
-  accountGroups: { userId: string; label: string; characters: CharacterRow[] }[];
-  scope: Scope;
-  stats: StatRow[];
-  statQuery: string;
-  setStatQuery: (q: string) => void;
-  selectedStat: { category: string; name: string } | null;
-  setSelectedStat: (s: { category: string; name: string } | null) => void;
-}) {
-  // Built entirely from whatever's actually in character_statistics right
-  // now - nothing hardcoded, so this board works for any stat the addon
-  // reports without ever needing a code change. A pair only qualifies if
-  // at least one character has a real (parseable, non "--") value for it.
-  const availableStats = useMemo(() => {
-    const seen = new Map<string, { category: string; name: string }>();
-    for (const s of stats) {
-      if (parseStatValue(s.value) == null) continue;
-      const key = `${s.category}\u0000${s.name}`;
-      if (!seen.has(key)) seen.set(key, { category: s.category, name: s.name });
-    }
-    return Array.from(seen.values()).sort(
-      (a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)
-    );
-  }, [stats]);
-
-  const filteredStats = useMemo(() => {
-    const q = statQuery.trim().toLowerCase();
-    if (!q) return availableStats;
-    return availableStats.filter(
-      (s) => s.name.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)
-    );
-  }, [availableStats, statQuery]);
-
-  const valueByCharacter = useMemo(() => {
-    if (!selectedStat) return new Map<string, number>();
-    const map = new Map<string, number>();
-    for (const s of stats) {
-      if (s.category !== selectedStat.category || s.name !== selectedStat.name) continue;
-      const n = parseStatValue(s.value);
-      if (n != null) map.set(s.character_id, n);
-    }
-    return map;
-  }, [stats, selectedStat]);
-
-  const rankedCharacters = characters
-    .map((c) => ({ c, value: valueByCharacter.get(c.id) ?? 0 }))
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  const rankedAccounts = accountGroups
-    .map((g) => ({
-      ...g,
-      value: g.characters.reduce((sum, c) => sum + (valueByCharacter.get(c.id) ?? 0), 0),
-    }))
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  return (
-    <section className="mt-4">
-      <input
-        type="text"
-        value={statQuery}
-        onChange={(e) => setStatQuery(e.target.value)}
-        placeholder="Search any tracked statistic (e.g. deaths, hugs, gold, quests)..."
-        className="w-full max-w-md rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-gray-200 placeholder:text-gray-500"
-      />
-
-      {!selectedStat ? (
-        <div className="mt-3 flex max-h-[420px] flex-col gap-1 overflow-y-auto">
-          {filteredStats.length === 0 && (
-            <p className="text-sm text-gray-500">
-              No tracked statistics match "{statQuery}" yet - sync a character first.
-            </p>
+        <div className="relative">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && results[0]) addColumn(results[0].id);
+              if (e.key === "Escape") setQuery("");
+            }}
+            placeholder="+ Add a badge, stat, Legacy, boss..."
+            className="w-64 rounded border border-[#c9a566]/50 bg-neutral-900 px-2 py-1 text-sm placeholder:text-gray-500 focus:border-[#c9a566] focus:outline-none"
+          />
+          {search && (
+            <div className="absolute z-30 mt-1 max-h-80 w-80 max-w-[90vw] overflow-y-auto rounded border border-neutral-700 bg-neutral-900 p-1 shadow-lg">
+              {results.length === 0 && <p className="px-2 py-1 text-sm text-gray-500">Nothing matches.</p>}
+              {resultGroups.map((g) => (
+                <div key={g}>
+                  <p className="px-2 pt-2 text-[11px] uppercase tracking-wide text-gray-500">{g}</p>
+                  {results
+                    .filter((r) => r.group === g)
+                    .map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => addColumn(r.id)}
+                        className="flex w-full justify-between gap-2 rounded px-2 py-1 text-left text-sm hover:bg-neutral-800"
+                      >
+                        <span className="truncate">{r.label}</span>
+                        {r.hint && <span className="shrink-0 truncate text-xs text-gray-500">{r.hint}</span>}
+                      </button>
+                    ))}
+                </div>
+              ))}
+            </div>
           )}
-          {filteredStats.map((s) => (
-            <button
-              key={`${s.category}-${s.name}`}
-              type="button"
-              onClick={() => setSelectedStat(s)}
-              className="flex items-center justify-between gap-3 rounded border border-neutral-700 bg-neutral-900/40 px-3 py-1.5 text-left text-sm hover:border-[#c9a566]"
-            >
-              <span className="text-gray-200">{s.name}</span>
-              <span className="text-xs text-gray-500">{s.category}</span>
-            </button>
-          ))}
         </div>
-      ) : (
-        <div className="mt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-200">
-              {selectedStat.name} <span className="font-normal text-gray-500">({selectedStat.category})</span>
-            </h3>
-            {/* Same className as the character page's "Talent planner"/
-                "View Achievements" buttons (2026-09-28, Jordan's request) -
-                whatever global CSS gives those their maroon/gold button
-                look is keyed off this exact className, not just being
-                inside a "hero-actions" wrapper, so this matches it plain
-                rather than guessing new colors. */}
-            <button
-              type="button"
-              onClick={() => setSelectedStat(null)}
-              className="rounded bg-blue-600 px-4 py-2 text-white"
-            >
-              ← Choose a different stat
-            </button>
-          </div>
+        {columnIds.join(",") !== DEFAULT_COLUMNS.join(",") && (
+          <button
+            type="button"
+            onClick={() => {
+              setColumnIds(DEFAULT_COLUMNS);
+              setSortId("points");
+            }}
+            className="text-sm text-gray-400 hover:text-white hover:underline"
+          >
+            Reset
+          </button>
+        )}
+      </div>
 
-          <div className="mt-3 flex flex-col gap-2">
-            {scope === "characters" &&
-              (rankedCharacters.length === 0 ? (
-                <EmptyState />
-              ) : (
-                rankedCharacters.map((row, i) => (
-                  <div
-                    key={row.c.id}
-                    className="flex items-center gap-3 rounded-lg border border-neutral-700 bg-neutral-900/40 p-3"
-                  >
-                    <RankBadge rank={i + 1} />
-                    <span className="min-w-0 flex-1">
-                      <Link href={`/character/${row.c.id}`} className="font-semibold text-white hover:underline">
-                        {row.c.name}
-                      </Link>
-                      <span className="ml-2 text-xs">
-                        <OwnerLink userId={row.c.user_id} />
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-lg font-bold text-[#c9a566]">
-                      {row.value.toLocaleString()}
-                    </span>
-                  </div>
-                ))
-              ))}
-            {scope === "accounts" &&
-              (rankedAccounts.length === 0 ? (
-                <EmptyState />
-              ) : (
-                rankedAccounts.map((row, i) => (
-                  <div
-                    key={row.userId}
-                    className="flex items-center gap-3 rounded-lg border border-neutral-700 bg-neutral-900/40 p-3"
-                  >
-                    <RankBadge rank={i + 1} />
-                    <Link href={`/account/${row.userId}`} className="min-w-0 flex-1 font-semibold text-white hover:underline">
-                      {row.label}
-                    </Link>
-                    <span className="shrink-0 text-lg font-bold text-[#c9a566]">
-                      {row.value.toLocaleString()}
-                    </span>
-                  </div>
-                ))
-              ))}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function EmptyState() {
-  return (
-    <p className="rounded-lg border border-dashed border-neutral-700 p-6 text-center text-sm text-gray-500">
-      Nobody has a recorded value here yet - sync a character to get on the board.
-    </p>
+      {/* The table */}
+      <section ref={tableRef} className="mt-4 overflow-x-auto rounded-lg border border-neutral-700 bg-neutral-900/40">
+        <table className="w-full border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr className="text-xs text-gray-400">
+              <th className="sticky left-0 z-10 w-14 min-w-14 bg-neutral-900 p-2 text-center font-normal">#</th>
+              <th className="sticky left-14 z-10 min-w-[170px] bg-neutral-900 p-2 text-left font-normal">{who === "accounts" ? "Account" : "Character"}</th>
+              {columns.map((c) => {
+                const active = c.id === sortColumn?.id;
+                const title = [c.hint, c.accountWide ? "Account-wide" : null, c.lowerIsBetter ? "Fewest ranks first" : null].filter(Boolean).join(" · ");
+                return (
+                  <th key={c.id} className="bg-neutral-900 p-0 text-right font-normal">
+                    <button
+                      type="button"
+                      onClick={() => setSortId(c.id)}
+                      title={title || undefined}
+                      className={`w-full whitespace-nowrap px-3 py-2 text-right hover:text-white ${active ? "font-semibold text-[#c9a566]" : ""}`}
+                    >
+                      {c.label}
+                      {active ? (c.lowerIsBetter ? " ▲" : " ▼") : ""}
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.length === 0 && (
+              <tr>
+                <td colSpan={columns.length + 2} className="p-6 text-center text-gray-500">
+                  Nobody here yet.
+                </td>
+              </tr>
+            )}
+            {ranked.map(({ e, cells, rank }) => {
+              const mine = me != null && e.userId === me;
+              const stickyBg = mine ? "bg-[#2a2418]" : "bg-neutral-900";
+              return (
+                <tr key={e.key} className={mine ? "bg-[#c9a566]/10" : "hover:bg-neutral-800/40"}>
+                  <td className={`sticky left-0 z-10 border-t border-neutral-800 p-1.5 ${stickyBg}`}>
+                    <RankCell rank={rank} />
+                  </td>
+                  <td className={`sticky left-14 z-10 border-t border-neutral-800 p-2 ${stickyBg}`}>
+                    <div className="flex items-center gap-2">
+                      {e.cls ? <GameIcon name={classIcon(e.cls)} label={e.cls} size={28} round /> : null}
+                      <div className="min-w-0">
+                        <Link
+                          href={who === "accounts" ? `/account/${e.userId}` : `/character/${e.key}`}
+                          className="block truncate font-semibold text-white hover:underline"
+                        >
+                          {e.name}
+                        </Link>
+                        <div className="truncate text-xs text-gray-500">
+                          {e.sub}
+                          {who !== "accounts" && displayNames[e.userId] ? (
+                            <>
+                              {" · "}
+                              <Link href={`/account/${e.userId}`} className="text-amber-400/80 hover:underline">
+                                {displayNames[e.userId]}
+                              </Link>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  {columns.map((c) => {
+                    const cell = cells.get(c.id)!;
+                    const active = c.id === sortColumn?.id;
+                    const text = cell.value == null ? "–" : cell.text ?? fmt(cell.value);
+                    return (
+                      <td
+                        key={c.id}
+                        className={`whitespace-nowrap border-t border-neutral-800 px-3 py-2 text-right tabular-nums ${
+                          cell.value == null ? "text-gray-600" : active ? "font-semibold text-white" : "text-gray-300"
+                        } ${active ? "bg-[#c9a566]/10" : ""}`}
+                        style={cell.color && cell.value != null ? { color: cell.color } : undefined}
+                      >
+                        {cell.href ? (
+                          <Link href={cell.href} className="hover:underline">
+                            {text}
+                          </Link>
+                        ) : (
+                          text
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+      <p className="mt-2 text-xs text-gray-500">
+        Legacy Challenges are account-wide, so every character on an account shows the same number. Accounts add up
+        their characters (best value for level, badges and parses). Parses come from{" "}
+        <a href="https://foreverlogs.gg" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+          Forever Logs
+        </a>
+        , and{" "}
+        <Link href="/leaderboards/parses" className="text-blue-400 hover:underline">
+          every boss has its own parse board
+        </Link>
+        .
+      </p>
+    </main>
   );
 }
