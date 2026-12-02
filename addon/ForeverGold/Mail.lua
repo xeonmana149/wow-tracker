@@ -1284,21 +1284,12 @@ end
 
 local collectStep
 local stopSending
+local startCollect
 
 local function finishCollect(kind, text)
     Q.mode, Q.op, Q.only, Q.selectedMail = nil, nil, nil, nil
-    local resume = Q.resumeAfterCollect
-    Q.resumeAfterCollect = nil
     newToken()
     setStatus(kind, text)
-    -- A send that was put aside for this collect carries on once it's done.
-    if resume and kind == "done" then
-        later(PACE, function()
-            if not Q.mode and MB.open and MB.CanResume() then
-                MB.Resume()
-            end
-        end)
-    end
 end
 
 local function collectSummary()
@@ -1511,24 +1502,27 @@ collectStep = function()
     end)
 end
 
-local function startCollect(goldOnly, only, selectedMail)
+startCollect = function(goldOnly, only, selectedMail)
     if not MB.open then
         return false, "Open a mailbox first."
     end
-    -- A send that's only waiting for your Send click (auto-send gets one ready
-    -- as the mailbox opens) is put aside, not in the way (2026-12-01:
-    -- "clicking collect mail nothing happening"). It picks up again after.
-    local resume = false
-    if Q.mode == "send" and not Q.op then
-        stopSending("idle", "Sending paused to collect mail.")
-        resume = true
+    -- Collecting cancels sending (2026-12-02: "if I click collect mail I
+    -- want it to cancel my send mail stuff"). What hasn't gone stays in the
+    -- list, so Resume carries on later. A mail already with the server
+    -- can't be pulled back: the collect starts once the server answers.
+    if Q.mode == "send" then
+        if Q.op then
+            Q.stopAfter, Q.stopWhy = true, "Sending cancelled to collect mail."
+            Q.collectAfter = { goldOnly = goldOnly, only = only, selectedMail = selectedMail }
+            setStatus("waiting", "Collecting as soon as the server confirms the mail you just sent...")
+            return true
+        end
+        stopSending("idle", "Sending cancelled to collect mail.")
     end
     if Q.mode then
-        return false, Q.mode == "send" and "Waiting for the server to confirm the mail you sent. Try again in a moment."
-            or "Already collecting."
+        return false, "Already collecting."
     end
     Q.mode, Q.op, Q.only, Q.goldOnly = "collect", nil, only, goldOnly
-    Q.resumeAfterCollect = resume
     Q.selectedMail = selectedMail
     Q.failed, Q.got, Q.skippedTakes, Q.lastProblem, Q.stopAfter, Q.busyTicks = {}, { money = 0, items = 0 }, 0, nil, nil, 0
     newToken()
@@ -1639,6 +1633,20 @@ stopSending = function(kind, text)
     Q.mode, Q.op = nil, nil
     newToken()
     setStatus(kind, text)
+    -- A collect you clicked while a mail was with the server starts now.
+    local c = Q.collectAfter
+    Q.collectAfter = nil
+    if c then
+        later(PACE, function()
+            if Q.mode or not MB.open then
+                return
+            end
+            local ok, why = startCollect(c.goldOnly, c.only, c.selectedMail)
+            if not ok and why then
+                setStatus("error", why)
+            end
+        end)
+    end
 end
 
 -- Re-reads the bags for one mail and picks the stacks again: an item may
@@ -2035,7 +2043,7 @@ end
 
 -- Stops after whatever the server is working on right now.
 function MB.Stop()
-    Q.resumeAfterCollect = nil
+    Q.collectAfter = nil
     if not Q.mode then
         return
     end

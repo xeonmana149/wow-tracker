@@ -140,6 +140,28 @@ function trainer:ScanKnownPetSpells()
     if changed and self.frame and self.frame:IsShown() then self:Render() end
 end
 
+-- Rank 1 of a talent spell (Seal of Command 20375...) comes from the talent,
+-- so it isn't in the trainer data. Ask the game for its name and rank.
+local function gameSpellRank(id)
+    local name, sub
+    if C_Spell and C_Spell.GetSpellName then pcall(function() name = C_Spell.GetSpellName(id) end) end
+    if not name and GetSpellInfo then pcall(function() name = GetSpellInfo(id) end) end
+    if C_Spell and C_Spell.GetSpellSubtext then pcall(function() sub = C_Spell.GetSpellSubtext(id) end) end
+    if not sub and GetSpellSubtext then pcall(function() sub = GetSpellSubtext(id) end) end
+    if ns.Secret(name) or ns.Secret(sub) or type(name) ~= "string" then return nil end
+    return name, tonumber(type(sub) == "string" and sub:match("(%d+)") or nil)
+end
+trainer.GameSpellRank = gameSpellRank
+
+-- Whether any rank of a spell is in your spellbook, by name (the game only
+-- resolves names of spells you know).
+local function knowsByName(name)
+    local info
+    if C_Spell and C_Spell.GetSpellInfo then pcall(function() info = C_Spell.GetSpellInfo(name) end) end
+    if info == nil and GetSpellInfo then pcall(function() info = GetSpellInfo(name) end) end
+    return info ~= nil and not ns.Secret(info)
+end
+
 function trainer:BuildList()
     local ownClass, raceID, level = playerClass()
     local classID = self.viewClass or ownClass
@@ -165,7 +187,9 @@ function trainer:BuildList()
         local available = required <= level
         if raceOK and not known and (self.mode == "all" or self.mode == "available" and available or self.mode == "upcoming" and not available) then
             rows[#rows + 1] = { id = id, name = name, rank = rank, level = required, icon = icon, quest = quest,
-                talent = talent and true or false, knownUnknown = own and knowledge[id] == nil, available = available,
+                -- Only rank 1 of a talent spell needs the talent; once you know any
+                -- rank, the higher ranks are ordinary trainer spells.
+                talent = (talent and not (own and (highest[name] ~= nil or (rank > 1 and knowsByName(name))))) and true or false, knownUnknown = own and knowledge[id] == nil, available = available,
                 cost = ns.db and ns.db.trainerCosts and ns.db.trainerCosts[classID] and ns.db.trainerCosts[classID][id] }
         end
     end
@@ -189,7 +213,16 @@ function trainer:BuildLowRanks()
         for slot = range[1], range[2] do
             local ok, kind, id = pcall(GetActionInfo, slot)
             if ok and not ns.Secret(kind) and not ns.Secret(id) and kind == "spell" then
-                local current = byID[id]; local higher = current and best[current[3]]
+                local current = byID[id]
+                if not current then
+                    -- not trainer-taught (a talent's rank 1): name and rank from the game
+                    local gameName, gameRank = gameSpellRank(id)
+                    if gameName and gameRank and best[gameName] then
+                        current = { nil, id, gameName, gameRank }
+                        byID[id] = current
+                    end
+                end
+                local higher = current and best[current[3]]
                 if current and higher and not kept[id] and (tonumber(current[4]) or 0) > 0 and higher[4] > current[4] then
                     local row = seen[id]
                     if not row then
@@ -202,6 +235,7 @@ function trainer:BuildLowRanks()
         end
     end
     table.sort(rows, function(a, b) if a.name == b.name then return a.rank < b.rank end return a.name < b.name end)
+    if ns.db then ns.db.lowRankDiag = nil end -- old one-off log
     return rows
 end
 
@@ -706,9 +740,18 @@ local function importTrainerCosts()
         end
     end
 end
-ns.On("TRAINER_SHOW", function() trainerOpen, scanned = true, false; queueTrainerScan() end)
+local closeTrainer -- set below, once the rank check exists
+ns.On("TRAINER_SHOW", function()
+    trainerOpen, scanned = true, false; queueTrainerScan()
+    -- This client may never send TRAINER_CLOSED, which left trainerOpen stuck
+    -- and the low-rank prompt never ran (2026-11-27): the window hiding counts.
+    local frame = _G.ClassTrainerFrame
+    if type(frame) == "table" and frame.HookScript and not frame.fuiTrainerCloseHook then
+        frame.fuiTrainerCloseHook = true
+        frame:HookScript("OnHide", function() if closeTrainer then closeTrainer() end end)
+    end
+end)
 ns.On("TRAINER_UPDATE", queueTrainerScan)
-ns.On("TRAINER_CLOSED", function() trainerOpen, scanned = false, false end)
 
 ns.On("ADDON_LOADED", function() if PlayerSpellsFrame then ns.AddTrainerButton(PlayerSpellsFrame) end end)
 local petScanPending, beastScanNeeded
@@ -725,24 +768,156 @@ local function queuePetScan(beast)
     if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
 end
 
+----------------------------------------------------------------------
+-- "Low spell ranks" prompt (2026-11-27: "exactly like this", separate from
+-- the trainer window; layout from OneForAll's LowRank popup). Lists bar
+-- spells below the rank you know; Update all puts the highest rank on
+-- those buttons (same slot, same key); Keep remembers a rank you use low
+-- on purpose; Later closes it.
+----------------------------------------------------------------------
+local RANK_ROWS = 8
+
+-- Highest rank into each slot of an entry; returns how many changed.
+function trainer:UpgradeEntry(entry)
+    if (InCombatLockdown and InCombatLockdown()) or type(PlaceAction) ~= "function" then return 0 end
+    local pickup = (C_Spell and C_Spell.PickupSpell) or PickupSpell
+    if not pickup then return 0 end
+    local n = 0
+    for _, slot in ipairs(entry.slots or {}) do
+        if ClearCursor then ClearCursor() end
+        local ok = pcall(pickup, entry.newID)
+        if ok and (not GetCursorInfo or GetCursorInfo()) then
+            pcall(PlaceAction, slot)
+            if ClearCursor then ClearCursor() end -- the old rank lands on the cursor
+            local okInfo, _, now = pcall(GetActionInfo, slot)
+            if okInfo and now == entry.newID then n = n + 1 end
+        end
+    end
+    if ClearCursor then ClearCursor() end
+    return n
+end
+
+function trainer:UpgradeAll(list)
+    if InCombatLockdown and InCombatLockdown() then ns.Print("Spells can be updated after combat."); return 0 end
+    if GetCursorInfo and GetCursorInfo() then ns.Print("Clear your cursor first."); return 0 end
+    local n = 0
+    for _, entry in ipairs(list or self:BuildLowRanks()) do n = n + self:UpgradeEntry(entry) end
+    if n > 0 then ns.Print(n == 1 and "1 action button updated to the highest rank."
+        or (n .. " action buttons updated to the highest rank.")) end
+    return n
+end
+
+local function rankRow(parent)
+    local r = CreateFrame("Frame", nil, parent)
+    r:SetSize(parent:GetWidth() - 36, 30)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(24, 24); r.icon:SetPoint("LEFT", 2, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.text = ns.Text(r, 12, ns.C.text); r.text:SetPoint("LEFT", 34, 0); r.text:SetJustifyH("LEFT")
+    r.keep = makeButton(r, "Keep", 64); r.keep:SetHeight(22); r.keep:SetPoint("RIGHT", 0, 0)
+    r.keep:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Keep this rank", 1, 0.82, 0)
+        GameTooltip:AddLine("For spells you use in a low rank on purpose. This rank isn't reported again.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r.keep:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        if not (self.entry and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.entry.newID) then GameTooltip:SetText(self.entry.name) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return r
+end
+
+function trainer:RankPrompt()
+    local f = self.rankFrame
+    if f then return f end
+    f = CreateFrame("Frame", "ForeverUILowRanks", UIParent)
+    f:SetSize(440, 200); f:SetPoint("CENTER", 0, 120)
+    f:SetFrameStrata("DIALOG"); if f.SetToplevel then f:SetToplevel(true) end
+    f:EnableMouse(true); f:SetClampedToScreen(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    ns.Panel(f, { alpha = 1, edge = 1 })
+    f.title = ns.Text(f, 16, ns.C.bright); f.title:SetPoint("TOPLEFT", 18, -16); f.title:SetText("Low spell ranks")
+    f.sub = ns.Text(f, 10, ns.C.muted); f.sub:SetPoint("TOPLEFT", 18, -38)
+    f.sub:SetText("These action buttons use a lower rank than you know.")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetSize(26, 26); close:SetPoint("TOPRIGHT", -8, -8)
+    f.rows = {}
+    f.more = ns.Text(f, 10, ns.C.muted); f.more:SetPoint("BOTTOMLEFT", 20, 22)
+    f.update = makeButton(f, "Update all", 120); f.update:SetPoint("BOTTOMRIGHT", -18, 16)
+    f.later = makeButton(f, "Later", 90); f.later:SetPoint("RIGHT", f.update, "LEFT", -8, 0)
+    f.update:SetScript("OnClick", function()
+        trainer:UpgradeAll(trainer.rankList)
+        trainer:CheckLowRanks(true)
+    end)
+    f.update:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Update all", 1, 0.82, 0)
+        GameTooltip:AddLine("Puts the highest rank you know on these buttons (same place, same key).", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.update:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.later:SetScript("OnClick", function() f:Hide() end)
+    if UISpecialFrames then table.insert(UISpecialFrames, "ForeverUILowRanks") end
+    f:Hide()
+    self.rankFrame = f
+    return f
+end
+
+function trainer:FillRankPrompt(list)
+    local f = self:RankPrompt()
+    for _, r in ipairs(f.rows) do r:Hide() end
+    local y = -58
+    for i, entry in ipairs(list) do
+        if i > RANK_ROWS then break end
+        local r = f.rows[i] or rankRow(f); f.rows[i] = r
+        r:ClearAllPoints(); r:SetPoint("TOPLEFT", 18, y); y = y - 32
+        r.entry = entry
+        r.icon:SetTexture(entry.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        local where = #entry.slots > 1 and ("  |cff9d9d9d(" .. #entry.slots .. " buttons)|r") or ""
+        r.text:SetText(entry.name .. "   |cff9d9d9dRank " .. entry.rank .. "|r  >  |cffffd35aRank " .. entry.newRank .. "|r" .. where)
+        r.keep:SetScript("OnClick", function()
+            trainer:KeptRanks()[entry.id] = true
+            trainer:CheckLowRanks(true)
+        end)
+        r:Show()
+    end
+    local more = #list - RANK_ROWS
+    f.more:SetText(more > 0 and ("+" .. more .. " more") or "")
+    f:SetHeight(-y + 58)
+end
+
+-- force: show again even if these were shown before (after Keep / Update).
+function trainer:CheckLowRanks(force)
+    if InCombatLockdown and InCombatLockdown() then self.rankPending = true; return end
+    self.rankPending = false
+    local list = self:BuildLowRanks()
+    self.rankList = list
+    local f = self.rankFrame
+    if #list == 0 then
+        if f and f:IsShown() then f:Hide() end
+        return
+    end
+    self.notifiedRanks = self.notifiedRanks or {}
+    local new = false
+    for _, entry in ipairs(list) do
+        if not self.notifiedRanks[entry.id .. ">" .. entry.newID] then new = true end
+    end
+    if not new and not force and not (f and f:IsShown()) then return end
+    for _, entry in ipairs(list) do self.notifiedRanks[entry.id .. ">" .. entry.newID] = true end
+    self:FillRankPrompt(list)
+    self.rankFrame:Show()
+    if self.frame and self.frame:IsShown() and self.page == "spells" and self.mode == "lowranks" then self:Render() end
+end
+
 local rankTimer, learnedDuringTrainer = 0, false
 function trainer:NotifyLowRanks()
     if not ns.Opt("qolLowRankCheck") or trainerOpen then return end
-    self.notifiedRanks = self.notifiedRanks or {}
-    local list, hasNew = self:BuildLowRanks(), false
-    for _, entry in ipairs(list) do
-        local key = tostring(entry.id) .. ":" .. tostring(entry.newID)
-        if not self.notifiedRanks[key] then hasNew = true end
-    end
-    if not hasNew then return end
-    for _, entry in ipairs(list) do self.notifiedRanks[tostring(entry.id) .. ":" .. tostring(entry.newID)] = true end
-    if self.frame and self.frame:IsShown() then
-        if self.page == "spells" and self.mode == "lowranks" then self:Render()
-        else ns.Print("Lower-rank spells found. Open Training > Low ranks to review them.") end
-    else
-        self.page, self.mode, self.viewClass, self.offset = "spells", "lowranks", playerClass(), 0
-        self:Open()
-    end
+    self:CheckLowRanks(false)
 end
 local function queueRankCheck(delay)
     if not ns.Opt("qolLowRankCheck") then return end
@@ -766,8 +941,27 @@ ns.On("SPELLS_CHANGED", function()
     if trainerOpen then learnedDuringTrainer = true else queueRankCheck(4) end
     if trainer.frame and trainer.frame:IsShown() then trainer:Render() end
 end)
-ns.On("TRAINER_CLOSED", function()
+closeTrainer = function()
+    if not trainerOpen then return end
+    trainerOpen, scanned = false, false
     if learnedDuringTrainer then learnedDuringTrainer = false; queueRankCheck(1) end
+end
+trainer.CloseTrainer = closeTrainer
+trainer.IsTrainerOpen = function() return trainerOpen end
+ns.On("TRAINER_CLOSED", closeTrainer)
+ns.OnOptional("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind)
+    local trainerType = type(Enum) == "table" and type(Enum.PlayerInteractionType) == "table"
+        and Enum.PlayerInteractionType.Trainer
+    if kind == nil or trainerType == nil or kind == trainerType then closeTrainer() end
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if trainer.rankPending and ns.Opt("qolLowRankCheck") then queueRankCheck(1) end
+end)
+ns.OnOptional("ACTIONBAR_SLOT_CHANGED", function()
+    -- keep an open prompt up to date (a button changed by hand)
+    if trainer.rankFrame and trainer.rankFrame:IsShown() and not (InCombatLockdown and InCombatLockdown()) then
+        trainer:CheckLowRanks(true)
+    end
 end)
 ns.On("PLAYER_LEVEL_UP", function()
     if not trainerOpen then queueRankCheck(4) end

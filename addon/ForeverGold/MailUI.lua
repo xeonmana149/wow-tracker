@@ -1024,9 +1024,11 @@ local function refreshInbox()
         p.more:SetText("")
     end
     local collecting = busy == "collect"
-    p.collect:SetDisabled(not MB.open or busy or n == 0)
+    -- Sending doesn't block collecting: collecting cancels it (Mail.lua).
+    local queued = MB.Q.collectAfter ~= nil
+    p.collect:SetDisabled(not MB.open or collecting or queued or n == 0)
     p.collect:SetLabel(collecting and "Collecting..." or "Collect all")
-    p.gold:SetDisabled(not MB.open or busy or money == 0)
+    p.gold:SetDisabled(not MB.open or collecting or queued or money == 0)
     p.stop:SetShown(collecting)
     p.refresh:SetDisabled(not MB.open or busy)
 
@@ -1045,7 +1047,7 @@ local function refreshInbox()
     end
     s.from:SetText("FROM " .. (m.sender or "?"):upper())
     s.collectMail:Show()
-    s.collectMail:SetDisabled(busy or not MB.open or m.restricted == "cod" or m.restricted == "pending"
+    s.collectMail:SetDisabled(collecting or queued or not MB.open or m.restricted == "cod" or m.restricted == "pending"
         or (m.money <= 0 and #m.items == 0))
     s.subject:SetText(m.subject ~= "" and m.subject or "(no subject)")
     s.expires:SetText(expiryText(m.days) .. (m.returned and "  -  returned to you" or ""))
@@ -1072,7 +1074,7 @@ local function refreshInbox()
     s.money:SetShown(showMoney)
     s.moneySub:SetShown(showMoney)
     s.takeGold:SetShown(m.money > 0)
-    s.takeGold:SetDisabled(busy or not MB.open)
+    s.takeGold:SetDisabled(collecting or queued or not MB.open)
     if m.cod > 0 then
         s.money:SetText(RED .. plain(m.cod) .. "|r")
         s.moneySub:SetText("C.O.D.: you'd pay this to take the items")

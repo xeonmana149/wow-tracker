@@ -191,6 +191,10 @@ function ns.SetupOptions()
         local healing = ns.modules.healing
         if healing and healing.built then healing:ShowAuraConfig() else ns.Print("enable Healing frames and reload first.") end
     end, "Choose which helpful effects or specific spell IDs appear on healing frames.")
+    button(layout, "Paladin blessings", "Open", function()
+        if ns.Blessings and ns.modules.blessings and ns.modules.blessings.built then ns.Blessings.Toggle()
+        else ns.Print("enable Paladin blessings and reload first.") end
+    end, "Who blesses which class, planned from each player's spec. Also /fui bless. Move the buttons in Edit Mode.")
     button(layout, "Custom spell indicators", "Configure", function()
         if ns.CustomAuras and ns.CustomAuras.frame then ns.CustomAuras:ShowConfig() end
     end, "Track your buffs, target debuffs and spell cooldowns by spell ID. Move them in Edit Mode.")
@@ -237,7 +241,6 @@ function ns.SetupOptions()
     check(cat, "microFade", "Fade the micro menu and bags", "They fade back until you mouse over them.")
     check(cat, "microLabels", "Show micro menu labels", "Show text next to the custom icons; otherwise hover an icon for its name. After a /reload.", needsReload)
     header(layout, "Damage meter")
-    check(cat, "meterInstanceOpen", "Open Damage Done in instances", "Expand the main meter and switch it to Damage Done when entering a dungeon or raid.")
     check(cat, "meterInstanceReset", "Reset meter on instance entry", "Clear all damage meter sessions when entering a dungeon or raid. Reloading inside does not reset them.")
     header(layout, "Micro menu layout")
     check(cat, "microFit", "Fit micro menu beside XP bar", "Fill the space to the left of the XP bar. Turn off to use the button width and height sliders. After a /reload.", needsReload)

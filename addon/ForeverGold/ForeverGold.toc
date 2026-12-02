@@ -2,7 +2,7 @@
 ## Title: |cffffd100Forever Gold|r
 ## Notes: Plain-English gold making. Scans the auction house and tells you what to craft, farm, sell and flip with your own characters and professions. Type /gold.
 ## Author: Jordan
-## Version: 1.12.11
+## Version: 1.12.12
 ## IconTexture: Interface\AddOns\ForeverGold\Art\gold-logo.tga
 ## SavedVariables: ForeverGoldDB
 ## AddonCompartmentFunc: ForeverGold_OnAddonCompartmentClick
@@ -35,6 +35,7 @@ Web.lua
 UI.lua
 TrackerUI.lua
 AuctionUI.lua
+Crafters.lua
 MailUI.lua
 BagUI.lua
 Options.lua

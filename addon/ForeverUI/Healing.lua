@@ -1,4 +1,5 @@
 -- Secure group frames with per-character click-casting bindings.
+local PERCENT_W = 64 -- width of the health/mana percent text boxes
 local _, ns = ...
 local KEYS, ORDER = {}, {}
 local MODS = { "", "shift-", "ctrl-", "alt-", "ctrl-shift-", "alt-shift-", "alt-ctrl-", "alt-ctrl-shift-" }
@@ -312,8 +313,14 @@ local function makeRow(parent, unit, column, line, friendlyOnly)
     power:SetHeight(8)
     power:SetFrameLevel(r:GetFrameLevel() + 4)
     power:SetStatusBarTexture(ns.FLAT)
-    local powerText = ns.Text(power, 8)
-    powerText:SetPoint("CENTER")
+    -- Both percentages end at the same spot: 3px in from the shared right edge.
+    local powerText = ns.Text(power, 8, { 0.96, 0.96, 0.96 })
+    powerText:SetPoint("RIGHT", power, "RIGHT", -3, 0)
+    powerText:SetJustifyH("RIGHT")
+    -- A fixed-width box: the right edge then doesn't depend on the game
+    -- measuring the text (it can't when the value is hidden).
+    powerText:SetWidth(PERCENT_W)
+    if powerText.SetWordWrap then powerText:SetWordWrap(false) end
     local threat = r:CreateTexture(nil, "OVERLAY", nil, 4)
     threat:SetPoint("TOPLEFT", 1, -1)
     threat:SetPoint("BOTTOMLEFT", 1, 1)
@@ -323,8 +330,13 @@ local function makeRow(parent, unit, column, line, friendlyOnly)
     label:SetPoint("LEFT", 4, 0)
     label:SetWidth(76)
     label:SetJustifyH("LEFT")
-    local status = ns.Text(bar, 9, ns.C.muted)
-    status:SetPoint("BOTTOMRIGHT", -3, 2)
+    local status = ns.Text(bar, 9, { 0.96, 0.96, 0.96 })
+    -- -1 not -3: in game the larger health text ends ~2px short of the
+    -- mana text at the same offset (seen in the user's screenshots).
+    status:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
+    status:SetJustifyH("RIGHT")
+    status:SetWidth(PERCENT_W)
+    if status.SetWordWrap then status:SetWordWrap(false) end
     local function auraArea(filter, top)
         local area = CreateFrame("Button", nil, r)
         area:SetSize(29, 11)
@@ -458,7 +470,7 @@ function m:Build()
         if GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(ns.db.healMoveLocked and "Healing frames locked. Right-click to unlock."
-                or "Hold to move healing frames. Right-click to lock.")
+                or "Drag to move healing frames. Right-click to lock.")
             GameTooltip:Show()
         end
     end)
@@ -482,16 +494,10 @@ function m:Build()
     end
     handle:SetScript("OnMouseDown", function(self, button)
         if button ~= "LeftButton" or ns.db.healMoveLocked or ns.moving or (InCombatLockdown and InCombatLockdown()) then return end
-        self.holdToken = (self.holdToken or 0) + 1
-        local token = self.holdToken
+        -- Drags straight away (2026-11-26: "remove the drag delay").
         self.holding = true
-        C_Timer.After(0.45, function()
-            if not self.holding or self.holdToken ~= token or ns.db.healMoveLocked or ns.moving
-                or (InCombatLockdown and InCombatLockdown()) or not self:IsShown()
-                or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then return end
-            f:StartMoving()
-            f.fuiDragging = true
-        end)
+        f:StartMoving()
+        f.fuiDragging = true
     end)
     handle:SetScript("OnMouseUp", function(self, button)
         if button == "RightButton" then
@@ -501,7 +507,7 @@ function m:Build()
             updateLockAppearance()
             if GameTooltip and GameTooltip:IsShown() then
                 GameTooltip:SetText(ns.db.healMoveLocked and "Healing frames locked. Right-click to unlock."
-                    or "Hold to move healing frames. Right-click to lock.")
+                    or "Drag to move healing frames. Right-click to lock.")
             end
             return
         end
@@ -688,6 +694,41 @@ function m:UpdatePartyReplacement()
     end
 end
 
+-- Group members' health and power can be secret values: they can't be
+-- read or divided in Lua, but the client's own percent functions take a
+-- curve (0..1 -> 0..100) and the result may be passed to SetFormattedText.
+local percentCurve
+local function curve()
+    if not percentCurve then
+        if type(CurveConstants) == "table" and CurveConstants.ScaleTo100 ~= nil then
+            percentCurve = CurveConstants.ScaleTo100
+        elseif type(C_CurveUtil) == "table" and type(C_CurveUtil.CreateCurve) == "function" then
+            local ok, made = pcall(function()
+                local c = C_CurveUtil.CreateCurve()
+                if type(Enum) == "table" and type(Enum.LuaCurveType) == "table" and c.SetType then
+                    c:SetType(Enum.LuaCurveType.Linear)
+                end
+                c:AddPoint(0, 0); c:AddPoint(1, 100)
+                return c
+            end)
+            if ok and made then percentCurve = made end
+        end
+    end
+    return percentCurve
+end
+m.PercentCurve = curve
+
+-- Writes "NN%" from the client's percent function; false if it can't.
+local function writePercent(text, fn, unit, power)
+    local scale = curve()
+    if not scale or type(fn) ~= "function" then return false end
+    local ok, value
+    if power then ok, value = pcall(fn, unit, nil, false, scale)
+    else ok, value = pcall(fn, unit, false, scale) end
+    if not ok or value == nil then return false end
+    return (pcall(text.SetFormattedText, text, "%.0f%%", value))
+end
+
 function m:UpdateUnits(unit)
     for _, r in ipairs(self.rows) do
         if not unit or unit == r.unit then
@@ -720,6 +761,7 @@ function m:UpdateUnits(unit)
             else r.bar:SetStatusBarColor(0.31, 0.68, 0.29, 0.7) end
             local hasPower = false
             local powerPercent = ""
+            local secretPower = false
             if ns.Opt("healPower") and type(UnitPower) == "function" and type(UnitPowerMax) == "function" then
                 local okValue, value = pcall(UnitPower, r.unit)
                 local okMax, maximum = pcall(UnitPowerMax, r.unit)
@@ -729,6 +771,7 @@ function m:UpdateUnits(unit)
                     powerPercent = math.floor(value * 100 / maximum + 0.5) .. "%"
                 elseif okValue and okMax and (ns.Secret(value) or ns.Secret(maximum)) then
                     hasPower = pcall(function() r.power:SetMinMaxValues(0, maximum); r.power:SetValue(value) end)
+                    secretPower = true
                 end
                 local color
                 if type(UnitPowerType) == "function" then
@@ -742,7 +785,9 @@ function m:UpdateUnits(unit)
                 else r.power:SetStatusBarColor(0.25, 0.45, 0.85, 1) end
             end
             r.hasPower = hasPower
-            r.powerText:SetText(powerPercent)
+            if not (secretPower and writePercent(r.powerText, UnitPowerPercent, r.unit, true)) then
+                r.powerText:SetText(powerPercent)
+            end
             local hasThreat = false
             if ns.Opt("healThreat") and type(UnitThreatSituation) == "function" then
                 local okThreat, level = pcall(UnitThreatSituation, r.unit)
@@ -756,6 +801,7 @@ function m:UpdateUnits(unit)
             elseif ok and type(name) == "string" then r.label:SetText(name)
             else r.label:SetText(r.unit) end
             local status = ""
+            local secretHealth = false
             if type(UnitHealth) == "function" and type(UnitHealthMax) == "function" then
                 local healthOK, health = pcall(UnitHealth, r.unit)
                 local maxOK, maximum = pcall(UnitHealthMax, r.unit)
@@ -797,6 +843,7 @@ function m:UpdateUnits(unit)
                     -- Restricted values may be passed straight to status bars,
                     -- but must never be inspected or used in Lua arithmetic.
                     pcall(function() r.bar:SetMinMaxValues(0, maximum); r.bar:SetValue(health) end)
+                    secretHealth = not ns.Opt("healDeficit")
                     r.hasPrediction = false
                     pcall(r.predict.SetValue, r.predict, 0)
                     pcall(r.absorb.SetValue, r.absorb, 0)
@@ -826,7 +873,9 @@ function m:UpdateUnits(unit)
                 local ok, incoming = pcall(UnitHasIncomingResurrection, r.unit)
                 if ok and not ns.Secret(incoming) and incoming then status = "Resurrect" end
             end
-            r.status:SetText(status)
+            if not (status == "" and secretHealth and writePercent(r.status, UnitHealthPercent, r.unit)) then
+                r.status:SetText(status)
+            end
             updateRange(r)
             local dispel = ns.modules.dispel
             local color

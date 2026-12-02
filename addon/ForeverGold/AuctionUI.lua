@@ -758,8 +758,30 @@ function A.OpenItem(r, keepMessage)
         if not listings then
             BUY.message = "The auction house didn't answer. Click the item again."
         end
+        -- An amount asked for before the listings came (A.OpenToBuy): set now,
+        -- as the amount box only goes up to what's listed.
+        if BUY.wantQty and BUY.wantQty.id == r.id then
+            BUY.qty = BUY.wantQty.qty
+        end
+        BUY.wantQty = nil
         A.Refresh()
     end)
+end
+
+-- Opens an item to buy with an amount already filled in, for another
+-- addon's "buy this" (Crafter's Journal's shopping list). The Buy click
+-- stays yours.
+function A.OpenToBuy(id, qty)
+    if not (A.IsShown() and ns.ahOpen and type(id) == "number") then
+        return false
+    end
+    A.SetTab("browse")
+    A.openCategory = nil
+    BUY.category, BUY.deals = nil, nil
+    qty = tonumber(qty)
+    BUY.wantQty = qty and qty > 1 and { id = id, qty = floor(qty) } or nil
+    A.OpenItem({ id = id })
+    return true
 end
 
 ----------------------------------------------------------------------

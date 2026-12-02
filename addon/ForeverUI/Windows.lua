@@ -1092,7 +1092,8 @@ local function refreshProfessionEstimate(page)
     end
 end
 
-local function positionProfessionEstimate(page)
+local positionProfessionEstimate
+function positionProfessionEstimate(page)
     local box, form, cost = page.fuiEstimate, page.SchematicForm, page.fuiCraftCost
     if not box or type(form) ~= "table" then return end
     local anchor
@@ -1101,6 +1102,29 @@ local function positionProfessionEstimate(page)
         if type(part) == "table" and (not part.IsShown or part:IsShown()) then anchor = part; break end
     end
     if not anchor then box:Hide(); if cost then cost:Hide() end; return end
+    local side = anchor
+    -- Auctionator puts its "To Craft / Profit" lines under the reagents too:
+    -- go below them when they are shown, and re-place when it moves them.
+    for _, frame in ipairs({ _G.AuctionatorCraftingInfoProfessionsFrame, _G.AuctionatorCraftingInfoProfessionsOrderFrame }) do
+        if type(frame) == "table" and frame.GetParent and frame:GetParent() == form then
+            if not frame.fuiHooked and frame.HookScript then
+                frame.fuiHooked = true
+                frame:HookScript("OnShow", function() positionProfessionEstimate(page) end)
+                frame:HookScript("OnHide", function() positionProfessionEstimate(page) end)
+                if type(frame.ShowIfRelevant) == "function" then
+                    hooksecurefunc(frame, "ShowIfRelevant", function() positionProfessionEstimate(page) end)
+                end
+            end
+            if frame:IsShown() then anchor = frame end
+        end
+    end
+    local function placeBelow(target, above)
+        target:ClearAllPoints()
+        target:SetPoint("TOP", above, "BOTTOM", 0, -10)
+        target:SetPoint("LEFT", side, "LEFT", 0, 0)
+        target:SetPoint("RIGHT", side, "RIGHT", 0, 0)
+        target:Show()
+    end
     -- Do not cover the controls if an unusually long reagent list fills the
     -- form: the crafting cost goes first, the estimate only if both fit.
     local room = math.huge
@@ -1111,18 +1135,12 @@ local function positionProfessionEstimate(page)
     local below = anchor
     if cost then
         if room < 90 then cost:Hide(); box:Hide(); return end
-        cost:ClearAllPoints()
-        cost:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-        cost:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -10)
-        cost:Show()
+        placeBelow(cost, anchor)
         below = cost
         room = room - 72
     end
     if room < 90 then box:Hide(); return end
-    box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -10)
-    box:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -10)
-    box:Show()
+    placeBelow(box, below)
 end
 
 local function skinProfessionWorkspace(page)
@@ -1655,8 +1673,21 @@ end
 -- entirely owned by the game.
 local LEGACY_POINT_ART = "Interface\\AddOns\\ForeverUI\\Art\\legacy-points-emblem"
 
-local function skinLegacyShield(shield, offsetX)
+-- Each shield has its own number position (x in units; y as a share of the
+-- emblem height, negative = down). Tune per shield from in-game screenshots.
+local LEGACY_NUMBER_POS = {
+    tree = { x = 0, y = -0.04 },       -- big "Legacy Points" shield
+    challenge = { x = 0, y = -0.04 },  -- small shield at the Challenges bar
+    card = { x = -1.5, y = -0.04 },    -- yellow shields on challenge cards; the "1"
+                                       -- glyph inks right, -0.5 showed ~1.5px right
+}
+ns.LEGACY_NUMBER_POS = LEGACY_NUMBER_POS
+
+local function skinLegacyShield(shield, kind)
     if type(shield) ~= "table" then return end
+    local pos = LEGACY_NUMBER_POS[kind] or LEGACY_NUMBER_POS.tree
+    -- Old one-off position logs (2026-11-27), no longer written.
+    if type(ns.db) == "table" then ns.db.legacyDiag, ns.db.legacyParts = nil, nil end
     local icon, points = shield.Icon, shield.Points
     if type(icon) == "table" and icon.SetTexture then
         icon:SetTexture(LEGACY_POINT_ART)
@@ -1666,12 +1697,26 @@ local function skinLegacyShield(shield, offsetX)
         -- The crown sits above the shield's body. Offset relative to the
         -- actual icon height so the small reward shields and the larger
         -- summary shield both center the glyph within the dark area.
-        local height = icon.GetHeight and icon:GetHeight() or nil
-        if ns.Secret(height) or type(height) ~= "number" or height <= 0 then height = 51 end
-        points:ClearAllPoints()
-        points:SetPoint("CENTER", icon, "CENTER", offsetX or -1.5, -height * 0.04)
-        if points.SetJustifyH then points:SetJustifyH("CENTER") end
-        if points.SetJustifyV then points:SetJustifyV("MIDDLE") end
+        points.fuiShieldIcon, points.fuiShieldPos = icon, pos
+        local function place(self)
+            local height = icon.GetHeight and icon:GetHeight() or nil
+            if ns.Secret(height) or type(height) ~= "number" or height <= 0 then height = 51 end
+            self.fuiPlacing = true
+            self:ClearAllPoints()
+            -- No sideways nudge by default; see MODLOG 2026-11-27.
+            self:SetPoint("CENTER", icon, "CENTER", self.fuiShieldPos.x, height * self.fuiShieldPos.y)
+            self.fuiPlacing = false
+            if self.SetJustifyH then self:SetJustifyH("CENTER") end
+            if self.SetJustifyV then self:SetJustifyV("MIDDLE") end
+        end
+        place(points)
+        -- If the game re-places the number, put it back.
+        if not points.fuiPlaceHook and type(hooksecurefunc) == "function" then
+            points.fuiPlaceHook = true
+            hooksecurefunc(points, "SetPoint", function(self)
+                if not self.fuiPlacing then place(self) end
+            end)
+        end
     end
 end
 
@@ -1680,7 +1725,7 @@ local function legacyCard(card)
     for _, key in ipairs({ "Background", "BackgroundTop", "BackgroundMiddle", "BackgroundBottom",
         "TitleBar", "SelectedOverlay" }) do fade(card[key]) end
     if type(card.Icon) == "table" then fade(card.Icon.frame) end
-    skinLegacyShield(card.Shield, -0.5)
+    skinLegacyShield(card.Shield, "card")
     if not card.fuiPanel then ns.Panel(card, { alpha = 0.65, edge = 0.65 }) end
     if card.fuiPanel and type(card.IsSelected) == "function" then
         local ok, selected = pcall(card.IsSelected, card)
@@ -1938,9 +1983,9 @@ local function skinLegacy(frame)
                 end
             end
             local summary = page.LegacyTreePointSummary
-            if type(summary) == "table" then fade(summary.Border); skinLegacyShield(summary.Shield) end
+            if type(summary) == "table" then fade(summary.Border); skinLegacyShield(summary.Shield, "tree") end
             local challengeSummary = page.LegacyChallengePointSummary
-            if type(challengeSummary) == "table" then skinLegacyShield(challengeSummary.Shield) end
+            if type(challengeSummary) == "table" then skinLegacyShield(challengeSummary.Shield, "challenge") end
             local selection = page.LegacyTreeSelectionPanel
             if type(selection) == "table" then
                 for _, button in ipairs(type(selection.treeButtons) == "table" and selection.treeButtons or {}) do
@@ -2003,8 +2048,9 @@ local function skinLegacy(frame)
                 if type(points) == "table" and type(emblem) == "table" and points.ClearAllPoints and points.SetPoint then
                     points:ClearAllPoints()
                     -- The crown occupies the top of the image; the middle
-                    -- of the shield itself sits a little lower.
-                    points:SetPoint("CENTER", emblem, "CENTER", -2, -13)
+                    -- of the shield itself sits a little lower. No sideways
+                    -- shift: -2 put the number ~4px left in game (screenshots).
+                    points:SetPoint("CENTER", emblem, "CENTER", 0, -13)
                     if points.SetJustifyH then points:SetJustifyH("CENTER") end
                 end
             end

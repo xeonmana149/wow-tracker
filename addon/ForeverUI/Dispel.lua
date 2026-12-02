@@ -55,16 +55,53 @@ local function characterKey()
     return realm .. ":" .. name
 end
 
+-- Returns the debuff types on `unit`, and whether any type was hidden from
+-- us. In combat the client hands addons a debuff's type as a secret value,
+-- so it can't be read until combat ends (2026-11-26: "only pings when not in
+-- combat ... should go purple and make the sound as soon as I can decurse").
 local function scan(unit)
-    local found = {}
-    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then return found end
+    local found, hidden, count = {}, false, 0
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then return found, hidden, count end
     for i = 1, 40 do
         local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL")
-        if not ok or ns.Secret(aura) or type(aura) ~= "table" then break end
+        if not ok then hidden = true; break end
+        if aura == nil then break end
+        count = count + 1
+        if ns.Secret(aura) or type(aura) ~= "table" then hidden = true; break end
         local kind = aura.dispelName
-        if not ns.Secret(kind) and type(kind) == "string" and COLOR[kind] then found[kind] = true end
+        if ns.Secret(kind) then
+            hidden = true
+        elseif type(kind) == "string" and COLOR[kind] then
+            found[kind] = true
+        end
     end
-    return found
+    return found, hidden, count
+end
+
+-- The client can still filter for "debuffs you can remove" while their
+-- details are hidden: any aura it returns under such a filter is one of
+-- yours to cure, even if we can't see what it is. Two candidates
+-- (2026-11-26, second pass - "decursive still aint fixed"): the newer
+-- RAID_PLAYER_DISPELLABLE and the long-standing RAID, which on harmful
+-- auras means "ones you can dispel". Each is checked out of combat and
+-- dropped for the session if it disagrees with what we can read.
+local FILTERS = { "HARMFUL|RAID_PLAYER_DISPELLABLE", "HARMFUL|RAID" }
+local function countWith(unit, filter)
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then return nil end
+    local n = 0
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+        if not ok then return nil end
+        if aura == nil then break end
+        n = n + 1
+    end
+    return n
+end
+
+local function inCombat()
+    if type(InCombatLockdown) ~= "function" then return false end
+    local ok, v = pcall(InCombatLockdown)
+    return ok and not ns.Secret(v) and v and true or false
 end
 
 local m = ns.Module("dispel", "Dispel indicators", function(self)
@@ -77,16 +114,212 @@ local m = ns.Module("dispel", "Dispel indicators", function(self)
     self:Refresh()
 end)
 
+-- What we saw, kept in the saved settings so a failure in game can be read
+-- afterwards (ForeverUIDB.dispelDiag, newest last, 40 lines).
+function m:Note(line)
+    if not ns.db then return end
+    ns.db.dispelDiag = ns.db.dispelDiag or {}
+    local list = ns.db.dispelDiag
+    if list[#list] == line then return end
+    list[#list + 1] = line
+    while #list > 40 do table.remove(list, 1) end
+end
+
 function m:Curable(unit)
-    local found, learned = scan(unit), self.spells or {}
+    local found, hidden, count = scan(unit)
+    local learned = self.spells or {}
+    self.filterBad = self.filterBad or {}
+    local readable
     for _, kind in ipairs(TYPES) do
-        if found[kind] and learned[kind] then return kind, COLOR[kind] end
+        if found[kind] and learned[kind] then readable = kind; break end
     end
+    if readable or not next(learned) then return readable, readable and COLOR[readable] end
+    local combat = inCombat()
+    local counts = {}
+    for i, filter in ipairs(FILTERS) do counts[i] = countWith(unit, filter) end
+    if combat or hidden then
+        -- Can't trust what we read: let the client's filters say.
+        local hit
+        for i, filter in ipairs(FILTERS) do
+            if not self.filterBad[filter] and counts[i] and counts[i] > 0 then hit = filter; break end
+        end
+        if hit then
+            local t = GetTime and GetTime() or 0
+            self:Note(string.format("%.0f %s combat=%s debuffs=%d hidden=%s %s=%s %s=%s -> %s",
+                ns.Secret(t) and 0 or t, unit, tostring(combat), count, tostring(hidden),
+                "player", tostring(counts[1]), "raid", tostring(counts[2]), hit and "DISPEL" or "nothing"))
+        end
+        if hit then return "Debuff", COLOR.Curse end
+        return nil
+    end
+    -- Out of combat, everything readable: nothing here is yours to cure, so
+    -- a filter that returns something is wrong on this client.
+    for i, filter in ipairs(FILTERS) do
+        if not self.filterBad[filter] and (counts[i] == nil or counts[i] > 0) then
+            self.filterBad[filter] = true
+            local kinds = {}
+            for kind in pairs(found) do kinds[#kinds + 1] = kind end
+            self:Note(string.format("dropped %s: %s on %s (types: %s)", filter,
+                counts[i] == nil and "errored" or (counts[i] .. " hits"), unit, table.concat(kinds, ",")))
+        end
+    end
+    return nil
 end
 
 function m:Scan(unit)
-    return scan(unit)
+    return (scan(unit))
 end
+
+-- The alert sound, at most once a second, whichever path saw the debuff.
+function m:Alert()
+    if not (self.holder and self.holder:IsShown() and ns.Opt("dispelSound") and type(PlaySoundFile) == "function") then
+        return
+    end
+    local now = GetTime and GetTime()
+    if not ns.Secret(now) and type(now) == "number" and (not self.lastAlert or now - self.lastAlert >= 1) then
+        self.lastAlert = now
+        -- Master, not SFX: in a busy fight the effects channel can drop a
+        -- sound when it runs out of voices.
+        pcall(PlaySoundFile, ALERT, "Master")
+    end
+end
+
+-- The sound rings when the purple square appears (2026-12-01: "the sound
+-- doesnt sync up when the decurse goes purple"). It used to ring when the
+-- square's pulse started, but the pulse loops forever, so after the first
+-- debuff it never started again and later debuffs were silent until the
+-- out-of-combat check caught up. Hiding stops the pulse so it restarts too.
+function m:WireNativeAlert(button, ag)
+    button:HookScript("OnShow", function()
+        if ag and ag.Stop then ag:Stop(); ag:Play() end
+        self:Alert()
+    end)
+    button:HookScript("OnHide", function()
+        if ag and ag.Stop then ag:Stop() end
+    end)
+end
+
+----------------------------------------------------------------------
+-- In combat (2026-12-01: "decursive still doesnt go purple or make sound
+-- till I get out of combat"). The log showed this client refuses every
+-- aura lookup from addons in combat, filters included. Blizzard's own aura
+-- container still works: it's told the unit and the filter "HARMFUL|RAID"
+-- (debuffs you can dispel) and shows its button itself, in combat too. Each
+-- square gets one, drawn as a pulsing purple square over it; the alert
+-- sound rides on the animation Blizzard plays when that button appears.
+----------------------------------------------------------------------
+
+-- A bright yellow outline around a square that has something to dispel
+-- (2026-12-01: "add like a bright yellow outline highlight to make it stand
+-- out more"): 2 px, half outside the square, steady (only the fill pulses).
+local OUTLINE = { 1, 0.92, 0.1, 1 }
+local function addOutline(frame, owner)
+    owner = owner or frame
+    local edges = {}
+    local function edge(p1, p2, w, h)
+        local t = owner:CreateTexture(nil, "OVERLAY", nil, 7)
+        t:SetColorTexture(OUTLINE[1], OUTLINE[2], OUTLINE[3], OUTLINE[4])
+        t:SetPoint(p1[1], frame, p1[2], p1[3], p1[4])
+        t:SetPoint(p2[1], frame, p2[2], p2[3], p2[4])
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+        edges[#edges + 1] = t
+    end
+    edge({ "TOPLEFT", "TOPLEFT", -1, 1 }, { "TOPRIGHT", "TOPRIGHT", 1, 1 }, nil, 2)
+    edge({ "BOTTOMLEFT", "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", "BOTTOMRIGHT", 1, -1 }, nil, 2)
+    edge({ "TOPLEFT", "TOPLEFT", -1, 1 }, { "BOTTOMLEFT", "BOTTOMLEFT", -1, -1 }, 2, nil)
+    edge({ "TOPRIGHT", "TOPRIGHT", 1, 1 }, { "BOTTOMRIGHT", "BOTTOMRIGHT", 1, -1 }, 2, nil)
+    return {
+        SetShown = function(_, on) for _, t in ipairs(edges) do t:SetShown(on and true or false) end end,
+        edges = edges,
+    }
+end
+m.AddOutline = addOutline
+
+local NATIVE_FILTER = "HARMFUL|RAID"
+
+function m:NativeReady()
+    if self.nativeReady ~= nil then return self.nativeReady end
+    if inCombat() then return false end
+    self.nativeReady = false
+    if not (C_XMLUtil and type(C_XMLUtil.GetTemplateInfo) == "function") then return false end
+    local ok, info = pcall(C_XMLUtil.GetTemplateInfo, "CustomAuraContainerTemplate")
+    if not (ok and info) and C_AddOns and type(C_AddOns.LoadAddOn) == "function" then
+        pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
+        ok, info = pcall(C_XMLUtil.GetTemplateInfo, "CustomAuraContainerTemplate")
+    end
+    self.nativeReady = (ok and info) and true or false
+    if not self.nativeReady then self:Note("native: no aura container template on this client") end
+    return self.nativeReady
+end
+
+function m:AddNative(r, parent)
+    if r.native ~= nil or inCombat() or not self:NativeReady() then return end
+    r.native = false
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+    if not ok or not c then
+        self:Note("native: container failed: " .. tostring(c))
+        return
+    end
+    pcall(c.EnableMouse, c, false)
+    if c.SetAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy then
+        pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None)
+    end
+    c:SetAllPoints(r)
+    c:SetFrameLevel(r:GetFrameLevel() + 3)
+    local mod = self
+    local okSlot, err = pcall(c.AddAuraSlot, c, "Dispel", NATIVE_FILTER, {
+        initializeFrame = function(button)
+            button:EnableMouse(false)
+            button:SetAllPoints(c)
+            local t = button:CreateTexture(nil, "OVERLAY", nil, 7)
+            t:SetAllPoints(button)
+            t:SetColorTexture(0.56, 0.28, 0.76, 0.95)
+            -- Shown and hidden with the button itself, in combat too.
+            button.fuiOutline = addOutline(button)
+            local ag = t:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1)
+            a:SetToAlpha(0.35)
+            a:SetDuration(0.6)
+            ag:SetScript("OnPlay", function()
+                if not mod.nativeHeard then
+                    mod.nativeHeard = true
+                    mod:Note("native: alert fired (" .. tostring(r.unit) .. ")")
+                end
+            end)
+            mod:WireNativeAlert(button, ag)
+            if button.AddAuraShownAnimation then button:AddAuraShownAnimation(ag) else ag:Play() end
+            if button:IsShown() then mod:Alert() end
+            r.nativeButton = button
+        end,
+    })
+    if not okSlot or not r.nativeButton then
+        self:Note("native: slot failed: " .. tostring(err))
+        c:Hide()
+        return
+    end
+    c:SetUnit(r.unit)
+    if c.SetEnabled then c:SetEnabled(true) end
+    c:Show()
+    if c.UpdateAllAuras then pcall(c.UpdateAllAuras, c) end
+    r.native = c
+    if not self.nativeNoted then
+        self.nativeNoted = true
+        self:Note("native: dispel containers on")
+    end
+end
+
+-- The native squares follow party or raid like the secure ones (plain
+-- frames, so this works in combat too).
+function m:UpdateVis()
+    if not self.partyVis then return end
+    local raid = IsInRaid and IsInRaid() and true or false
+    self.partyVis:SetShown(not raid)
+    self.raidVis:SetShown(raid)
+end
+
 
 local function row(parent, unit, column, line)
     local r = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
@@ -107,6 +340,8 @@ local function row(parent, unit, column, line)
     r.flash:SetPoint("BOTTOMRIGHT", r.icon, "BOTTOMRIGHT")
     r.flash:SetColorTexture(0.87, 0.55, 1, 0.65)
     r.flash:Hide()
+    r.outline = addOutline(r)
+    r.outline:SetShown(false)
     r.hover = r:CreateTexture(nil, "HIGHLIGHT")
     r.hover:SetPoint("TOPLEFT", 1, -1)
     r.hover:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -117,7 +352,11 @@ local function row(parent, unit, column, line)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         local name = UnitName(self.unit)
         GameTooltip:SetText(not ns.Secret(name) and name or self.unit, 1, 0.82, 0)
-        if self.activeKind then GameTooltip:AddLine("Can dispel: " .. self.activeKind, 1, 1, 1) end
+        if self.activeKind == "Debuff" then
+            GameTooltip:AddLine("Has a debuff you can dispel", 1, 1, 1)
+        elseif self.activeKind then
+            GameTooltip:AddLine("Can dispel: " .. self.activeKind, 1, 1, 1)
+        end
         if not self.actions or #self.actions == 0 then
             GameTooltip:AddLine("No supported dispel spell available on this character.", 0.7, 0.7, 0.7, true)
         end
@@ -182,8 +421,14 @@ function m:Build()
         self.rows[#self.rows + 1] = row(party, i == 0 and "player" or "party" .. i, i, 0)
     end
     for i = 1, 40 do
-        self.rows[#self.rows + 1] = row(raid, "raid" .. i, (i - 1) % 5, math.floor((i - 1) / 5))
+        local r = row(raid, "raid" .. i, (i - 1) % 5, math.floor((i - 1) / 5))
+        r.inRaid = true
+        self.rows[#self.rows + 1] = r
     end
+    self.partyVis = CreateFrame("Frame", nil, f)
+    self.partyVis:SetAllPoints(f)
+    self.raidVis = CreateFrame("Frame", nil, f)
+    self.raidVis:SetAllPoints(f)
     if not ns.db.compactDispelV1 then ns.db.opts.healDispelButtons = false; ns.db.compactDispelV1 = true end
     self:AttachHealing()
 end
@@ -197,18 +442,12 @@ function m:UpdateAuras(unit)
             r.activeKind = kind
             r.icon:SetColorTexture(0.56, 0.28, 0.76, kind and 0.85 or 0)
             r.flash:SetShown(kind ~= nil)
+            if r.outline then r.outline:SetShown(kind ~= nil) end
         end
     end
     self.hasCurable = false
     for _, r in ipairs(self.rows) do if r.activeKind then self.hasCurable = true; break end end
-    if newlyCurable and self.holder and self.holder:IsShown() and ns.Opt("dispelSound")
-        and type(PlaySoundFile) == "function" then
-        local now = GetTime and GetTime()
-        if not ns.Secret(now) and type(now) == "number" and (not self.lastAlert or now - self.lastAlert >= 1) then
-            self.lastAlert = now
-            pcall(PlaySoundFile, ALERT, "SFX")
-        end
-    end
+    if newlyCurable then self:Alert() end
 end
 
 function m:UpdateFlash(elapsed)
@@ -221,6 +460,7 @@ function m:UpdateFlash(elapsed)
 end
 
 function m:Refresh()
+    self:UpdateVis()
     if InCombatLockdown and InCombatLockdown() then
         self:UpdateAuras()
         return
@@ -246,6 +486,10 @@ function m:Refresh()
     local key = characterKey()
     local hidden = key and ns.db.dispelHidden and ns.db.dispelHidden[key]
     self.holder:SetShown(not hidden)
+    for _, r in ipairs(self.rows) do
+        self:AddNative(r, r.inRaid and self.raidVis or self.partyVis)
+    end
+    self:UpdateVis()
     self:UpdateAuras()
 end
 

@@ -82,6 +82,10 @@ function G:Instances()
     end)
     return list
 end
+-- Optional lead-ins (Trouble in the Deeps): their follow-up can be picked up
+-- without them, so they only count towards a dungeon's quests once done
+-- (2026-11-29, Blackfathom showed 7/8 with every required quest done).
+G.OPTIONAL_LEADINS = { [6562] = true }
 function G:QuestProgress(dungeon)
     local tracker = ns.DungeonQuestTracker
     local quests = tracker and tracker:Quests(dungeon) or dungeon and dungeon.quests or {}
@@ -90,13 +94,59 @@ function G:QuestProgress(dungeon)
         local id = tonumber(q.id)
         local applicable = not tracker or tracker:QuestVisible(q)
         if id and id > 0 and applicable and not seen[id] then
-            seen[id] = true; total = total + 1
+            seen[id] = true
             local status = questStatus(q)
-            if status == "Completed" then done = done + 1 elseif status == "Unknown" then unknown = true end
+            if not (G.OPTIONAL_LEADINS[id] and status ~= "Completed") then
+                total = total + 1
+                if status == "Completed" then done = done + 1 elseif status == "Unknown" then unknown = true end
+            end
         end
     end
     return done, total, unknown
 end
+-- Whether this character has run a dungeon (2026-11-27, green tick on the
+-- card): a boss kill there. WoW Forever Tracker logs every boss kill per
+-- character with the instance name (WFTSyncDB.bossGroups, read only), so
+-- runs from before this are counted too; Forever UI also notes kills
+-- itself (ENCOUNTER_END) in ns.db.dungeonRuns in case that addon is off.
+local function runKey()
+    return safe(UnitGUID, "player") or safe(UnitName, "player") or "unknown"
+end
+function G:HasRun(d)
+    if not d then return false end
+    local own = ns.db and ns.db.dungeonRuns and ns.db.dungeonRuns[runKey()]
+    if type(own) == "table" and own[d.key] then return true end
+    local groups = type(WFTSyncDB) == "table" and WFTSyncDB.bossGroups
+    if type(groups) ~= "table" then return false end
+    for _, g in ipairs(groups) do
+        local where = type(g) == "table" and g.where
+        if type(where) == "string" and (where == d.name or (d.short and where == d.short)) then return true end
+    end
+    return false
+end
+-- Run, and every quest for it done (none to do counts as done).
+function G:Finished(d)
+    if not self:HasRun(d) then return false end
+    local done, total, unknown = self:QuestProgress(d)
+    return not unknown and done == total
+end
+ns.OnOptional("ENCOUNTER_END", function(_, _, _, _, _, success)
+    if success ~= 1 and success ~= true then return end
+    local okI, inside, kind = pcall(IsInInstance)
+    if not okI or ns.Secret(inside) or not inside or (kind ~= "party" and kind ~= "raid") then return end
+    local name = safe(GetInstanceInfo)
+    if type(name) ~= "string" then return end
+    for _, d in ipairs(G:Instances() or {}) do
+        if d.name == name or d.short == name then
+            ns.db.dungeonRuns = ns.db.dungeonRuns or {}
+            local key = runKey()
+            ns.db.dungeonRuns[key] = ns.db.dungeonRuns[key] or {}
+            ns.db.dungeonRuns[key][d.key] = true
+            return
+        end
+    end
+end)
+
 function G:SelectDungeon(d)
     self.dungeon, self.entry, self.entryOffset, self.lootOffset = d, nil, 0, 0
     self.mapFloor, self.mapDungeon = 1, d
@@ -253,9 +303,9 @@ function G:QuestRows(dungeon)
             local first = chain[1].id
             rows[#rows + 1] = { quest = chain[1], chain = #chain > 1 and chain or nil, root = first, depth = 0,
                 chainIndex = #chain > 1 and 1 or nil, chainLength = #chain > 1 and #chain or nil,
-                optionalLeadIn = tonumber(first) == 6562 }
+                optionalLeadIn = G.OPTIONAL_LEADINS[tonumber(first)] or false }
             if #chain > 1 and self.chainOpen[first] then
-                for i = 2, #chain do rows[#rows + 1] = { quest = chain[i], root = first, depth = 1, chainIndex = i, chainLength = #chain, optionalLeadIn = tonumber(first) == 6562 } end
+                for i = 2, #chain do rows[#rows + 1] = { quest = chain[i], root = first, depth = 1, chainIndex = i, chainLength = #chain, optionalLeadIn = G.OPTIONAL_LEADINS[tonumber(first)] or false } end
             end
         end
         return rows
@@ -397,6 +447,7 @@ function G:Render()
             card.level:SetText("Level " .. tostring(d.level or "?"))
             local done, total, unknown = self:QuestProgress(d)
             card.count:SetText(total > 0 and ((unknown and "?" or done) .. "/" .. total .. " quests") or "")
+            card.tick:SetShown(self:Finished(d))
         end
     end
     if overview then return end
@@ -532,6 +583,9 @@ function G:Build()
         card.name = text(card, 14, ns.C.bright, "TOPLEFT", 10, -9, 300)
         card.count = text(card, 10, ns.C.text, "TOPRIGHT", -10, -10, 125); card.count:SetJustifyH("RIGHT")
         card.level = text(card, 10, ns.C.text, "BOTTOMLEFT", 10, 6, 200)
+        -- Green tick: run, and all its quests done (G:Finished).
+        card.tick = card:CreateTexture(nil, "OVERLAY", nil, 2); card.tick:SetSize(22, 22)
+        card.tick:SetPoint("BOTTOMRIGHT", -8, 1); card.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready"); card.tick:Hide()
         card:SetScript("OnClick", function(self) if self.value then G:SelectDungeon(self.value) end end); list.rows[i] = card
     end
     list.scrollbar = ns.ListScrollbar(list, function(offset) G.instanceOffset = offset; G:Render() end)

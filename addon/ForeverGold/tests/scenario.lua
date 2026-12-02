@@ -3384,7 +3384,7 @@ do
     check(not MB.Busy() and stacksOn() == 0 and not anyLocked() and s.status == "planned", "Stop takes the attachments back off")
     MB.ClearShipments()
     -- Collecting while a send waits for its click (auto-send on opening the
-    -- mailbox): the send steps aside, the mail is collected, the send carries on.
+    -- mailbox): collecting cancels the send; what's left stays for Resume.
     do
         local oldInbox = M.inbox
         bags({ { LINEN, 20 }, { LINEN, 15 }, { LINEN, 5 } })
@@ -3400,13 +3400,21 @@ do
         M.advance(5)
         check(MB.BagCount(BAR) == 3, "the mail's items were collected")
         M.advance(1)
-        check(MB.Busy() == "send" and ship.status == "ready" and sends() == sentBefore,
-            "then the send is ready again, still waiting for its click")
-        MB.Stop(); MB.ClearShipments()
+        check(not MB.Busy() and ship.status == "planned" and sends() == sentBefore and MB.CanResume(),
+            "the send stays cancelled, nothing sent, and Resume can carry on")
+        MB.ClearShipments()
+        -- A mail already with the server: the collect waits for its answer.
+        M.inbox = { { sender = "Auction House", subject = "Auction won: Copper Bar", items = { { BAR, 2 } } } }
+        M.fire("MAIL_INBOX_UPDATE"); M.advance(1)
+        local barsBefore = MB.BagCount(BAR)
         MB.StartSend(MB.PlanRules()); M.advance(0.3)
         MB.SendNext()
-        check(not MB.CollectAll(), "but not while a sent mail waits for the server")
-        M.advance(2)
+        local sentNow = sends()
+        check(MB.Busy() == "send" and MB.Q.op and MB.CollectAll() and MB.Busy() == "send",
+            "collect while a sent mail waits for the server: accepted, waits")
+        M.advance(8)
+        check(sends() == sentNow and MB.BagCount(BAR) == barsBefore + 2 and not MB.Busy(),
+            "then sending stops and the mail is collected: " .. tostring(MB.status.text))
         MB.ClearShipments()
         M.inbox = oldInbox
         M.fire("MAIL_INBOX_UPDATE"); M.advance(1)
@@ -4758,6 +4766,52 @@ do
     M.guild = nil
     M.bags = savedBags
     M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
+end
+
+-- Crafter's Journal beside our auction window (Crafters.lua)
+do
+    out("")
+    out("== Crafter's Journal on our auction house")
+    local AH = AuctionHouseFrame
+    local cj = { searched = {}, bought = {} }
+    function cj:SearchAuction(id) self.searched[#self.searched + 1] = id end
+    function cj:OpenAuctionBuy(id, qty) self.bought[#self.bought + 1] = { id, qty } end
+    function cj:GetItemData(id) return id == 2770 and "Copper Ore" or nil end
+    function cj:PlaceShoppingMini()
+        local mini = CraftersJournalShoppingMini
+        mini:ClearAllPoints()
+        mini:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 2, -12)
+    end
+    CraftersJournal = cj
+    local button = CreateFrame("Button", "CraftersJournalAHButton", AH)
+    button:SetPoint("BOTTOMRIGHT", AH, "BOTTOMRIGHT", 0, 2)
+    local mini = CreateFrame("Frame", "CraftersJournalShoppingMini", AH)
+    cj.ahListButton = CreateFrame("Button", nil, AH)
+    cj.ahListButton:SetPoint("RIGHT", button, "LEFT", -4, 0)
+
+    M.fire("AUCTION_HOUSE_SHOW"); M.advance(1)
+    local win = ForeverGoldAuctionFrame
+    cj:PlaceShoppingMini()
+    local _, rel = mini:GetPoint(1)
+    local _, brel = button:GetPoint(1)
+    check(ns.AuctionUI.IsShown() and button:GetParent() == win and mini:GetParent() == win and cj.ahListButton:GetParent() == win,
+        "its button, list button and shopping panel move onto our auction window")
+    check(rel == win and brel == win, "and are placed against ours, even when it places them again")
+    local _, lrel = cj.ahListButton:GetPoint(1)
+    check(lrel == button, "a piece placed against its own button stays that way")
+
+    cj:SearchAuction(2770)
+    check(#cj.searched == 0 and win.browse.search:GetText() == "Copper Ore", "its item search fills our search box")
+    cj:OpenAuctionBuy(2770, 12)
+    check(#cj.bought == 0, "its buy-this-material opens the item in our window")
+
+    ns.AuctionUI.UseBlizzard(); M.advance(1)
+    check(button:GetParent() == AH and mini:GetParent() == AH, "back on the game's window when you switch to it")
+    cj:SearchAuction(2770)
+    check(#cj.searched == 1, "and its search goes to the game's window then")
+    ns.AuctionUI.UseOurs(); M.advance(1)
+    M.fire("AUCTION_HOUSE_CLOSED"); M.advance(1)
+    CraftersJournal = nil
 end
 
 -- Walking away closes the mailbox, auction house and bank (Reach.lua)

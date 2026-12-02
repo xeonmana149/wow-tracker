@@ -5,6 +5,7 @@ M.knownEvents.BANKFRAME_CLOSED = true
 M.knownEvents.UPDATE_MOUSEOVER_UNIT = true
 M.knownEvents.QUEST_DETAIL = true
 M.knownEvents.QUEST_PROGRESS = true
+M.knownEvents.ENCOUNTER_END = true
 M.knownEvents.TRAINER_SHOW = true
 M.knownEvents.TRAINER_UPDATE = true
 M.knownEvents.TRAINER_CLOSED = true
@@ -13,6 +14,7 @@ M.knownEvents.CRAFT_SHOW = true
 M.knownEvents.CRAFT_UPDATE = true
 M.knownEvents.GOSSIP_SHOW = true
 M.knownEvents.QUEST_GREETING = true
+M.knownEvents.CHAT_MSG_ADDON = true
 M.cvars = { nameplateShowEnemies = "1", nameplateShowFriends = "0", nameplateMotion = "1", nameplateGlobalScale = "1" }
 C_CVar = {
     GetCVar = function(name) return M.cvars[name] end,

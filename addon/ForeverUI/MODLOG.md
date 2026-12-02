@@ -1,5 +1,414 @@
 # Forever UI continuation
 
+## 2026-12-01 - Blessings bar rides out blips (Claude)
+
+- Blessings.lua: "sometimes my pallypower randomly goes red and changed to devotion aura nad like seal of righteousness for a second or two". For a moment the game sometimes answers nothing (your name, your spells, icons, your auras), and the bar showed that as an unknown paladin (given Devotion), the stand-in seal icon, and red "off".
+- Now it keeps the last good answer: your own name (unitName("player")), your known spells (B.Mine, also always in combat), spell icons, and the group list when it comes back without you.
+- The aura button only goes red once your aura has been off for 1.5 s (B.AURA_OFF_GRACE); until then it stays green and a click casts nothing, so a blip can't make a click turn the aura off.
+- tests/scenario.lua: checks for each of these.
+
+## 2026-12-01 - Dispel sound rings when the square goes purple (Claude)
+
+- Dispel.lua: the in-combat purple square rang its sound when its pulse animation started, but the pulse loops forever, so after the first debuff later ones were silent until the out-of-combat check caught up. The sound now rings when the square appears (OnShow), and hiding stops the pulse so it restarts. New m:WireNativeAlert(button, ag).
+- The alert plays on the Master channel instead of SFX, so a busy fight can't drop it.
+- tests/scenario.lua: channel check updated; new check that the alert rings each time the square appears.
+
+## 2026-12-01 - Dispel squares: yellow outline (Claude)
+
+- User: "to the purple decursive thing add like a bright yellow outline
+  highlight to make it stand out more". `Dispel.lua`: `addOutline` draws a
+  steady 2 px bright yellow (1, 0.92, 0.1) frame, half outside the square,
+  on both paths: the out-of-combat square (`r.outline`, shown with
+  `r.flash`) and the in-combat native aura button (`button.fuiOutline`,
+  shown and hidden with the button). Only the purple fill pulses.
+  Tests: outline shows on the affected square only and clears with it.
+
+## 2026-12-01 - Loot feed (Claude)
+
+- User: fast loot is on but wants "a popup of the items I picked up like even
+  just scrolling text", built into Forever UI. New `LootFeed.lua` (module
+  `lootfeed`, on by default, movable as "Loot feed", default bottom right):
+  up to 6 lines, newest at the bottom, icon + quality-coloured name + xN,
+  each held 5 s then fading over 1 s; the same item within 3 s adds to its
+  line; hover shows the item tooltip (and keeps it up). Source:
+  CHAT_MSG_LOOT parsed with the client's LOOT_ITEM_*_SELF formats (others'
+  loot ignored); if a message is secret, the next BAG_UPDATE_DELAYED diffs
+  the bags instead. Money: PLAYER_MONEY gains within 2 s of a loot event.
+  `/fui loot` shows samples. Mock learned CHAT_MSG_LOOT. Tests added.
+- Installed (Core/toc kept at 0.2.0); previous copies in
+  `output/forever-ui-backups/2026-12-01-loot-feed/installed`.
+
+## 2026-12-01 - Blessings: per-person pop-out, aura never toggles off; dispels via native aura slots (Claude)
+
+- User: blessings "doesnt seperate them", the aura button turns the aura off,
+  and the aura goes black in combat. Class rows now pop out one bar per
+  person on hover (`B.ShowPeople`/`B.HidePeople`, `ForeverUIBlessingPerson<n>`,
+  out of combat only, closed on PLAYER_REGEN_DISABLED): green/red, time left,
+  click = single blessing on that person. MyRows rows carry `people`.
+  Aura: while it's on, type1 is cleared (and PostClick clears it after a
+  cast); `B.auraOn` remembers the last readable state plus your own aura
+  casts (UNIT_SPELLCAST_SUCCEEDED), so in combat it stays green. Tests added.
+- User: dispel squares still only purple/sound out of combat. dispelDiag
+  showed every C_UnitAuras lookup erroring in combat, filters too. Each
+  square now also gets a Blizzard AuraContainer (CustomAuraContainerTemplate,
+  slot "Dispel", filter `HARMFUL|RAID`) parented to plain party/raid frames
+  (`m:UpdateVis`); its button shows a pulsing purple square, and the alert
+  (`m:Alert`, 1 s throttle) rides on AddAuraShownAnimation's OnPlay. Notes
+  "native: ..." go to dispelDiag; combat "nothing" lines no longer logged.
+  Not checked in game: that OnPlay fires (sound) in combat.
+- Installed; previous copies in
+  `output/forever-ui-backups/2026-12-01-blessings-dispel/installed`.
+
+## 2026-11-29 - Instance Guide: optional lead-ins don't hold the count back (Claude)
+
+- User: Blackfathom showed 7/8 with "Trouble in the Deeps" (optional lead-in,
+  6562) not done but its follow-up done. `G.OPTIONAL_LEADINS` (just 6562);
+  `G:QuestProgress` counts one only once it's completed, so the card reads
+  7/7 and the green tick can show. QuestRows uses the same table for the
+  "Optional lead-in" label. Test in scenario.lua. Installed.
+
+## 2026-11-27 - Instance Guide: green tick on finished dungeons (Claude)
+
+- User: green tick at the bottom right of a card's art "when dungeon has been
+  run and all quests completed". `G:HasRun` = a boss kill there: WoW Forever
+  Tracker's per-character WFTSyncDB.bossGroups (`where` = instance name, read
+  only, so earlier runs count) or Forever UI's own ns.db.dungeonRuns, noted on
+  ENCOUNTER_END (OnOptional). `G:Finished` = run and done == total, nothing
+  unknown (no quests counts as done). Tick: ReadyCheck-Ready, 22px. Tests added.
+
+## 2026-11-27 - Blessing bars long like PallyPower (Claude)
+
+- User: "make the pallypower bar longer like actual pallypower so I can see
+  the colour properly". Rows are 96x24 (was 28x28 squares): icon at the left,
+  count/timer inside at the right, stronger red/green tint across the bar.
+  Still no name text. B.ROW_W exposed; test updated.
+
+## 2026-11-27 - Damage meter taint: removed Open Damage Done in instances (Claude)
+
+- User error: DamageMeterEntry.lua:535 "attempt to compare field 'specIconID'
+  (a secret number value, while execution tainted by 'ForeverUI')", x102.
+  `instanceEntry` called DamageMeter's own Lua (SetSessionWindowDamageMeterType,
+  SetSessionWindowMinimized, Show) on dungeon entry, storing tainted state in
+  the meter. Now it only calls C_DamageMeter.ResetAllCombatSessions. The
+  meterInstanceOpen option was removed from Options. Never call DamageMeter
+  Lua methods that change its state. Tests updated.
+
+## 2026-11-27 - Apply blessing no longer renews blessings still on (Claude)
+
+- User: "make my pally power not reapply buffs to players I already have
+  buffed". `B.NextCast` had a second pass that recast any blessing under
+  `B.SOON` (2 min) left on people who still had it. It now only casts on
+  rows with someone missing it; the gold timer still warns, and an expired
+  blessing becomes missing. Tooltip and test updated.
+
+## 2026-11-27 — Talent rank 1 (Seal of Command) in low ranks and trainer (Claude)
+
+- User: Seal of Command wasn't upgraded or offered. Its rank 1 (20375) comes
+  from the talent and isn't in `TRAINER_SPELLS` (ranks 2-5 are), so the bar
+  spell matched nothing. `BuildLowRanks` now names/ranks unknown bar spells
+  via the game (`gameSpellRank`: GetSpellName + subtext "Rank n") and
+  compares against the best trained rank. The trainer list's talent rule
+  also counts "you know it by name" (`knowsByName`) for rank > 1, since
+  rank 1 isn't in the data. Tests added.
+
+## 2026-11-27 — "Low spell ranks" prompt with Update all (Claude)
+
+- User: the low-rank feature should be its own window, "exactly like" the
+  OneForAll prompt, and update the buttons itself. `Trainer.lua` now has
+  `trainer:RankPrompt/FillRankPrompt/CheckLowRanks/UpgradeAll/UpgradeEntry`
+  (ported from OneForAll UI/LowRank.lua, our panel/button style): title
+  "Low spell ranks", a row per spell "Rank x > Rank y (n buttons)" with Keep,
+  Later and Update all (pickup new rank + PlaceAction per slot, old rank off
+  the cursor, verified by GetActionInfo). `NotifyLowRanks` opens it instead
+  of the trainer window. Waits for combat to end; refreshes on
+  ACTIONBAR_SLOT_CHANGED while open.
+- Why it never appeared: the check waits until the trainer closes, and
+  `trainerOpen` only cleared on TRAINER_CLOSED. Now also on
+  ClassTrainerFrame OnHide and PLAYER_INTERACTION_MANAGER_FRAME_HIDE
+  (trainer type). The lowRankDiag log is removed again. Tests added.
+
+## 2026-11-27 — Low-rank check logs what it sees (Claude)
+
+- User: the low-rank prompt didn't appear after training. Option is on and
+  nothing is kept. `BuildLowRanks` now writes `ForeverUIDB.lowRankDiag`
+  (rows found, class, and up to 40 bar spells: slot=id, name, rank, best
+  known rank) to tell "game already upgraded the bars" from "ids don't match
+  the trainer data". Temporary; remove once explained.
+
+## 2026-11-27 — Trainer: higher talent ranks aren't "Talent required" (Claude)
+
+- User (level 33 paladin): Seal of Command Rank 2 sat under a red "Level 30"
+  as "Talent required" though the trainer sells it. The data flags every rank
+  of a talent spell; only rank 1 needs the talent. `trainer:BuildList` clears
+  `talent` for your own class when you know any rank of that spell, so it
+  lands in "Available now". Test added.
+
+## 2026-11-27 — Blessing timers beside the icons (Claude)
+
+- User: timers hard to read; put them beside the icons, better colour.
+  `r.count` now sits LEFT of the square's right edge +4, 11pt OUTLINE.
+  Colours: time left near-white, under 2 min (`B.SOON`) gold, missing
+  counts red (Apply too).
+
+## 2026-11-27 — Blessings bar: icon-only squares (Claude)
+
+- User: "shrink this and remove text, icons are enough". `ROW_W, ROW_H`
+  = 28 (was 170 x 26): every button is a square with a centred 22px icon.
+  Labels hidden (still set, for tooltips/tests). Kept a small 8pt
+  count/timer in the icon's bottom-right (missing "x/y" or time left) and
+  a 2px class-colour stripe under class/person icons. Aura "off" text
+  hidden (red tint says it). Gear moved above the bar, left of the lock
+  grip, with its own panel. Status tint unchanged. Test updated.
+
+## 2026-11-27 — Legacy numbers confirmed; diagnostics removed (Claude)
+
+- User confirmed the yellow card numbers are centred. Removed the legacy
+  position logging (`logLegacyCard`, parts log, timed diag); the saved
+  `legacyDiag`/`legacyParts` keys are cleared on next use. Kept
+  `LEGACY_NUMBER_POS` and the SetPoint re-place hook.
+
+## 2026-11-27 — Blessing bar status colours; card number nudge (Claude)
+
+- User: colour the blessings bar like PallyPower, red = not active, green =
+  active. `makeRow` adds `r.tint` (BACKGROUND -6, above the panel bg);
+  `B.Tint(r, "on"|"off"|nil)` with `B.TINT`. Aura: green when your aura is
+  up, red when off. Apply: red while anyone is missing a blessing, green
+  otherwise. Class/person rows: red if anyone's missing it, else green.
+  Tests added (scratch `bless_block.lua` is stale; tests edited in place).
+- Legacy: the log showed the yellow card numbers are `Shield.Points` at icon
+  centre -0.5; the art is centred in its image (rim centre 127.5/256), so the
+  ~1.5px right is the "1" glyph's ink. Card x now -1.5.
+
+## 2026-11-27 — Real cause of the off-centre Legacy number (Claude)
+
+- The big "Legacy Points" shield is the RewardTrackPage emblem
+  (`page.Icon`/`page.Points`), placed in `skinLegacy`, not
+  `skinLegacyShield`: its -2 sideways shift was the ~4px seen in every
+  screenshot. Now 0 (y -13 kept). Test added.
+- `skinLegacyShield` never ran in game (no `Shield` on those frames; the
+  parts log stayed empty), so the yellow challenge-card shields are the
+  game's own. Measured: their number sits ~1.5px right. `logLegacyCard`
+  writes one card's keys/types/centres to `ForeverUIDB.legacyParts.cardKeys`
+  so the number can be placed next.
+
+## 2026-11-27 — Compact chat input label (Claude)
+
+- User: make the "[1. General - Stonetalon Mou..." label in the chat input
+  a lot smaller so there's room to type. `Chat.lua` `compactHeader`
+  (`ns.CompactChatHeader`): header and suffix font 9, drops " - Zone" from
+  numbered channels ("[1. General]"), then resets the text insets to
+  15 + label width like the game does. Hooked on `ChatEdit_UpdateHeader`
+  and the edit box's `UpdateHeader`. Tests added.
+- Legacy shields: `ForeverUIDB.legacyParts[kind]` now logs each shield's
+  keys/regions straight away (the timed log never ran: likely no
+  `Shield.Points` in game).
+
+## 2026-11-27 — Legacy shield number: re-place + per-shield log (Claude)
+
+- Offset 0 changed nothing in game (big Tree summary number still ~4px
+  left); the small Challenges shield is centred. Suspect the game re-places
+  the big one, or its visible number isn't `Shield.Points`.
+- `skinLegacyShield` re-applies its anchor whenever `Points:SetPoint` is
+  called by anyone else, and 1 s later writes `ForeverUIDB.legacyDiag[iconWidth]`:
+  icon/number centres, the number's anchor, and every FontString (text@centreX,
+  `*` = Points) in the shield's parent. Test covers the re-place.
+- User: the yellow card shields are slightly off too, and each shield should
+  have its own position. `LEGACY_NUMBER_POS` holds x/y per kind (`tree`,
+  `challenge`, `card`); `skinLegacyShield(shield, kind)`. Diag keyed by kind.
+
+## 2026-11-27 — Legacy shield number centred (Claude)
+
+- Measured three in-game screenshots: the summary number sat ~4px left of the
+  shield's middle every time; the label was within 1px. `skinLegacyShield`'s
+  default sideways nudge (-1.5) was the cause (~2.6 px/unit at the user's
+  scale): default is now 0. Reward cards keep their own -0.5.
+- Removed `centerUnderShield` (entry below): its log showed it only ever saw
+  a "Legacy Points 6 / 65" string inside the shield, never the label.
+  `ForeverUIDB.legacyDiag` is no longer written.
+- Installed; previous copy in
+  `output/forever-ui-backups/2026-11-27-legacy-number/installed`.
+
+## 2026-11-27 — Legacy Points label centred under the shield (Claude)
+
+- User: "this not being centered is annoying" (Legacy points summary). The
+  number is centred on the emblem (art's dark body is centred in the TGA);
+  the game's label sat ~3px right of the shield. `centerUnderShield` re-anchors
+  any FontString of the summary that sits below the shield art to
+  TOP of the art's BOTTOM, x 0, keeping its height. Runs for the tree and
+  challenge summaries; waits until layout gives numbers. Untested in game.
+- Still off in game (first version never ran: skin runs on show before
+  layout). Now retries every 0.1 s (10 tries) until the art has positions,
+  searches child frames two deep (not the Shield), takes any FontString whose
+  top is below the art's middle, and writes what it saw to
+  `ForeverUIDB.legacyDiag`.
+- Installed; previous copy in
+  `output/forever-ui-backups/2026-11-27-legacy-label/installed`.
+
+## 2026-11-27 — Percent texts in fixed-width boxes (Claude)
+
+- User screenshot: health "100%" ended ~4px left of mana "100%" though both
+  anchor RIGHT -3. Both texts now get a fixed width (`PERCENT_W = 64`,
+  right-justified, no wrap) so the edge doesn't depend on the client
+  measuring the (possibly secret) text. Untested in game.
+- Still ~2px short in game: health text offset now -1 (mana -3).
+- Installed; previous copy in
+  `output/forever-ui-backups/2026-11-27-percent-width/installed`.
+
+## 2026-11-27 — Percentages lined up at the right, white health text (Claude)
+
+- User: "i want the percentage in the same spot on both bars so put them at
+  the end and make the health percentage whiter".
+- Health text (`r.status`) and power text (`r.powerText`) both anchor
+  `RIGHT` of their bar at -3, right-justified (the bars share a right edge).
+  Health and power text colour 0.96 white (health was muted; power
+  white too on request). Test checks the alignment.
+- Installed; previous copy in
+  `output/forever-ui-backups/2026-11-27-percent-align/installed`.
+
+## 2026-11-27 — Health and mana percentages with hidden values (Claude)
+
+- User: asked Codex for health and mana percentages on the healing frames
+  "but it didn't". The text code existed but only ran on readable numbers;
+  in groups this client hands back secret health/power, so it stayed blank.
+- `Healing.lua`: when health or power is secret, the text comes from
+  `UnitHealthPercent(unit, false, curve)` / `UnitPowerPercent(unit, nil,
+  false, curve)` written with `SetFormattedText("%.0f%%", value)` (no Lua
+  arithmetic on the value). Curve: `CurveConstants.ScaleTo100`, else
+  `C_CurveUtil.CreateCurve()` with points (0,0) and (1,100). Falls back to the
+  old text if any of it is missing. "Show missing health" still shows nothing
+  for secret health (no way to compute it).
+- Tests for both; suite passes. Installed; previous copy in
+  `output/forever-ui-backups/2026-11-27-secret-percent/installed`.
+
+## 2026-11-26 — Crafting boxes clear Auctionator's lines (Claude)
+
+- User: the "To Craft / Profit" lines overlapped the Crafting cost box.
+  Those lines are Auctionator's (`AuctionatorCraftingInfoProfessionsFrame`,
+  a child of the SchematicForm anchored under the reagents).
+- `positionProfessionEstimate`: when that frame (or the orders-page one)
+  belongs to the form and is shown, the boxes go below it; width still
+  follows the reagent group. Hooks its OnShow/OnHide/ShowIfRelevant to re-place.
+- Test: cost box moves below Auctionator's frame and back when it hides.
+
+## 2026-11-26 â€” Dispel in combat, second pass (Claude)
+
+- User: "decursive still aint fixed". Flaw in the first pass: if the client
+  returns no debuffs at all in combat (rather than secret types), the
+  agreement check ran anyway and switched the filter off for the session.
+- `m:Curable`: readable curable type first; otherwise in combat (or with
+  hidden types) any non-dropped filter in `FILTERS` with a hit marks the
+  square "Debuff". Filters: `HARMFUL|RAID_PLAYER_DISPELLABLE` and the
+  classic `HARMFUL|RAID` (harmful + RAID = ones you can dispel). Each is
+  checked only out of combat, and dropped (`m.filterBad[filter]`) if it
+  returns something when nothing readable is yours to cure, or errors.
+- `m:Note` logs what combat lookups returned, and any dropped filter, to
+  `ForeverUIDB.dispelDiag` (40 lines) so a failure can be read from
+  SavedVariables after a /reload.
+- Tests updated (filter-aware mocks); suite passes. Installed; previous copy
+  in `output/forever-ui-backups/2026-11-26-dispel-combat-v2/installed`.
+
+## 2026-11-26 â€” No hold delay on the move grips (Claude)
+
+- User: "remove the drag delay from healbot and pallypower". The healing
+  frames' and blessings bar's corner grips start dragging on mouse-down
+  (the 0.45 s hold is gone); tooltips say "Drag to move". Lock and
+  combat rules unchanged. Tests updated; suite passes. Installed; previous
+  copies in `output/forever-ui-backups/2026-11-26-no-drag-delay/installed`.
+
+## 2026-11-26 â€” Lock grip on the blessings bar (Claude)
+
+- User: "add a lock thing like the healbot one for our pallypower".
+  `B.MakeLockHandle(f)`: the healing frames' 14px gold grip above the bar's
+  top-right corner. Hold left-click to drag (saves `pos.blessings`),
+  right-click toggles `ForeverUIDB.blessMoveLocked` (padlock shown).
+- The bar frame is now a fixed two-button size (aura + Apply) with rows
+  hanging below, so its saved center no longer shifts as rows change.
+- Tests added; suite passes. Installed; previous copy in
+  `output/forever-ui-backups/2026-11-26-blessings-lock/installed`.
+
+## 2026-11-26 â€” Auto-Assign fills every class (Claude)
+
+- User: "auto assign doesnt work". `B.Plan` only planned classes in the
+  group, so solo or in a small group most window columns stayed empty.
+  It now plans every class in `B.CLASSES` (absent ones by their usual
+  role); the bar still only gets rows for classes with members, and the
+  window dims absent ones. Test added; suite passes. Installed; previous
+  copy in `output/forever-ui-backups/2026-11-26-autoassign/installed`.
+
+## 2026-11-26 â€” Gear on the blessings bar (Claude)
+
+- User: "add a little settings button to top right corner of my pallypower".
+  `f.gear` (non-secure, `Art/meter-settings`) sits at the right of the aura
+  row and toggles the assignment window; the aura's "off" note moved left
+  of it. Test added; suite passes. Installed; previous copy in
+  `output/forever-ui-backups/2026-11-26-blessings-gear/installed`.
+
+## 2026-11-26 â€” Dispel squares light up in combat (Claude)
+
+- User: "my decursive only pings when not in combat, like it should go
+  purple and make the sound as soon as I can decurse". In combat the client
+  hands addons each debuff's `dispelName` as a secret value, so `scan()`
+  found nothing until combat ended.
+- `Dispel.lua`: `scan()` now also says when types were hidden. When they
+  are, `m:Curable` asks the client with the filter
+  `HARMFUL|RAID_PLAYER_DISPELLABLE` (debuffs you can remove); any hit marks
+  the square "Debuff" (purple, flash, alert sound). Out of combat, with
+  everything readable, it checks the filter agrees with what you can cure;
+  if not (client ignores the filter) `m.filterBad` turns it off for the
+  session.
+- Not checked in game: that this client honours that filter in combat.
+- Tests added; suite passes. Installed; previous copy in
+  `output/forever-ui-backups/2026-11-26-dispel-combat/installed`.
+
+## 2026-11-26 â€” Blessings bar and window laid out like PallyPower (Claude)
+
+- User: "replicate design of pallypower, so aura on top, then can remove
+  seals, and just have an apply blessing button you can keep clicking and it
+  will go down the list below", then (window screenshot) "we need a settings
+  thing like this too". Still our own code; no seals anywhere.
+- Bar, top to bottom: your aura (`f.aura`; click casts, right-click/Shift
+  picks the next one you know, lights up with "off" when it isn't on you),
+  **Apply blessing** (`f.apply`; PreClick re-aims it out of combat at
+  `B.NextCast(rows)`: missing blessings first, class rows before
+  exceptions, then anything under `B.SOON` = 120 s), then the class and
+  exception rows (shifted two slots down; bar height = rows + 2).
+- Auras: `B.AURAS`/`B.AURA_ORDER`/`B.AURA_PREFS`; `plan.auras[paladin]`,
+  one different aura each, Holy takes Concentration. Sync: `K` gained a 4th
+  field (known auras) and a 5th (Symbols of Kings count); new `U|pal|aura`
+  (hand-picked aura) and `C` (Clear). Your own spells/role now come from
+  your spellbook and talents directly, so it works solo too.
+- Window (`/fui bless`): aura column then every class (absent classes
+  dimmed), a row per paladin with role, known blessings and symbols, and
+  Options / Auto-Assign / Clear / Refresh. People list below in three
+  columns; the window grows to fit.
+- Tests extended (aura, Apply, Clear, window columns); suite passes.
+  Installed; previous copy in
+  `output/forever-ui-backups/2026-11-26-blessings-v2/installed`.
+
+## 2026-11-26 â€” Paladin blessings, planned by spec, 0.3.0 (Claude)
+
+- User: wants a PallyPower-style module "themed like my ui and integrated",
+  then "can our pally power clone be better though like account for class
+  specs? ... a survival hunter would be melee and probably want might or
+  kings". New `Blessings.lua` (module `blessings`, on by default), written
+  from scratch: PallyPower's licence is All Rights Reserved.
+- Roles: each Forever UI player announces theirs from talents (most points;
+  `B.TREE_ROLES`), else the game's group role, else the class
+  (`B.CLASS_ROLE`); a role can be set by hand in the window
+  (`ForeverUIDB.blessings.roleSet`).
+- Plan (`B.Plan`): each class gets one blessing per paladin by the role most
+  of it plays (`B.PREFS`; ties go to the class's usual role). Anyone whose
+  role differs gets single blessings from the paladins whose class blessing
+  they don't want (`plan.overrides`). Tanks never get Salvation.
+- Sync over addon prefix `FUIBless`: `H` hello, `R|role`,
+  `K|families|g`, `M|paladin|CLASS|family` and `O|paladin|member|family`
+  (by-hand changes), `A` back to automatic. Paladins sort by name, so every
+  copy plans the same.
+- Bar (paladins only, Edit Mode "Paladin blessings"): a secure button per
+  class and per exception. Left-click casts Greater (single if not known),
+  right-click single, aimed at whoever is missing it. Attributes only change
+  out of combat. Window: `/fui bless` or Options > Healing & Dispels.
+
 ## 2026-11-26 â€” In git and shipped as an opt-in download, 0.2.0 (Claude)
 
 - User: "commit the Forever UI changes and release but make forever ui opt in

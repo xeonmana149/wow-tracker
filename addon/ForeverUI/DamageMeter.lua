@@ -367,20 +367,16 @@ local function enteredInstance(previous, current)
     return previous.id and current.id and previous.id ~= current.id or false
 end
 
-local function instanceEntry(meter)
+-- Only the game API here. "Open Damage Done in instances" was removed
+-- (2026-11-27): calling the meter's own Lua (SetSessionWindowDamageMeterType,
+-- SetSessionWindowMinimized, Show) from addon code stored tainted state in
+-- it, and every refresh after that errored on its secret values
+-- ("attempt to compare field 'specIconID' ... tainted by 'ForeverUI'").
+-- Never call DamageMeter's Lua methods that change its state.
+local function instanceEntry()
     if ns.Opt("meterInstanceReset") and C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then
         C_DamageMeter.ResetAllCombatSessions()
     end
-    if not ns.Opt("meterInstanceOpen") then return end
-    local window = meter.GetPrimarySessionWindow and meter:GetPrimarySessionWindow()
-    local damageDone = Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone
-    if not window then return end
-    if damageDone and meter.SetSessionWindowDamageMeterType then
-        meter:SetSessionWindowDamageMeterType(window, damageDone)
-    end
-    if meter.SetSessionWindowMinimized then meter:SetSessionWindowMinimized(window, false) end
-    if window.Show then window:Show() end
-    if meter.Show then meter:Show() end
 end
 
 local m = ns.Module("meter", "Damage meter", function(m)
@@ -395,7 +391,7 @@ local m = ns.Module("meter", "Damage meter", function(m)
             local current = instanceLocation()
             if not (event == "PLAYER_ENTERING_WORLD" and (initialLogin or reloading))
                 and enteredInstance(lastLocation, current) then
-                instanceEntry(meter)
+                instanceEntry()
             end
             lastLocation = current
         end

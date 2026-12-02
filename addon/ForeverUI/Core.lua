@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.3.0"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
@@ -20,8 +20,11 @@ ns.C = {
 }
 
 local DEFAULTS = {
+    -- Blessings, dispels, healing frames and threat nameplates start off
+    -- (2026-12-02: "turn them all off by default"; PallyPower, Decursive,
+    -- HealBot and Threat Plates do these better). Tick them in UI Modules.
     actionbars = true, xpbar = true, micro = true, bags = true, minimap = true, tooltip = true,
-    castbar = true, swing = true, auras = true, customauras = true, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, petframe = true, partyframe = true, dispel = true, healing = true, nameplates = true,
+    castbar = true, swing = true, auras = true, customauras = true, blessings = false, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, petframe = true, partyframe = true, dispel = false, healing = false, nameplates = false, lootfeed = true,
     meterInstanceOpen = true, meterInstanceReset = true,
     qolQuickLoot = false, qolAutoRepair = false, qolAutoJunk = false, qolQuestXP = true,
     qolAutoQuestAccept = false, qolAutoQuestTurnIn = false,
@@ -486,6 +489,11 @@ SlashCmdList.FOREVERUI = function(msg)
         else ns.Print("enable Dispel indicators in Forever UI options and reload first.") end
     elseif msg == "healauras" then
         if ns.modules.healing and ns.modules.healing.built then ns.modules.healing:ShowAuraConfig() end
+    elseif msg == "loot" then
+        if ns.LootFeed then ns.LootFeed.Demo() end
+    elseif msg == "bless" or msg == "blessings" then
+        if ns.Blessings and ns.modules.blessings and ns.modules.blessings.built then ns.Blessings.Toggle()
+        else ns.Print("enable Paladin blessings in Forever UI options and reload first.") end
     elseif msg == "auras" then
         if ns.CustomAuras and ns.CustomAuras.frame then ns.CustomAuras:ShowConfig() end
     elseif msg == "profiles" then

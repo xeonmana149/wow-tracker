@@ -166,6 +166,36 @@ local function hideControls()
     end
 end
 
+-- The "[1. General - Stonetalon Mountains]:" label in front of the input
+-- eats the typing room: smaller font, no zone, and typing starts right after it.
+local HEADER_SIZE = 9
+local function compactHeader(edit)
+    if type(edit) ~= "table" then return end
+    local name = edit.GetName and edit:GetName()
+    local header = edit.header or (name and _G[name .. "Header"])
+    local suffix = edit.headerSuffix or (name and _G[name .. "HeaderSuffix"])
+    if type(header) ~= "table" or not header.GetText then return end
+    for _, part in ipairs({ header, suffix }) do
+        if type(part) == "table" and part.GetFont and part.SetFont then
+            local font, _, flags = part:GetFont()
+            if font then part:SetFont(font, HEADER_SIZE, flags or "") end
+        end
+    end
+    local text = header:GetText()
+    if type(text) == "string" and not ns.Secret(text) then
+        local short = text:gsub("^(.-%d+%.%s*[^%-%]]-)%s+%-%s+[^%]]+", "%1")
+        if short ~= text then header:SetText(short) end
+    end
+    if edit.SetTextInsets and header.GetWidth then
+        local width = header:GetWidth()
+        if type(suffix) == "table" and suffix.IsShown and suffix:IsShown() and suffix.GetWidth then
+            width = width + suffix:GetWidth()
+        end
+        if type(width) == "number" and not ns.Secret(width) then edit:SetTextInsets(15 + width, 13, 0, 0) end
+    end
+end
+ns.CompactChatHeader = compactHeader
+
 local function skinChat()
     for i = 1, tonumber(NUM_CHAT_WINDOWS) or 10 do
         local name = "ChatFrame" .. i
@@ -210,6 +240,13 @@ local function skinChat()
         end
         if type(edit) == "table" and edit.fuiChatPanel then
             applyChatFont(edit, GameFontHighlightSmall)
+            if not edit.fuiHeaderHook then
+                edit.fuiHeaderHook = true
+                if type(edit.UpdateHeader) == "function" then
+                    hooksecurefunc(edit, "UpdateHeader", compactHeader)
+                end
+            end
+            compactHeader(edit)
             clearArt(edit, name .. "EditBox", EDIT_ART)
             -- The input's custom 24px background must sit below the message
             -- area, rather than overlapping its final line.
@@ -229,6 +266,9 @@ ns.Module("chat", "Chat", function()
     skinChat()
     if C_Timer and C_Timer.After then
         C_Timer.After(1, function() disableCopySetting(); skinChat() end)
+    end
+    if type(ChatEdit_UpdateHeader) == "function" then
+        hooksecurefunc("ChatEdit_UpdateHeader", compactHeader)
     end
     if type(FCF_OpenTemporaryWindow) == "function" then
         hooksecurefunc("FCF_OpenTemporaryWindow", skinChat)
