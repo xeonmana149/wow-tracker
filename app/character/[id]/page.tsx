@@ -339,6 +339,18 @@ export default async function CharacterPage({
             professions={professions ?? []}
           />
 
+          {/* 2026-12-02 ("lay this page out better"): PvP and Loot moved
+              here from the middle column, which ran ~3x longer than the
+              others; Dungeons went right, under the gear. */}
+          <PvpCard
+            honor={character.honor_points ?? null}
+            rank={character.top_pvp_rank ?? null}
+            faction={character.faction ?? null}
+            pvp={(character.pvp ?? null) as PvpData}
+            stats={statisticRows ?? []}
+          />
+
+          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
 
           <ImportPanel
           characterId={character.id}
@@ -357,18 +369,6 @@ export default async function CharacterPage({
             ownerId={character.user_id}
             stats={stats ?? []}
           />
-
-          <PvpCard
-            honor={character.honor_points ?? null}
-            rank={character.top_pvp_rank ?? null}
-            faction={character.faction ?? null}
-            pvp={(character.pvp ?? null) as PvpData}
-            stats={statisticRows ?? []}
-          />
-
-          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
-
-          <DungeonsCard stats={statisticRows ?? []} />
 
           <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} />
         </div>
@@ -397,6 +397,8 @@ export default async function CharacterPage({
             ownerId={character.user_id}
             items={prebis}
           />
+
+          <DungeonsCard stats={statisticRows ?? []} />
         </div>
       </div>
 
