@@ -441,7 +441,7 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
   },
   raids_entered: {
     label: "Raider",
-    description: "10, 20 and 40-player raids entered, combined.",
+    description: "20 and 40-player raids entered, combined (Upper Blackrock Spire doesn't count).",
     family: "adventure",
     thresholds: [
       { tier: "Platinum", value: 200 },
@@ -689,8 +689,10 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   damage_done: [{ category: "Combat", name: "Total damage done" }],
   healing_done: [{ category: "Combat", name: "Total healing done" }],
   dungeons_entered: [{ category: "Dungeons & Raids", name: "Total 5-player dungeons entered" }],
+  // No "Total 10-player raids entered": in Classic that's Upper Blackrock
+  // Spire, a 10-player dungeon, so UBRS runs earned "Raider" before raids
+  // were even open (2026-12-02, "raids arent even unlocked yet").
   raids_entered: [
-    { category: "Dungeons & Raids", name: "Total 10-player raids entered" },
     { category: "Dungeons & Raids", name: "Total 20-player raids entered" },
     { category: "Dungeons & Raids", name: "Total 40-player raids entered" },
   ],
