@@ -273,6 +273,8 @@ local function mailPage(cat, layout)
                 O().mailBlizzard = (not on) or nil
             end
         end)
+    check(cat, "closeAway", "Close when you walk away",
+        "The mailbox, auction house and bank close by themselves once you walk out of reach of them.", true)
     header(layout, "Your rules")
     check(cat, "mailPrompt", "Ask to send rule matches",
         "When a mailbox opens: what your rules would send where, with Send now, Review first or Not now.", true)

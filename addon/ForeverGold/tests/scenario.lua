@@ -3829,7 +3829,7 @@ do
         return n
     end
     check(count(OPT.cats.auction, "check") >= 4 and count(OPT.cats.auction, "dropdown") == 5 and count(OPT.cats.bags, "slider") == 4
-        and count(OPT.cats.gathering, "check") == 10 and count(OPT.cats.mail, "check") == 4,
+        and count(OPT.cats.gathering, "check") == 10 and count(OPT.cats.mail, "check") == 5,
         "each page has the game's own checkboxes, dropdowns and sliders")
     check(S.FOREVERGOLD_BAGSPLIT:GetValue() == false, "split by bag reads off")
     S.FOREVERGOLD_BAGSPLIT:SetValue(true)
@@ -4740,6 +4740,65 @@ do
     M.guild = nil
     M.bags = savedBags
     M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
+end
+
+-- Walking away closes the mailbox, auction house and bank (Reach.lua)
+do
+    out("")
+    out("== walking away closes them")
+    local pos = { x = 100, y = 200, map = 0 }
+    UnitPosition = function() return pos.y, pos.x, 0, pos.map end
+    local npcNear = true
+    UnitExists = function(u) return u == "npc" and npcNear ~= nil end
+    CheckInteractDistance = function(u, i) if u == "npc" then return npcNear end end
+    local ahClosed, savedAH = 0, C_AuctionHouse.CloseAuctionHouse
+    C_AuctionHouse.CloseAuctionHouse = function() ahClosed = ahClosed + 1; M.fire("AUCTION_HOUSE_CLOSED") end
+    local R = ns.Reach
+
+    -- Mailbox: no NPC, so it's how far you've walked from where it opened.
+    npcNear = nil
+    M.fire("MAIL_SHOW"); M.advance(1)
+    check(R.IsWatching("mail") and ns.Mail.open, "an open mailbox is watched")
+    pos.x = 105; M.advance(1)
+    check(ns.Mail.open, "a few steps around the mailbox keep it open")
+    pos.x = 112; M.advance(1)
+    check(not ns.Mail.open and not R.IsWatching("mail"), "walking 12 yards away closes the mailbox")
+    pos.x = 100
+
+    ns.db.opts.closeAway = false
+    M.fire("MAIL_SHOW"); M.advance(1)
+    pos.x = 130; M.advance(1)
+    check(ns.Mail.open, "with the option off, walking away leaves it open")
+    M.fire("MAIL_CLOSED"); M.advance(1)
+    ns.db.opts.closeAway = nil
+    pos.x = 100
+
+    -- Auctioneer and banker: the game's own distance to the NPC.
+    npcNear = true
+    M.fire("AUCTION_HOUSE_SHOW"); M.advance(1)
+    pos.x = 140; M.advance(1)
+    check(ahClosed == 0 and ns.ahOpen, "still near the auctioneer (by the game's check), the auction house stays open")
+    npcNear = false; M.advance(1)
+    check(ahClosed == 1 and not ns.ahOpen, "out of reach of the auctioneer closes the auction house")
+    pos.x = 100
+
+    npcNear = true
+    local bankClosed = M.bankClosedByUs or 0
+    M.bankOpen = true
+    M.fire("BANKFRAME_OPENED"); M.advance(1)
+    npcNear = false; M.advance(1)
+    check((M.bankClosedByUs or 0) == bankClosed + 1 and not ns.Inv.bankOpen, "out of reach of the banker closes the bank")
+
+    -- Nothing open: no checking left running.
+    local live = 0
+    for _, t in ipairs(M.tickers) do if not t.cancelled then live = live + 1 end end
+    M.advance(1)
+    local after = 0
+    for _, t in ipairs(M.tickers) do if not t.cancelled then after = after + 1 end end
+    check(after <= live and not R.IsWatching("bank") and not R.IsWatching("auction"), "the check stops once everything is closed")
+
+    C_AuctionHouse.CloseAuctionHouse = savedAH
+    UnitPosition, UnitExists, CheckInteractDistance = nil, nil, nil
 end
 
 out("")
