@@ -3945,6 +3945,24 @@ do
     BU.StartClothSort(); M.advance(1)
     check(bags[2][2].itemID == 2770 and not cursor and not BU.clothSort, "cloth sorter stops safely for locked items")
     do
+        -- Every bag full, the cloth bag holding other things: swap them for
+        -- the cloth (2026-12-02: "no free ordinary bag slot" after every loot).
+        bags[0] = { [1] = { itemID = 2589 }, [2] = { itemID = 2771 }, [3] = { itemID = 2771 } }
+        bags[2] = { [1] = { itemID = 2770 }, [2] = { itemID = 2770 }, [3] = { itemID = 2589 } }
+        BU.StartClothSort(); M.advance(2)
+        check(bags[2][1].itemID == 2589 and bags[0][1].itemID == 2770 and not cursor and not BU.clothSort,
+            "with no room anywhere, the cloth bag swaps another item for the cloth")
+        -- Nothing left to do and no room: auto-sorting says so once, not on every loot.
+        bags[0] = { [1] = { itemID = 2771 }, [2] = { itemID = 2771 }, [3] = { itemID = 2771 } }
+        bags[2] = { [1] = { itemID = 2770 }, [2] = { itemID = 2589 }, [3] = { itemID = 2589 } }
+        local said, oldPrint = 0, ns.Print
+        ns.Print = function(msg) if tostring(msg):find("no room") then said = said + 1 end end
+        BU.autoSaid = nil
+        for _ = 1, 3 do BU.StartClothSort(true); M.advance(1) end
+        ns.Print = oldPrint
+        check(said == 1 and bags[2][1].itemID == 2770, "a full-bags problem is said once while sorting by itself")
+    end
+    do
         -- The rule was made for another bag in slot 2 (id 111); it follows the new one.
         bags[0] = { [1] = { itemID = 2589 } }; bags[2] = {}
         ns.Char().clothBag = { bag = 2, id = 111 }

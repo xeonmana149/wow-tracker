@@ -412,9 +412,17 @@ local function clothFinish(message, retry)
         BU.clothAutoPending = true
         BU.materialAutoIndex = max(1, (BU.materialAutoIndex or 2) - 1)
     end
-    if not (run and run.auto and (retry or (run.moved == 0 and message:find("^finished")))) then
-        local label = run and MATERIAL_BY_KEY[run.kind or "cloth"]
+    -- Sorting by itself after loot: say a problem once, not after every
+    -- pickup (2026-12-02: the same "no free ordinary bag slot" line after
+    -- each loot). Said again once something moves or the problem changes.
+    BU.autoSaid = BU.autoSaid or {}
+    local kind = run and run.kind or "cloth"
+    if run and run.moved > 0 then BU.autoSaid[kind] = nil end
+    local repeated = run and run.auto and BU.autoSaid[kind] == message
+    if not (run and run.auto and (retry or repeated or (run.moved == 0 and message:find("^finished")))) then
+        local label = run and MATERIAL_BY_KEY[kind]
         ns.Print((label and label.label or "Material") .. " sorting: " .. message)
+        if run and run.auto then BU.autoSaid[kind] = message end
     end
     BU.Refresh()
     if BU.clothAutoPending and not retry then ns.Later("cloth-auto", 0.5, clothAutoTry) end
@@ -482,23 +490,12 @@ local function clothStep()
         end
     end
     local from, toBag, toSlot, skippedCloth, waitingInfo
-    if unwanted then
-        -- Only use ordinary bags for displaced items: no guessing which
-        -- profession-specific bags can accept them.
+    -- A stack of this material elsewhere that this bag can take.
+    local function findMaterial(ordinaryOnly)
         for _, bag in ipairs(INV.BagIDs()) do
             local info = INV.BagInfo(bag, false)
-            if bag ~= run.bag and not materialForBag(bag) and not info.keyring and not info.reagent and BU.Family(info) == nil then
-                for slot = 1, INV.NumSlots(bag) do
-                    if not clothInfo(bag, slot) then toBag, toSlot = bag, slot; break end
-                end
-            end
-            if toBag then break end
-        end
-        if not toBag then return clothFinish("no free ordinary bag slot for the other items.") end
-        from = unwanted
-    elseif freeTarget then
-        for _, bag in ipairs(INV.BagIDs()) do
-            if bag ~= run.bag and bag ~= INV.KeyringID() and not materialForBag(bag) then
+            local ordinary = not info.keyring and not info.reagent and BU.Family(info) == nil
+            if bag ~= run.bag and bag ~= INV.KeyringID() and not materialForBag(bag) and (ordinary or not ordinaryOnly) then
                 for slot = 1, INV.NumSlots(bag) do
                     local item = clothInfo(bag, slot)
                     if type(item) == "table" and item.itemID and clothKind(item.itemID, run.kind) then
@@ -519,13 +516,43 @@ local function clothStep()
                                 reagentOK = material and material.family and hasBit(itemFamily, material.family) or false
                             end
                         end
-                        if reagentOK and not item.isLocked then from = { bag = bag, slot = slot, id = item.itemID }; break end
+                        if reagentOK and not item.isLocked then return { bag = bag, slot = slot, id = item.itemID } end
                         skippedCloth = true
                     end
                 end
             end
-            if from then break end
         end
+    end
+    if unwanted then
+        -- Only use ordinary bags for displaced items: no guessing which
+        -- profession-specific bags can accept them.
+        for _, bag in ipairs(INV.BagIDs()) do
+            local info = INV.BagInfo(bag, false)
+            if bag ~= run.bag and not materialForBag(bag) and not info.keyring and not info.reagent and BU.Family(info) == nil then
+                for slot = 1, INV.NumSlots(bag) do
+                    if not clothInfo(bag, slot) then toBag, toSlot = bag, slot; break end
+                end
+            end
+            if toBag then break end
+        end
+        if toBag then
+            from = unwanted
+        else
+            -- No room for it elsewhere (2026-12-02: "no free ordinary bag
+            -- slot for the other items" with full bags): swap it with a stack
+            -- of the material from an ordinary bag, which then has room for it.
+            local swap = findMaterial(true)
+            if swap then
+                from, toBag, toSlot = unwanted, swap.bag, swap.slot
+                run.swapFor = swap.id
+            elseif not freeTarget then
+                if waitingInfo then return clothFinish("waiting for item information; try again in a moment.", run.auto) end
+                return clothFinish("the bag is full of other items and your other bags have no room for them.")
+            end
+        end
+    end
+    if not from and freeTarget then
+        from = findMaterial(false)
         if from then toBag, toSlot = run.bag, freeTarget end
     end
     if not from then
@@ -537,6 +564,12 @@ local function clothStep()
     local ok = pcall(C_Container.PickupContainerItem, from.bag, from.slot)
     if not ok or not (CursorHasItem and CursorHasItem()) then return clothFinish("could not pick up an item.") end
     local placed = pcall(C_Container.PickupContainerItem, toBag, toSlot)
+    if placed and run.swapFor and CursorHasItem and CursorHasItem() and not clothInfo(from.bag, from.slot) then
+        -- A swap that left the other stack on the cursor: put it in the slot
+        -- just emptied (the game usually swaps them in one go).
+        pcall(C_Container.PickupContainerItem, from.bag, from.slot)
+    end
+    run.swapFor = nil
     if not placed or (CursorHasItem and CursorHasItem()) then
         -- Return the item to its original slot; never clear or discard it.
         if CursorHasItem and CursorHasItem() and not clothInfo(from.bag, from.slot) then
