@@ -71,7 +71,7 @@ export default function AccountLegacyPage() {
       // queries merged here client-side, rather than a Supabase embedded
       // join, to keep this page working the same way whether or not a
       // foreign key relationship is set up between the two tables yet.
-      const [{ data: definitionRows }, { data: completionRows }] = await Promise.all([
+      const [{ data: definitionRows }, { data: completionRows }, { data: professionRows }] = await Promise.all([
         supabase
           .from("legacy_achievement_definitions")
           .select("achievement_id, category, name, description, icon, points, ui_points"),
@@ -79,7 +79,31 @@ export default function AccountLegacyPage() {
           .from("account_legacy_achievements")
           .select("achievement_id, completed, completed_at, criteria")
           .eq("user_id", userData.user.id),
+        supabase
+          .from("character_professions")
+          .select("profession, skill, characters!inner(user_id)")
+          .eq("characters.user_id", userData.user.id),
       ]);
+
+      // Tradeskill challenges from the account's real skills (2026-12-03):
+      // the game's achievement API kept "150 Alchemy Skill" incomplete on an
+      // account with 150 Alchemy, so a criterion like "<N> <Profession>
+      // Skill" also counts as done once any character has that skill.
+      const bestSkill = new Map<string, number>();
+      for (const p of professionRows ?? []) {
+        const key = String(p.profession).toLowerCase();
+        bestSkill.set(key, Math.max(bestSkill.get(key) ?? 0, Number(p.skill) || 0));
+      }
+      const skillDone = (text: unknown) => {
+        const m = /^(\d+)\s+(.+?)\s+Skill$/i.exec(String(text ?? "").trim());
+        return !!m && (bestSkill.get(m[2].toLowerCase()) ?? 0) >= Number(m[1]);
+      };
+      for (const c of completionRows ?? []) {
+        const criteria = Array.isArray(c.criteria) ? (c.criteria as { text?: string; completed?: boolean }[]) : [];
+        if (c.completed || criteria.length === 0 || !criteria.some((cr) => skillDone(cr.text))) continue;
+        c.criteria = criteria.map((cr) => (skillDone(cr.text) ? { ...cr, completed: true } : cr));
+        c.completed = c.criteria.every((cr: { completed?: boolean }) => cr.completed);
+      }
 
       const definitionById = new Map((definitionRows ?? []).map((d) => [d.achievement_id, d]));
       const merged: LegacyAchievementRow[] = (completionRows ?? [])
