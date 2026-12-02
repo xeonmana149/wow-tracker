@@ -9,6 +9,7 @@ import {
   type RunRow,
   type RunSpell,
 } from "../../../../../lib/runs";
+import { FOREVER_LOGS_URL, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
 // damage taken with per-spell detail, each boss, and every death with what
@@ -152,6 +153,11 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     : { data: [] as { id: string; name: string; class: string | null }[] };
   const tracked = new Map<string, Tracked>((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), { id: c.id, class: c.class }]));
 
+  // Parses for each boss kill, against Forever Logs' numbers
+  const bossParses = await runParses(run, (name) => tracked.get(name.toLowerCase())?.class);
+  const parseOf = new Map<string, Parse>();
+  for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${p.player}`, p);
+
   const start = new Date(run.started_at).getTime() / 1000;
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
@@ -219,6 +225,19 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                         <span>
                           {formatAmount(p.damage)}
                           <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>
+                          {(() => {
+                            const parse = parseOf.get(`${i}:${p.name}`);
+                            return parse ? (
+                              <span
+                                className="ml-2 font-semibold"
+                                style={{ color: parseColor(parse.percent) }}
+                                title={`${parse.percent}th percentile ${parse.metric.toUpperCase()} (${formatAmount(parse.amount)}) for ${parse.className}s on ${b.name}, from ${parse.pool} kills on Forever Logs`}
+                              >
+                                {parse.percent}
+                                {parse.metric === "hps" ? <span className="text-[10px] font-normal"> heal</span> : null}
+                              </span>
+                            ) : null;
+                          })()}
                         </span>
                       </li>
                     ))}
@@ -227,6 +246,16 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
               ))}
             </ol>
           )}
+          {bossParses.length > 0 ? (
+            <p className="mt-2 text-xs text-gray-500">
+              Coloured numbers are parses: each player&apos;s DPS (or HPS for healers) on that boss as a percentile of every
+              kill by their class on{" "}
+              <a href={FOREVER_LOGS_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+                Forever Logs
+              </a>
+              . Only tracked characters get one, since the log doesn&apos;t say anyone else&apos;s class.
+            </p>
+          ) : null}
         </section>
 
         <section className="rounded bg-neutral-800 p-4">

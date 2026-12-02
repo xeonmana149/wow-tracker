@@ -112,7 +112,15 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
       <h1 className="text-2xl font-bold">Instance Runs</h1>
       <p className="mt-1 text-sm text-gray-400">
         Dungeon and raid runs from the game&apos;s combat log. The tracker addon turns <code>/combatlog</code> on inside
-        instances and the tray app uploads each run about half an hour after it ends.
+        instances and the tray app uploads each run about half an hour after it ends. Boss kills get parses from{" "}
+        <a href="https://foreverlogs.gg" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+          Forever Logs
+        </a>{" "}
+        - see the{" "}
+        <Link href="/leaderboards/parses" className="text-blue-400 hover:underline">
+          parse leaderboard
+        </Link>
+        .
       </p>
 
       <nav className="mt-4 flex flex-wrap gap-2 text-sm">

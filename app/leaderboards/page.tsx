@@ -236,6 +236,9 @@ export default function LeaderboardsPage() {
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
       <h1 className="text-4xl font-bold">Leaderboards</h1>
       <p className="mt-1 text-gray-400">See how everyone stacks up - overall, by badge, or by any raw stat.</p>
+      <Link href="/leaderboards/parses" className="mt-2 inline-block rounded bg-neutral-800 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:bg-neutral-700">
+        Parses: best DPS and HPS per boss →
+      </Link>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {(["overall", "achievements", "statistics"] as Mode[]).map((m) => (

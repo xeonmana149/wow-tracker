@@ -1493,7 +1493,7 @@ export async function applyImport(
     // time) must not re-log it.
     const { data: previousLegacyRows } = await supabase
       .from("account_legacy_achievements")
-      .select("achievement_id, completed, completed_at")
+      .select("achievement_id, completed, completed_at, criteria")
       .eq("user_id", before.user_id)
       .in(
         "achievement_id",
@@ -1503,7 +1503,18 @@ export async function applyImport(
       achievement_id: number;
       completed: boolean;
       completed_at: string | null;
+      criteria: { text?: string; completed?: boolean }[] | null;
     }[];
+    // Challenges can't be un-earned, so a sync never takes one back
+    // (2026-12-03): the tray syncs every character's saved file, and an
+    // old file from a character not played in a while (Nov 23 data with
+    // 2 of 111 done) kept overwriting a newer one (11 of 111 done).
+    const previousCriteriaDone = new Map(
+      previousRows.map((r) => [
+        r.achievement_id,
+        new Set((Array.isArray(r.criteria) ? r.criteria : []).filter((c) => c?.completed).map((c) => String(c.text))),
+      ])
+    );
     const previouslyCompleted = new Set(previousRows.filter((r) => r.completed).map((r) => r.achievement_id));
     const previouslyDated = new Set(previousRows.filter((r) => r.completed_at).map((r) => r.achievement_id));
     const newlyCompleted = realLegacyAchievements.filter((a) => a.completed && !previouslyCompleted.has(a.id));
@@ -1568,13 +1579,20 @@ export async function applyImport(
     // completed_at (2026-11-05) is only written when the addon actually
     // reports a date (1.9.2+), in a separate upsert, so an older addon's
     // sync never blanks out a date a newer one already recorded.
-    const completionRow = (a: NonNullable<ParsedExport["legacyAchievements"]>[number]) => ({
-      user_id: before.user_id,
-      achievement_id: a.id,
-      completed: a.completed,
-      criteria: a.criteria && a.criteria.length > 0 ? a.criteria : null,
-      updated_at: new Date().toISOString(),
-    });
+    const completionRow = (a: NonNullable<ParsedExport["legacyAchievements"]>[number]) => {
+      const doneBefore = previousCriteriaDone.get(a.id);
+      const criteria =
+        a.criteria && a.criteria.length > 0
+          ? a.criteria.map((c) => (!c.completed && doneBefore?.has(String(c.text)) ? { ...c, completed: true } : c))
+          : null;
+      return {
+        user_id: before.user_id,
+        achievement_id: a.id,
+        completed: a.completed || previouslyCompleted.has(a.id),
+        criteria,
+        updated_at: new Date().toISOString(),
+      };
+    };
     const dated = realLegacyAchievements.filter((a) => a.completed && gameDateToTimestamp(a.completedDate));
     const undated = realLegacyAchievements.filter((a) => !dated.includes(a));
     for (const [group, withDate] of [
