@@ -96,6 +96,20 @@ const scales = (
   </Icon>
 );
 
+// Crossed swords for Instance Runs (2026-12-03): dungeon and raid runs
+// from the combat log.
+const swords = (
+  <Icon>
+    <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+    <path d="M13 19l6-6" />
+    <path d="M16 16l4 4" />
+    <path d="M19 21l2-2" />
+    <path d="M9.5 6.5L13 3h3v3l-3.5 3.5" />
+    <path d="M5 14l4 4" />
+    <path d="M7 17l-3 3" />
+  </Icon>
+);
+
 // Real routes only (per Jordan's "don't invent functionality" rule on the
 // layout rework) - Account is the new page from Stage 3; the rest are the
 // same destinations the old horizontal SiteNav had, just now the sidebar's
@@ -108,6 +122,7 @@ export const NAV_LINKS = [
   { href: "/auction", label: "Auction House", icon: scales },
   { href: "/friends", label: "Friends", icon: people },
   { href: "/leaderboards", label: "Leaderboards", icon: trophy },
+  { href: "/runs", label: "Instance Runs", icon: swords },
   { href: "/legacy", label: "Legacy", icon: medal },
   { href: "/news", label: "News", icon: news },
 ];

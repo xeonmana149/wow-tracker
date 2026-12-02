@@ -1,0 +1,247 @@
+import Link from "next/link";
+import { supabase } from "../../lib/supabase";
+import { formatAmount, formatDuration, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
+
+// Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
+// dungeon and raid runs from the combat log - fastest clears, the best
+// damage and healing, and the latest runs. ?instance=Name narrows it to
+// one place. Each run opens its full breakdown on the character's pages.
+export const dynamic = "force-dynamic";
+
+type Row = RunRow & { characters: { name: string; class: string | null } | null };
+
+// A player's numbers only count for the top lists after this much fighting
+const MIN_ACTIVE_SECONDS = 60;
+
+function when(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export default async function InstanceRunsPage({ searchParams }: { searchParams: Promise<{ instance?: string }> }) {
+  const { instance } = await searchParams;
+  let query = supabase
+    .from("instance_runs")
+    .select(
+      "id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data, characters(name, class)"
+    )
+    .order("started_at", { ascending: false })
+    .limit(400);
+  if (instance) query = query.eq("instance", instance);
+  const { data } = await query;
+  const runs = (data ?? []) as unknown as Row[];
+
+  // Every place with runs, for the filter (from an unfiltered count)
+  const { data: placeRows } = await supabase.from("instance_runs").select("instance").limit(2000);
+  const placeCounts = new Map<string, number>();
+  for (const r of placeRows ?? []) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
+  const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+  // Class colours for group members tracked on the site
+  const names = new Set<string>();
+  for (const r of runs) for (const p of r.data.group) if (p.name) names.add(p.name);
+  const { data: tracked } = names.size
+    ? await supabase.from("characters").select("id, name, class").in("name", [...names].slice(0, 500))
+    : { data: [] as { id: string; name: string; class: string | null }[] };
+  const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
+  const colorOf = (name: string) => {
+    const c = byName.get(name.toLowerCase());
+    return c?.class ? RUN_CLASS_COLORS[c.class] : undefined;
+  };
+
+  // Fastest run per place that killed at least one boss
+  const fastest = new Map<string, Row>();
+  for (const r of runs) {
+    if (r.bosses_killed < 1) continue;
+    const best = fastest.get(r.instance);
+    if (!best || r.duration_s < best.duration_s) fastest.set(r.instance, r);
+  }
+  const fastestList = [...fastest.values()].sort((a, b) => a.instance.localeCompare(b.instance));
+
+  // Best single-run DPS and HPS, one entry per player
+  type Best = { name: string; value: number; run: Row };
+  const bestDps = new Map<string, Best>();
+  const bestHps = new Map<string, Best>();
+  for (const r of runs) {
+    for (const p of r.data.group) {
+      if (!p.name || p.active < MIN_ACTIVE_SECONDS) continue;
+      const key = p.name.toLowerCase();
+      if (p.dps > (bestDps.get(key)?.value ?? 0)) bestDps.set(key, { name: p.name, value: p.dps, run: r });
+      if (p.hps > (bestHps.get(key)?.value ?? 0)) bestHps.set(key, { name: p.name, value: p.hps, run: r });
+    }
+  }
+  const topDps = [...bestDps.values()].sort((a, b) => b.value - a.value).slice(0, 10);
+  const topHps = [...bestHps.values()].sort((a, b) => b.value - a.value).slice(0, 10);
+
+  const runLink = (r: Row) => `/character/${r.character_id}/runs/${r.id}`;
+  const totalDeaths = runs.reduce((s, r) => s + r.deaths, 0);
+  const totalBosses = runs.reduce((s, r) => s + r.bosses_killed, 0);
+
+  const TopList = ({ title, unit, rows }: { title: string; unit: string; rows: Best[] }) => (
+    <section className="rounded bg-neutral-800 p-4">
+      <h2 className="font-bold">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-500">Nothing yet.</p>
+      ) : (
+        <ol className="mt-3 flex flex-col gap-1">
+          {rows.map((b, i) => (
+            <li key={b.name}>
+              <Link
+                href={runLink(b.run)}
+                className="flex items-baseline justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
+              >
+                <span className="min-w-0 truncate">
+                  <span className="mr-2 text-xs text-gray-500">{i + 1}</span>
+                  <span className="font-semibold" style={{ color: colorOf(b.name) }}>
+                    {b.name}
+                  </span>
+                  <span className="ml-2 text-xs text-gray-500">{b.run.instance}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {formatAmount(b.value)} <span className="text-xs text-gray-400">{unit}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+
+  return (
+    <main className="mx-auto max-w-[1500px] p-4 md:p-6">
+      <h1 className="text-2xl font-bold">Instance Runs</h1>
+      <p className="mt-1 text-sm text-gray-400">
+        Dungeon and raid runs from the game&apos;s combat log. The tracker addon turns <code>/combatlog</code> on inside
+        instances and the tray app uploads each run about half an hour after it ends.
+      </p>
+
+      <nav className="mt-4 flex flex-wrap gap-2 text-sm">
+        <Link
+          href="/runs"
+          className={`rounded px-3 py-1 ${!instance ? "bg-blue-600 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
+        >
+          All places
+        </Link>
+        {places.map(([name, count]) => (
+          <Link
+            key={name}
+            href={`/runs?instance=${encodeURIComponent(name)}`}
+            className={`rounded px-3 py-1 ${instance === name ? "bg-blue-600 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
+          >
+            {name} <span className="text-xs opacity-70">{count}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {runs.length === 0 ? (
+        <section className="mt-4 rounded bg-neutral-800 p-4 text-sm text-gray-400">
+          No runs yet. Run a dungeon with tray app 2.2.66 or newer and tracker addon 1.9.24 or newer, and it shows up here.
+        </section>
+      ) : (
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ["Runs", String(runs.length)],
+              ["Bosses killed", String(totalBosses)],
+              ["Deaths", String(totalDeaths)],
+              ["Places", String(new Set(runs.map((r) => r.instance)).size)],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded bg-neutral-800 p-3">
+                <dt className="text-xs uppercase text-gray-400">{label}</dt>
+                <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Fastest clears</h2>
+              {fastestList.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">No boss kills logged yet.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-1">
+                  {fastestList.map((r) => (
+                    <li key={r.instance}>
+                      <Link
+                        href={runLink(r)}
+                        className="flex items-baseline justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold">{r.instance}</span>
+                          <span className="ml-2 text-xs text-gray-500">
+                            {r.characters?.name ?? "?"} · {when(r.started_at)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">{formatDuration(r.duration_s)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <TopList title="Top damage (best run)" unit="DPS" rows={topDps} />
+            <TopList title="Top healing (best run)" unit="HPS" rows={topHps} />
+          </div>
+
+          <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">
+            <h2 className="px-2 font-bold md:px-0">Latest runs</h2>
+            <table className="mt-2 w-full min-w-[720px] text-sm">
+              <thead className="text-left text-xs uppercase text-gray-400">
+                <tr>
+                  <th className="p-2">When</th>
+                  <th className="p-2">Where</th>
+                  <th className="p-2">Logged by</th>
+                  <th className="p-2 text-right">Time</th>
+                  <th className="p-2 text-right">Bosses</th>
+                  <th className="p-2 text-right">Deaths</th>
+                  <th className="p-2">Top damage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.slice(0, 50).map((r) => {
+                  const top = r.data.group[0];
+                  return (
+                    <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
+                      <td className="whitespace-nowrap p-2 text-gray-400">
+                        {new Date(r.started_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      </td>
+                      <td className="p-2">
+                        <Link href={runLink(r)} className="font-semibold hover:underline">
+                          {r.instance}
+                        </Link>
+                        <span className="ml-2 text-xs text-gray-500">
+                          {r.kind === "raid" ? "Raid" : "Dungeon"} · {r.group_size}
+                        </span>
+                      </td>
+                      <td className="p-2">
+                        <Link
+                          href={`/character/${r.character_id}`}
+                          className="hover:underline"
+                          style={{ color: r.characters?.class ? RUN_CLASS_COLORS[r.characters.class] : undefined }}
+                        >
+                          {r.characters?.name ?? "?"}
+                        </Link>
+                      </td>
+                      <td className="p-2 text-right tabular-nums">{formatDuration(r.duration_s)}</td>
+                      <td className="p-2 text-right tabular-nums">{r.bosses_killed}</td>
+                      <td className="p-2 text-right tabular-nums">{r.deaths}</td>
+                      <td className="p-2 text-gray-300">
+                        {top ? (
+                          <>
+                            <span style={{ color: colorOf(top.name) }}>{top.name}</span> · {formatAmount(top.damage)}
+                          </>
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}
