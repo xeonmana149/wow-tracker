@@ -119,6 +119,98 @@ export async function logFirstBossKills(
 }
 
 // ---------------------------------------------------------------------
+// Clears of dungeons the game keeps no statistic for
+// ---------------------------------------------------------------------
+// (2026-12-02, "I finished sunken city dungeon but still doesn't say that
+// in activity"): Forever's own dungeons, such as The Drowned City, have no
+// "Boss Kills" counter, so logFirstBossKills never sees them. The addon's
+// bossGroups log has every boss kill with the instance name, so a run is
+// rebuilt from that: kills in one place, in order, until a boss repeats,
+// the place changes, or two hours pass. A run of 2+ bosses counts as a
+// clear once it is over - another kill came after it, or its last kill is
+// 30+ minutes old. Places a Boss Kills counter already covers are left to
+// logFirstBossKills, so nothing is posted twice.
+//
+// bossGroups is resent every sync (the last 100 kills), so each run is
+// checked against the feed by its time: a run already posted at that
+// moment is skipped. First vs repeat comes from how many clears of that
+// place the feed already holds, which stays right after old kills drop out
+// of the addon's list.
+
+const RUN_GAP_SECONDS = 2 * 60 * 60;
+const RUN_DONE_SECONDS = 30 * 60;
+
+type InstanceRun = { where: string; bosses: string[]; members: string[]; end: number };
+
+export function instanceRuns(groups: BossGroupEntry[] | undefined, nowSeconds: number): InstanceRun[] {
+  const kills = (groups ?? [])
+    .filter((g) => typeof g.t === "number" && typeof g.boss === "string" && g.boss && typeof g.where === "string" && g.where)
+    .sort((a, b) => (a.t as number) - (b.t as number));
+  const runs: InstanceRun[] = [];
+  let run: InstanceRun | null = null;
+  for (const k of kills) {
+    const t = k.t as number;
+    const boss = k.boss as string;
+    if (!run || run.where !== k.where || run.bosses.includes(boss) || t - run.end > RUN_GAP_SECONDS) {
+      run = { where: k.where as string, bosses: [], members: [], end: t };
+      runs.push(run);
+    }
+    run.bosses.push(boss);
+    run.end = t;
+    for (const m of k.members ?? []) if (typeof m === "string" && m && !run.members.includes(m)) run.members.push(m);
+  }
+  return runs.filter((r, i) => r.bosses.length >= 2 && (i < runs.length - 1 || nowSeconds - r.end >= RUN_DONE_SECONDS));
+}
+
+export function instanceClearLabel(characterName: string, run: InstanceRun, nth: number): string {
+  const last = run.bosses[run.bosses.length - 1];
+  const when = nth <= 1 ? "for the first time" : `for the ${ordinal(nth)} time`;
+  const group = run.members.length ? ` With ${joinNames(run.members)}.` : "";
+  return `${characterName} cleared ${run.where} ${when} - ${last} defeated!${group}`;
+}
+
+export async function logInstanceClears(
+  supabase: SupabaseClient,
+  character: Character,
+  stats: Stat[],
+  bossGroups?: BossGroupEntry[],
+  nowSeconds: number = Math.floor(Date.now() / 1000)
+): Promise<void> {
+  const covered = new Set(
+    stats
+      .filter((s) => s.category === BOSS_KILLS_CATEGORY)
+      .map((s) => parseBossStat(s.name).place?.toLowerCase())
+      .filter((p): p is string => !!p)
+  );
+  const runs = instanceRuns(bossGroups, nowSeconds).filter((r) => !covered.has(r.where.toLowerCase()));
+  const byPlace = new Map<string, InstanceRun[]>();
+  for (const r of runs) byPlace.set(r.where, [...(byPlace.get(r.where) ?? []), r]);
+  for (const [where, placeRuns] of byPlace) {
+    const { data, error } = await supabase
+      .from("activity_log")
+      .select("created_at")
+      .eq("character_id", character.id)
+      .in("kind", ["boss_first_kill", "boss_clear"])
+      .like("label", `${character.name} cleared ${where} for the %`);
+    if (error) throw new Error(error.message);
+    const posted = new Set((data ?? []).map((row: { created_at: string }) => Date.parse(row.created_at)));
+    let count = posted.size;
+    for (const run of placeRuns) {
+      if (posted.has(run.end * 1000)) continue;
+      count += 1;
+      await logActivity(supabase, {
+        userId: character.userId,
+        characterId: character.id,
+        characterName: character.name,
+        kind: count === 1 ? "boss_first_kill" : "boss_clear",
+        label: instanceClearLabel(character.name, run, count),
+        createdAt: new Date(run.end * 1000).toISOString(),
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
 // Played time on level-ups, reputation milestones
 // ---------------------------------------------------------------------
 

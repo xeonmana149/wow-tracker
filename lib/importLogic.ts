@@ -31,6 +31,7 @@ import {
   logAuctionEvents,
   logDuelEvents,
   logFirstBossKills,
+  logInstanceClears,
   logItemEvents,
   logPvpEvents,
   logReputationMilestones,
@@ -1356,6 +1357,16 @@ export async function applyImport(
       );
     } catch (err) {
       console.warn("logFirstBossKills failed:", err);
+    }
+    try {
+      await logInstanceClears(
+        supabase,
+        { id: characterId, userId: before.user_id, name: before.name },
+        parsed.statistics,
+        parsed.bossGroups
+      );
+    } catch (err) {
+      console.warn("logInstanceClears failed:", err);
     }
 
     // Statistics-based badges (2026-09-25 rework, expanded 2026-09-25) - the
