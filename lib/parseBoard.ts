@@ -3,6 +3,7 @@
 // Leaderboards table (/api/leaderboards/runs) and /leaderboards/parses.
 import { supabase } from "./supabase";
 import { runParses } from "./foreverLogs";
+import { identify } from "./runClass";
 import type { RunRow } from "./runs";
 
 export type BestParse = {
@@ -38,7 +39,10 @@ export async function loadBestParses(): Promise<{
 
   const best = new Map<string, BestParse>();
   for (const run of runs) {
-    for (const bp of await runParses(run, (n) => byName.get(n.toLowerCase())?.class)) {
+    // Class from the tracked character, else worked out from their spells
+    const guessed = new Map(run.data.group.map((p) => [p.name.toLowerCase(), identify(p).cls]));
+    const classOf = (n: string) => byName.get(n.toLowerCase())?.class ?? guessed.get(n.toLowerCase()) ?? null;
+    for (const bp of await runParses(run, classOf)) {
       for (const p of bp.parses) {
         const key = `${p.player.toLowerCase()}|${bp.boss}`;
         if ((best.get(key)?.percent ?? -1) >= p.percent) continue;

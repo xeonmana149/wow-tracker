@@ -10,25 +10,32 @@ import {
   type RunSpell,
 } from "../../../../../lib/runs";
 import { FOREVER_LOGS_URL, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
+import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
 // damage taken with per-spell detail, each boss, and every death with what
 // killed them. Built from the combat log by the tray app.
 export const dynamic = "force-dynamic";
 
-type Tracked = { id: string; class: string | null };
+// A tracked character's id (for the link), plus class, spec and level -
+// the class from the site when tracked, else worked out from their spells
+type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null };
 
 function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> }) {
   const t = tracked.get(p.name.toLowerCase());
   const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
+  const about = [t?.level ? `Lv ${t.level}` : null, [t?.spec, t?.class].filter(Boolean).join(" ")].filter(Boolean).join(" ");
   const label = (
-    <span style={color ? { color } : undefined} className="font-semibold">
-      {p.name}
+    <span className="min-w-0 truncate">
+      <span style={color ? { color } : undefined} className="font-semibold">
+        {p.name}
+      </span>
+      {about ? <span className="ml-1.5 text-xs font-normal text-gray-400">{about}</span> : null}
       {p.isLogger ? <span className="ml-1 text-xs font-normal text-gray-500">(logged)</span> : null}
     </span>
   );
-  return t ? (
-    <Link href={`/character/${t.id}`} className="hover:underline">
+  return t?.id ? (
+    <Link href={`/character/${t.id}`} className="min-w-0 truncate hover:underline">
       {label}
     </Link>
   ) : (
@@ -151,7 +158,15 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const { data: trackedRows } = names.length
     ? await supabase.from("characters").select("id, name, class").in("name", names)
     : { data: [] as { id: string; name: string; class: string | null }[] };
-  const tracked = new Map<string, Tracked>((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), { id: c.id, class: c.class }]));
+  const byName = new Map((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), c]));
+  const tracked = new Map<string, Tracked>();
+  for (const p of run.data.group) {
+    if (!p.name) continue;
+    const t = byName.get(p.name.toLowerCase());
+    const w: PlayerIdentity = identify(p);
+    const cls = t?.class ?? w.cls;
+    tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: w.level });
+  }
 
   // Parses for each boss kill, against Forever Logs' numbers
   const bossParses = await runParses(run, (name) => tracked.get(name.toLowerCase())?.class);
@@ -253,7 +268,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
               <a href={FOREVER_LOGS_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
                 Forever Logs
               </a>
-              . Only tracked characters get one, since the log doesn&apos;t say anyone else&apos;s class.
+              . Classes come from the spells each player used, so anyone whose class can&apos;t be told gets none.
             </p>
           ) : null}
         </section>
