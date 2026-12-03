@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { formatAmount, formatDuration, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
+import { identify, type PlayerIdentity } from "../../lib/runClass";
 
 // Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
 // dungeon and raid runs from the combat log - fastest clears, the best
@@ -43,9 +44,33 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
     ? await supabase.from("characters").select("id, name, class").in("name", [...names].slice(0, 500))
     : { data: [] as { id: string; name: string; class: string | null }[] };
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
+
+  // Level, class and spec per player, worked out from their spells. Runs
+  // are newest first, so the first answer found is the latest one.
+  const who = new Map<string, PlayerIdentity>();
+  for (const r of runs) {
+    for (const p of r.data.group) {
+      if (!p.name) continue;
+      const key = p.name.toLowerCase();
+      const id = identify(p);
+      const seen = who.get(key) ?? { cls: null, spec: null, level: null };
+      who.set(key, {
+        cls: seen.cls ?? id.cls,
+        spec: seen.spec ?? (seen.cls && id.cls && seen.cls !== id.cls ? null : id.spec),
+        level: seen.level ?? id.level,
+      });
+    }
+  }
+  const classOf = (name: string) => byName.get(name.toLowerCase())?.class ?? who.get(name.toLowerCase())?.cls ?? null;
   const colorOf = (name: string) => {
-    const c = byName.get(name.toLowerCase());
-    return c?.class ? RUN_CLASS_COLORS[c.class] : undefined;
+    const c = classOf(name);
+    return c ? RUN_CLASS_COLORS[c] : undefined;
+  };
+  const describe = (name: string) => {
+    const w = who.get(name.toLowerCase());
+    const cls = classOf(name);
+    const spec = w?.spec && w.cls === cls ? w.spec : null;
+    return { level: w?.level ?? null, text: [spec, cls].filter(Boolean).join(" ") };
   };
 
   // Fastest run per place that killed at least one boss
@@ -76,7 +101,7 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
   const totalDeaths = runs.reduce((s, r) => s + r.deaths, 0);
   const totalBosses = runs.reduce((s, r) => s + r.bosses_killed, 0);
 
-  const TopList = ({ title, unit, rows }: { title: string; unit: string; rows: Best[] }) => (
+  const topList = (title: string, unit: string, rows: Best[]) => (
     <section className="rounded bg-neutral-800 p-4">
       <h2 className="font-bold">{title}</h2>
       {rows.length === 0 ? (
@@ -89,12 +114,21 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                 href={runLink(b.run)}
                 className="flex items-baseline justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
               >
-                <span className="min-w-0 truncate">
-                  <span className="mr-2 text-xs text-gray-500">{i + 1}</span>
-                  <span className="font-semibold" style={{ color: colorOf(b.name) }}>
-                    {b.name}
+                <span className="flex min-w-0 items-baseline">
+                  <span className="mr-2 w-4 shrink-0 text-right text-xs text-gray-500">{i + 1}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">
+                      <span className="font-semibold" style={{ color: colorOf(b.name) }}>
+                        {b.name}
+                      </span>
+                      {describe(b.name).level !== null && (
+                        <span className="ml-1.5 text-xs text-gray-400 tabular-nums">Lv {describe(b.name).level}</span>
+                      )}
+                    </span>
+                    <span className="block truncate text-xs text-gray-500">
+                      {[describe(b.name).text, instance ? null : b.run.instance].filter(Boolean).join(" · ")}
+                    </span>
                   </span>
-                  <span className="ml-2 text-xs text-gray-500">{b.run.instance}</span>
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {formatAmount(b.value)} <span className="text-xs text-gray-400">{unit}</span>
@@ -187,8 +221,8 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                 </ul>
               )}
             </section>
-            <TopList title="Top damage (best run)" unit="DPS" rows={topDps} />
-            <TopList title="Top healing (best run)" unit="HPS" rows={topHps} />
+            {topList("Top damage (best run)", "DPS", topDps)}
+            {topList("Top healing (best run)", "HPS", topHps)}
           </div>
 
           <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">

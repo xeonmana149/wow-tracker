@@ -27,6 +27,10 @@ export type RunPlayer = {
   active: number;
   dps: number;
   hps: number;
+  // From tray 2.2.67 on: the highest level the log showed, and every spell
+  // the player cast (lib/runClass.ts works out class and spec from these)
+  level?: number;
+  spells?: string[];
   damageSpells: RunSpell[];
   healingSpells: RunSpell[];
   takenFrom: RunSpell[];
@@ -88,8 +92,8 @@ export type RunRow = {
   data: RunData;
 };
 
-// The game's class colours, for group members who are tracked on the site
-// (the combat log itself doesn't say anyone's class). Same values as
+// The game's class colours (the combat log doesn't say anyone's class;
+// lib/runClass.ts works it out from their spells). Same values as
 // app/CharacterRow.tsx.
 export const RUN_CLASS_COLORS: Record<string, string> = {
   Warrior: "#C79C6E",
@@ -158,6 +162,8 @@ export function cleanRun(r: unknown): UploadedRun | null {
     active: num(p?.active),
     dps: num(p?.dps),
     hps: num(p?.hps),
+    ...(num(p?.level) > 0 ? { level: Math.min(200, Math.round(num(p?.level))) } : {}),
+    ...(Array.isArray(p?.spells) ? { spells: (p.spells as unknown[]).slice(0, 120).map((x) => str(x, 80)).filter(Boolean) } : {}),
     damageSpells: cleanSpells(p?.damageSpells),
     healingSpells: cleanSpells(p?.healingSpells),
     takenFrom: cleanSpells(p?.takenFrom),
