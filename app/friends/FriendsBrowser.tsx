@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { classIcon } from "../../lib/icons";
+import { classIcon, characterAvatarUrl } from "../../lib/icons";
 import type { CardCharacter } from "../CharacterCard";
 import {
   ACHIEVEMENT_BADGES,
@@ -158,7 +158,7 @@ function CharacterDetail({ c }: { c: CardCharacter }) {
       </div>
 
       <div className="mt-3 flex items-center gap-3">
-        <GameIcon name={classIcon(c.class)} label={c.class} size={56} round />
+        <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={56} round />
         <p className="text-sm text-gray-400">
           {c.race} · {c.character_type}
           {c.guild && <> · {`<${c.guild}>`}</>}
@@ -225,7 +225,7 @@ function CharacterChip({
           active ? "border-amber-400 ring-2 ring-amber-400/40" : "border-amber-600/70 hover:border-amber-400"
         }`}
       >
-        <GameIcon name={classIcon(c.class)} label={c.class} size={56} round />
+        <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={56} round />
         <span className="min-w-0">
           <span className="flex items-center gap-2">
             <span className="truncate text-lg font-bold text-white">{c.name}</span>
@@ -250,7 +250,7 @@ function CharacterChip({
           : "border-neutral-700 bg-neutral-800/60 opacity-75 hover:border-neutral-500 hover:opacity-100"
       }`}
     >
-      <GameIcon name={classIcon(c.class)} label={c.class} size={24} round />
+      <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={24} round />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-gray-300">{c.name}</span>
         <span className="block text-[11px] text-gray-500">
@@ -443,7 +443,7 @@ export default function FriendsBrowser({
                   ) : (
                     <span className="flex shrink-0 -space-x-3 pt-0.5">
                       {p.characters.slice(0, 3).map((c) => (
-                        <GameIcon key={c.id} name={classIcon(c.class)} label={c.class} size={32} round />
+                        <GameIcon key={c.id} src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={32} round />
                       ))}
                     </span>
                   )}

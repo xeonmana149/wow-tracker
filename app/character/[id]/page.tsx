@@ -155,9 +155,8 @@ export default async function CharacterPage({
   ]);
   const render = renderUrl(armory);
   const box = await renderBox(render);
-  // The armory's portrait goes in the header crest; the full picture stands
+  // The header crest uses /api/avatar (head on black); the full picture stands
   // in the gear card, between the slots, like the game's character window
-  const avatar = (armory as { avatar?: { url?: string } } | null)?.avatar?.url ?? null;
 
   // Points spent in each tree, for each spec
   const perSlot: Record<number, Record<string, number>> = { 1: {}, 2: {} };
@@ -238,12 +237,12 @@ export default async function CharacterPage({
 
       <Link href="/" className="text-blue-400">← Back</Link>
 
-      <header className="parchment mt-4 p-5 md:p-6">
+      <header className="char-hero mt-4 p-5 md:p-6">
         <div className="flex flex-wrap items-center gap-5">
           <div className="crest">
             <span className="crest-fallback">{character.class.charAt(0)}</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={avatar ?? `/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
+            <img src={armory ? `/api/avatar/${character.id}` : `/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
           </div>
 
           <div className="min-w-0 flex-1">

@@ -395,6 +395,39 @@ input[type="checkbox"] {
   background: linear-gradient(90deg, #7a5a22, rgba(122, 90, 34, 0));
 }
 
+/* The character header (2026-12-03, "remove this white paper colour and
+   make it more cohesive with rest of website like a brown"): dark leather
+   brown with the same gold trim as the panels, light text. The account
+   page's parchment banner is a separate choice and keeps .parchment. */
+.char-hero {
+  position: relative;
+  color: var(--ink);
+  border-radius: 8px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(201, 150, 70, 0.18), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba(0, 0, 0, 0.35), transparent 60%),
+    linear-gradient(180deg, #3a2a17, #241a0f);
+  outline: 2px solid var(--frame);
+  outline-offset: -2px;
+  box-shadow:
+    inset 0 0 0 5px rgba(0, 0, 0, 0.22),
+    inset 0 0 60px rgba(0, 0, 0, 0.35),
+    0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.char-hero h1 {
+  color: var(--gold);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+
+.char-hero h1::after {
+  background: linear-gradient(90deg, var(--gold-soft), rgba(217, 178, 90, 0));
+}
+
+.char-hero .chip {
+  background: rgba(0, 0, 0, 0.35);
+}
+
 .crest {
   position: relative;
   flex-shrink: 0;
@@ -403,7 +436,7 @@ input[type="checkbox"] {
   overflow: hidden;
   border-radius: 9999px;
   border: 3px solid #a8782c;
-  background: #1a130a;
+  background: #000;
   box-shadow: 0 0 0 2px #2b1c0b, 0 0 16px rgba(160, 110, 40, 0.5);
 }
 

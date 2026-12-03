@@ -2,6 +2,8 @@ import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { formatAmount, formatDuration, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
 import { identify, type PlayerIdentity } from "../../lib/runClass";
+import { characterAvatarUrl, classIcon } from "../../lib/icons";
+import GameIcon from "../GameIcon";
 
 // Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
 // dungeon and raid runs from the combat log - fastest clears, the best
@@ -66,6 +68,13 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
     const c = classOf(name);
     return c ? RUN_CLASS_COLORS[c] : undefined;
   };
+  // Portrait for players tracked here, the class icon for everyone else
+  const iconOf = (name: string, size: number) => {
+    const cls = classOf(name);
+    const src = characterAvatarUrl(byName.get(name.toLowerCase())?.id);
+    if (!src && !cls) return null;
+    return <GameIcon src={src} name={cls ? classIcon(cls) : null} label={cls ?? name} size={size} round />;
+  };
   const describe = (name: string) => {
     const w = who.get(name.toLowerCase());
     const cls = classOf(name);
@@ -112,10 +121,11 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
             <li key={b.name}>
               <Link
                 href={runLink(b.run)}
-                className="flex items-baseline justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
+                className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
               >
-                <span className="flex min-w-0 items-baseline">
+                <span className="flex min-w-0 items-center">
                   <span className="mr-2 w-4 shrink-0 text-right text-xs text-gray-500">{i + 1}</span>
+                  <span className="mr-2 inline-flex w-7 shrink-0">{iconOf(b.name, 28)}</span>
                   <span className="min-w-0">
                     <span className="block truncate">
                       <span className="font-semibold" style={{ color: colorOf(b.name) }}>
@@ -258,9 +268,16 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                       <td className="p-2">
                         <Link
                           href={`/character/${r.character_id}`}
-                          className="hover:underline"
+                          className="inline-flex items-center gap-1.5 hover:underline"
                           style={{ color: r.characters?.class ? RUN_CLASS_COLORS[r.characters.class] : undefined }}
                         >
+                          <GameIcon
+                            src={characterAvatarUrl(r.character_id)}
+                            name={r.characters?.class ? classIcon(r.characters.class) : null}
+                            label={r.characters?.class ?? "Character"}
+                            size={20}
+                            round
+                          />
                           {r.characters?.name ?? "?"}
                         </Link>
                       </td>

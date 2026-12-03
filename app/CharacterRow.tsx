@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon } from "../lib/icons";
+import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
 import TierFramedIcon from "./TierFramedIcon";
@@ -101,7 +101,7 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
         className="inline-block shrink-0 rounded-full"
         style={{ boxShadow: `0 0 0 2px ${CLASS_COLORS[c.class] ?? "#6b7280"}` }}
       >
-        <GameIcon name={classIcon(c.class)} label={c.class} size={52} round />
+        <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={52} round />
       </span>
 
       <div className="min-w-0 flex-1">

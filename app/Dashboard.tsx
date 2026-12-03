@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { LEGACY_CAP } from "../lib/legacy";
-import { PROFESSION_ICONS, classIcon } from "../lib/icons";
+import { PROFESSION_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { SUPPLIED_BY } from "../lib/professions";
 import { missingProfessions, whatsNext, type Todo } from "../lib/progress";
 import type { CardCharacter, AchievementKind, GoldTier } from "./CharacterCard";
@@ -732,7 +732,7 @@ export default function Dashboard({
                         size={22}
                       />
                     ) : c ? (
-                      <GameIcon name={classIcon(c.class)} label={c.class} size={22} round />
+                      <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={22} round />
                     ) : (
                       <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border border-amber-900/70 bg-neutral-900 text-amber-200">
                         {ICON_PERSON}

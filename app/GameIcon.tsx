@@ -50,7 +50,8 @@ export default function GameIcon({
   // A direct image URL - used for achievement badges, which pull from the
   // live Wowhead/zamimg icon CDN instead (see wowIconUrl in lib/icons.ts),
   // since there are far more of those than are worth bundling locally.
-  // Takes priority over `name` if both are somehow given.
+  // Tried before `name` when both are given (character portraits, which
+  // fall back to the class icon).
   src?: string | null;
   label: string;
   size?: number;
@@ -70,7 +71,9 @@ export default function GameIcon({
   const [pos, setPos] = useState<TooltipPos | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const shape = round ? "rounded-full" : "rounded";
-  const candidates = src ? [src] : name ? [iconUrl(name), wowIconUrl(name)] : [];
+  // A src that fails (a character portrait the armory doesn't have) falls
+  // back to the named icon when one is given too.
+  const candidates = [src, ...(name ? [iconUrl(name), wowIconUrl(name)] : [])].filter((u): u is string => !!u);
   const candidateKey = candidates.join("|");
   // Tied to the URLs it counts for, so a new icon (src/name changed) always
   // starts again from its first candidate.

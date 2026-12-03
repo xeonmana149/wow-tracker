@@ -93,3 +93,9 @@ export const PROFESSION_ICONS: Record<string, string> = {
   "First Aid": "spell_holy_sealofsalvation",
   Fishing: "trade_fishing",
 };
+// A character's portrait (head on black, cropped from the Forever armory
+// render - app/api/avatar/[id]). Pass it to GameIcon as `src` along with the
+// class icon as `name`, so characters the armory doesn't know keep the class icon.
+export function characterAvatarUrl(id: string | null | undefined): string | null {
+  return id ? `/api/avatar/${id}` : null;
+}

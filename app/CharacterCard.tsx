@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { RACE_FACTION } from "../lib/options";
-import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon } from "../lib/icons";
+import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { characterBars } from "../lib/progress";
 import { TIER_RANK, type AchievementKind, type GoldTier, type TieredAchievementKind } from "../lib/achievements";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
@@ -305,7 +305,7 @@ export default function CharacterCard({
           arrow on the right reveals the rest. */}
       <div className="flex items-start gap-3">
         <Link href={`/character/${c.id}`} className="flex min-w-0 flex-1 items-start gap-3">
-          <GameIcon name={classIcon(c.class)} label={c.class} size={compact ? 44 : 52} round />
+          <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={compact ? 44 : 52} round />
           <div className="min-w-0 flex-1">
             {/* Just the name and its type tag here - badges used to share
                 this line too, and a long name would wrap them down onto

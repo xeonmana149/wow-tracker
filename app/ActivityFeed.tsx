@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { classIcon, iconUrlForFileId } from "../lib/icons";
+import { characterAvatarUrl, classIcon, iconUrlForFileId } from "../lib/icons";
 import GameIcon from "./GameIcon";
 import ActivityAchievementIcon from "./ActivityAchievementIcon";
 import type { AchievementTier } from "../lib/achievements";
@@ -148,7 +148,7 @@ function EventIcon({ e, legacyIcons }: { e: Event; legacyIcons: Map<string, numb
     );
   }
   if (e.characters?.class) {
-    return <GameIcon name={classIcon(e.characters.class)} label={e.characters.class} size={28} round />;
+    return <GameIcon src={characterAvatarUrl(e.character_id)} name={classIcon(e.characters.class)} label={e.characters.class} size={28} round />;
   }
   return (
     <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-neutral-700 text-sm">

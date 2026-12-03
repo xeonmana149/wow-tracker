@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { classIcon } from "../../lib/icons";
+import { classIcon, characterAvatarUrl } from "../../lib/icons";
 import { RANK_ICON_SRC } from "../../lib/badgeFrames";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
@@ -691,7 +691,7 @@ export default function LeaderboardsPage() {
                   </td>
                   <td className={`sticky left-14 z-10 border-t border-neutral-800 p-2 ${stickyBg}`}>
                     <div className="flex items-center gap-2">
-                      {e.cls ? <GameIcon name={classIcon(e.cls)} label={e.cls} size={28} round /> : null}
+                      {e.cls ? <GameIcon src={who === "accounts" ? null : characterAvatarUrl(e.key)} name={classIcon(e.cls)} label={e.cls} size={28} round /> : null}
                       <div className="min-w-0">
                         <Link
                           href={who === "accounts" ? `/account/${e.userId}` : `/character/${e.key}`}
