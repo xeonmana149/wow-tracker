@@ -58,7 +58,13 @@ export async function POST(req: NextRequest) {
     }
     const userId = userTokenRow.user_id;
 
-    const gameName = parsed.basic?.name;
+    // Sometimes the name arrives as "Diyos-Forever" (2026-12-03, a friend's
+    // sync failed on the two-word check, and didn't match their existing
+    // "Diyos Forever"), so hyphens and underscores count as the space
+    const gameName = String(parsed.basic?.name ?? "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!gameName) {
       return NextResponse.json(
         { error: "Export is missing a character name - update the addon and try again." },

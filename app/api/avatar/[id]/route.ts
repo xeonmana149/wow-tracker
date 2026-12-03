@@ -18,7 +18,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { data: c } = await supabase.from("characters").select("name, ruleset").eq("id", id).maybeSingle();
   if (!c?.name) return new Response(null, { status: 404 });
 
-  const url = renderUrl(await getArmoryCharacter(c.name, c.ruleset));
+  const armory = await getArmoryCharacter(c.name, c.ruleset);
+  const url = renderUrl(armory);
   if (!url) return new Response(null, { status: 404, headers: { "Cache-Control": "public, s-maxage=3600" } });
 
   try {
@@ -26,7 +27,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (!res.ok) throw new Error(String(res.status));
     const png = Buffer.from(await res.arrayBuffer());
     const { data: alpha, info } = await sharp(png).extractChannel(3).raw().toBuffer({ resolveWithObject: true });
-    const crop = headBox(alpha, info.width, info.height);
+    const crop = headBox(alpha, info.width, info.height, armory?.race?.name);
     if (!crop) throw new Error("empty render");
     const out = await sharp(png)
       .extract(crop)
@@ -40,28 +41,39 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-// The square around the head: the top of the figure, centred on where the
-// top rows actually are (a raised weapon or a wide shoulder piece shouldn't
-// pull it sideways), sized from the figure's height so tall and short races
-// both get head and shoulders.
-function headBox(alpha: Buffer, width: number, height: number) {
+// Where the face sits, as a share of the figure's height from the top, and
+// how big the square is (2026-12-03, "taurens look weird it shows the top of
+// their head and not face", "and same for this orc"). Hunched races carry
+// their face well below the top of their hair, horns or topknot.
+const FACE: Record<string, { face: number; size: number }> = {
+  Tauren: { face: 0.25, size: 0.32 },
+  Orc: { face: 0.15, size: 0.3 },
+  Troll: { face: 0.12, size: 0.28 },
+  Undead: { face: 0.09, size: 0.3 },
+};
+const DEFAULT_FACE = { face: 0.1, size: 0.28 };
+
+// The square around the face, centred on the figure at face height (a
+// weapon held lower down doesn't pull it sideways)
+function headBox(alpha: Buffer, width: number, height: number, race?: string) {
+  const { face, size } = (race && FACE[race]) || DEFAULT_FACE;
   const solid = (x: number, y: number) => alpha[y * width + x] > 24;
   let top = -1, bottom = -1;
   for (let y = 0; y < height && top < 0; y++) for (let x = 0; x < width; x++) if (solid(x, y)) { top = y; break; }
   for (let y = height - 1; y >= 0 && bottom < 0; y--) for (let x = 0; x < width; x++) if (solid(x, y)) { bottom = y; break; }
   if (top < 0) return null;
   const figure = bottom - top + 1;
-  const side = Math.round(Math.min(width, height, Math.max(80, figure * 0.3)));
+  const side = Math.round(Math.min(width, height, Math.max(80, figure * size)));
+  const faceY = top + figure * face;
 
-  // Centre of the solid pixels in the top tenth of the figure
   let sum = 0, n = 0;
-  const band = Math.max(4, Math.round(figure * 0.1));
-  for (let y = top; y < Math.min(height, top + band); y++) {
+  const band = Math.max(2, Math.round(figure * 0.03));
+  for (let y = Math.max(0, Math.round(faceY) - band); y < Math.min(height, Math.round(faceY) + band); y++) {
     for (let x = 0; x < width; x++) if (solid(x, y)) { sum += x; n++; }
   }
   const cx = n ? sum / n : width / 2;
 
   const left = Math.round(Math.min(Math.max(0, cx - side / 2), width - side));
-  const y0 = Math.round(Math.min(Math.max(0, top - side * 0.08), height - side));
+  const y0 = Math.round(Math.min(Math.max(0, faceY - side * 0.45), height - side));
   return { left, top: y0, width: side, height: side };
 }
