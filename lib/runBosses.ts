@@ -1,0 +1,113 @@
+import type { RunBoss, RunRow } from "./runs";
+
+// A run's boss pulls grouped by boss (2026-12-03, "keep track of a full
+// wipe, how many attempts on boss"). The combat log has one entry per pull,
+// kill or not; here each boss gets its attempts in order.
+//
+// A failed pull where nobody died, under RESET_SECONDS, is the boss
+// resetting (pulled and dropped, the encounter blipping on and off as the
+// fight starts, or a short evade), not a wipe, so it isn't counted as an
+// attempt.
+
+const RESET_SECONDS = 20;
+
+export type Attempt = {
+  index: number; // position in run.data.bosses, which parses are keyed by
+  n: number; // attempt number on this boss, 1-based
+  kill: boolean;
+  start: number;
+  duration: number;
+  deaths: number;
+  fullWipe: boolean; // everyone in the fight died
+};
+
+export type BossSummary = {
+  id: number;
+  name: string;
+  killed: boolean;
+  attempts: Attempt[];
+  wipes: number;
+  fullWipes: number;
+  shown: RunBoss; // the pull to show numbers for: the kill, else the last attempt
+  shownIndex: number;
+};
+
+export type RunStatus = {
+  kind: "full" | "partial" | "wipe" | "kills" | "none";
+  label: string;
+  killed: number;
+  total: number | null;
+  missing: string[]; // known bosses never killed
+};
+
+const isReset = (b: RunBoss) => !b.kill && b.duration < RESET_SECONDS && b.players.every((p) => !p.deaths);
+
+export function summarizeBosses(run: RunRow): BossSummary[] {
+  const byBoss = new Map<string, BossSummary>();
+  (run.data.bosses ?? []).forEach((b, index) => {
+    if (isReset(b)) return;
+    const key = String(b.id || b.name);
+    let s = byBoss.get(key);
+    if (!s) {
+      s = { id: b.id, name: b.name, killed: false, attempts: [], wipes: 0, fullWipes: 0, shown: b, shownIndex: index };
+      byBoss.set(key, s);
+    }
+    const deaths = b.players.reduce((n, p) => n + (p.deaths || 0), 0);
+    const fullWipe = !b.kill && b.players.length > 0 && b.players.every((p) => p.deaths > 0);
+    s.attempts.push({ index, n: s.attempts.length + 1, kill: b.kill, start: b.start, duration: b.duration, deaths, fullWipe });
+    if (b.kill) {
+      s.killed = true;
+      s.shown = b;
+      s.shownIndex = index;
+    } else {
+      s.wipes++;
+      if (fullWipe) s.fullWipes++;
+      if (!s.killed) {
+        s.shown = b;
+        s.shownIndex = index;
+      }
+    }
+  });
+  return [...byBoss.values()];
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
+
+// How far the run got. `known` is the instance's boss list when there is one
+// (lib/foreverLogs.ts instanceBossList).
+export function runStatus(run: RunRow, bosses: BossSummary[], known: string[] | null): RunStatus {
+  const killed = bosses.filter((b) => b.killed);
+  const killedNames = new Set(killed.map((b) => norm(b.name)));
+  const last = (run.data.bosses ?? []).filter((b) => !isReset(b)).at(-1);
+  const endedOnWipe = !!last && !last.kill && !killedNames.has(norm(last.name));
+
+  if (known && known.length) {
+    const missing = known.filter((n) => !killedNames.has(norm(n)));
+    const got = known.length - missing.length;
+    if (!missing.length) return { kind: "full", label: "Full clear", killed: got, total: known.length, missing };
+    return {
+      kind: endedOnWipe ? "wipe" : "partial",
+      label: endedOnWipe ? `Ended on a wipe · ${got}/${known.length} bosses` : `Incomplete · ${got}/${known.length} bosses`,
+      killed: got,
+      total: known.length,
+      missing,
+    };
+  }
+  if (endedOnWipe) return { kind: "wipe", label: "Ended on a wipe", killed: killed.length, total: null, missing: [] };
+  if (!killed.length) return { kind: "none", label: "No bosses killed", killed: 0, total: null, missing: [] };
+  return {
+    kind: "kills",
+    label: `${killed.length} ${killed.length === 1 ? "boss" : "bosses"} killed`,
+    killed: killed.length,
+    total: null,
+    missing: [],
+  };
+}
+
+export const STATUS_STYLE: Record<RunStatus["kind"], string> = {
+  full: "border-green-600/70 bg-green-900/30 text-green-300",
+  partial: "border-amber-600/70 bg-amber-900/30 text-amber-300",
+  wipe: "border-red-600/70 bg-red-900/30 text-red-300",
+  kills: "border-neutral-600 bg-neutral-900/60 text-gray-300",
+  none: "border-neutral-700 bg-neutral-900/60 text-gray-500",
+};

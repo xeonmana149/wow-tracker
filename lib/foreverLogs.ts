@@ -144,4 +144,14 @@ export async function runParses(run: RunRow, classOf: (name: string) => string |
   return out;
 }
 
+// Every boss Forever Logs lists for an instance, by our instance name, or
+// null when it has none under that exact name (Forever's own instances, or
+// "Blackrock Spire", which it splits into Lower and Upper).
+export async function instanceBossList(instance: string): Promise<string[] | null> {
+  const list = await bosses();
+  const inst = norm(instance);
+  const names = list.filter((b) => b.location && norm(b.location) === inst).map((b) => b.name);
+  return names.length ? names : null;
+}
+
 export { parseColor } from "./parseColors";

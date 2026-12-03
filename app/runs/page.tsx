@@ -4,6 +4,9 @@ import { formatAmount, formatDuration, RUN_CLASS_COLORS, type RunRow } from "../
 import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
+import { instanceArtUrl } from "../../lib/instanceArt";
+import { instanceBossList } from "../../lib/foreverLogs";
+import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
 
 // Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
 // dungeon and raid runs from the combat log - fastest clears, the best
@@ -38,6 +41,12 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
   const placeCounts = new Map<string, number>();
   for (const r of placeRows ?? []) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+  // How far each listed run got (full clear, incomplete, ended on a wipe)
+  const lists = new Map<string, string[] | null>();
+  for (const name of new Set(runs.slice(0, 50).map((r) => r.instance))) lists.set(name, await instanceBossList(name));
+  const statusOf = new Map<string, RunStatus>();
+  for (const r of runs.slice(0, 50)) statusOf.set(r.id, runStatus(r, summarizeBosses(r), lists.get(r.instance) ?? null));
 
   // Class colours for group members tracked on the site
   const names = new Set<string>();
@@ -167,22 +176,26 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
         .
       </p>
 
-      <nav className="mt-4 flex flex-wrap gap-2 text-sm">
-        <Link
-          href="/runs"
-          className={`rounded px-3 py-1 ${!instance ? "bg-blue-600 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
-        >
-          All places
-        </Link>
-        {places.map(([name, count]) => (
-          <Link
-            key={name}
-            href={`/runs?instance=${encodeURIComponent(name)}`}
-            className={`rounded px-3 py-1 ${instance === name ? "bg-blue-600 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
-          >
-            {name} <span className="text-xs opacity-70">{count}</span>
-          </Link>
-        ))}
+      {/* Places as art tiles (2026-12-03, "replicate like this with the art
+          ... more condensed"): the Dungeon Journal picture behind each name,
+          a plain dark tile for Forever's own instances that have none */}
+      <nav className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {[["", places.reduce((a, [, n]) => a + n, 0)] as [string, number], ...places].map(([name, count]) => {
+          const on = name ? instance === name : !instance;
+          return (
+            <Link
+              key={name || "all"}
+              href={name ? `/runs?instance=${encodeURIComponent(name)}` : "/runs"}
+              className={`instance-tile ${on ? "on" : ""}`}
+              style={name ? { backgroundImage: `url("${instanceArtUrl(name)}"), linear-gradient(135deg, #3a2a17, #15110b)` } : undefined}
+            >
+              <span className="instance-tile-name">{name || "All places"}</span>
+              <span className="instance-tile-count">
+                {count} {count === 1 ? "run" : "runs"}
+              </span>
+            </Link>
+          );
+        })}
       </nav>
 
       {runs.length === 0 ? (
@@ -282,7 +295,27 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                         </Link>
                       </td>
                       <td className="p-2 text-right tabular-nums">{formatDuration(r.duration_s)}</td>
-                      <td className="p-2 text-right tabular-nums">{r.bosses_killed}</td>
+                      <td className="p-2 text-right">
+                        {(() => {
+                          const st = statusOf.get(r.id);
+                          return st ? (
+                            <span
+                              className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[st.kind]}`}
+                              title={st.missing.length ? `Not killed: ${st.missing.join(", ")}` : undefined}
+                            >
+                              {st.kind === "full"
+                                ? `Full clear · ${st.killed}`
+                                : st.total
+                                  ? `${st.kind === "wipe" ? "Wiped" : "Incomplete"} · ${st.killed}/${st.total}`
+                                  : st.kind === "wipe"
+                                    ? `Wiped · ${st.killed}`
+                                    : String(st.killed)}
+                            </span>
+                          ) : (
+                            r.bosses_killed
+                          );
+                        })()}
+                      </td>
                       <td className="p-2 text-right tabular-nums">{r.deaths}</td>
                       <td className="p-2 text-gray-300">
                         {top ? (

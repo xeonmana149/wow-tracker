@@ -9,7 +9,9 @@ import {
   type RunRow,
   type RunSpell,
 } from "../../../../../lib/runs";
-import { FOREVER_LOGS_URL, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
+import { FOREVER_LOGS_URL, instanceBossList, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
+import { STATUS_STYLE, runStatus, summarizeBosses } from "../../../../../lib/runBosses";
+import BossPortrait from "../../../../runs/BossPortrait";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
@@ -173,6 +175,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const parseOf = new Map<string, Parse>();
   for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${p.player}`, p);
 
+  const bossSummaries = summarizeBosses(run);
+  const status = runStatus(run, bossSummaries, await instanceBossList(run.instance));
   const start = new Date(run.started_at).getTime() / 1000;
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
@@ -183,7 +187,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         ← {owner?.name ?? "Character"}&apos;s runs
       </Link>
       <header className="mt-2 rounded bg-neutral-800 p-4">
-        <h1 className="text-2xl font-bold">{run.instance}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold">{run.instance}</h1>
+          <span className={`rounded border px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[status.kind]}`}>{status.label}</span>
+        </div>
         <p className="mt-1 text-sm text-gray-400">
           {run.kind === "raid" ? "Raid" : "Dungeon"} ·{" "}
           {new Date(run.started_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
@@ -191,7 +198,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             ["Time", formatDuration(run.duration_s)],
-            ["Bosses killed", `${run.bosses_killed}${run.data.bosses.length > run.bosses_killed ? ` / ${run.data.bosses.length}` : ""}`],
+            ["Bosses killed", status.total ? `${status.killed} / ${status.total}` : String(status.killed)],
             ["Enemies killed", String(run.kills)],
             ["Deaths", String(run.deaths)],
             ["Interrupts", String(interrupts)],
@@ -204,6 +211,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           ))}
         </dl>
         {dispels > 0 ? <p className="mt-2 text-xs text-gray-500">{dispels} dispels.</p> : null}
+        {status.missing.length > 0 ? (
+          <p className="mt-2 text-xs text-gray-400">Not killed: {status.missing.join(", ")}.</p>
+        ) : null}
       </header>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -218,47 +228,93 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="rounded bg-neutral-800 p-4">
           <h2 className="font-bold">Bosses</h2>
-          {run.data.bosses.length === 0 ? (
+          {bossSummaries.length === 0 ? (
             <p className="mt-2 text-sm text-gray-500">No boss fights were logged in this run.</p>
           ) : (
             <ol className="mt-3 flex flex-col gap-2">
-              {run.data.bosses.map((b, i) => (
-                <li key={`${b.name}-${i}`} className="rounded bg-neutral-900/40 p-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold">
-                      {b.name}{" "}
-                      <span className={b.kill ? "text-xs text-green-400" : "text-xs text-red-400"}>{b.kill ? "Killed" : "Wipe"}</span>
-                    </span>
-                    <span className="text-xs tabular-nums text-gray-400">
-                      {formatDuration(b.duration)} · {formatDuration(b.start - start)} in
-                    </span>
-                  </div>
-                  <ul className="mt-1 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
-                    {b.players.slice(0, 10).map((p) => (
-                      <li key={p.name} className="flex justify-between tabular-nums">
-                        <span>{p.name}</span>
-                        <span>
-                          {formatAmount(p.damage)}
-                          <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>
-                          {(() => {
-                            const parse = parseOf.get(`${i}:${p.name}`);
-                            return parse ? (
-                              <span
-                                className="ml-2 font-semibold"
-                                style={{ color: parseColor(parse.percent) }}
-                                title={`${parse.percent}th percentile ${parse.metric.toUpperCase()} (${formatAmount(parse.amount)}) for ${parse.className}s on ${b.name}, from ${parse.pool} kills on Forever Logs`}
-                              >
-                                {parse.percent}
-                                {parse.metric === "hps" ? <span className="text-[10px] font-normal"> heal</span> : null}
-                              </span>
-                            ) : null;
-                          })()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
+              {bossSummaries.map((s) => {
+                const b = s.shown;
+                const i = s.shownIndex;
+                const killAttempt = s.attempts.find((a) => a.kill);
+                return (
+                  <li key={`${s.id}-${s.name}`} className="rounded bg-neutral-900/40 p-2">
+                    <div className="flex items-center gap-3">
+                      <BossPortrait name={s.name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                          <span className="font-semibold">{s.name}</span>
+                          <span className="text-xs tabular-nums text-gray-400">
+                            {formatDuration(b.duration)} · {formatDuration(b.start - start)} in
+                          </span>
+                        </div>
+                        <div className="text-xs">
+                          {s.killed ? (
+                            <span className="text-green-400">
+                              Killed{s.attempts.length > 1 && killAttempt ? ` on attempt ${killAttempt.n}` : ""}
+                            </span>
+                          ) : (
+                            <span className="text-red-400">Not killed</span>
+                          )}
+                          {s.wipes > 0 && (
+                            <span className="text-gray-400">
+                              {" "}
+                              · {s.wipes} {s.wipes === 1 ? "wipe" : "wipes"}
+                              {s.fullWipes > 0 ? ` (${s.fullWipes} full)` : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {s.attempts.length > 1 && (
+                      <ol className="mt-2 flex flex-wrap gap-1 text-[11px] tabular-nums">
+                        {s.attempts.map((a) => (
+                          <li
+                            key={a.index}
+                            title={`Attempt ${a.n}: ${a.kill ? "kill" : a.fullWipe ? "full wipe" : "wipe"}, ${formatDuration(a.duration)}, ${a.deaths} ${a.deaths === 1 ? "death" : "deaths"}`}
+                            className={`rounded border px-1.5 py-0.5 ${
+                              a.kill
+                                ? "border-green-700/70 bg-green-900/30 text-green-300"
+                                : a.fullWipe
+                                  ? "border-red-700/80 bg-red-950/60 text-red-300"
+                                  : "border-red-900/60 bg-red-950/30 text-red-300/80"
+                            }`}
+                          >
+                            #{a.n} {a.kill ? "Kill" : a.fullWipe ? "Full wipe" : "Wipe"} · {formatDuration(a.duration)}
+                            {a.deaths ? ` · ${a.deaths}☠` : ""}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    <ul className="mt-2 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
+                      {b.players.slice(0, 10).map((p) => (
+                        <li key={p.name} className="flex justify-between tabular-nums">
+                          <span>{p.name}</span>
+                          <span>
+                            {formatAmount(p.damage)}
+                            <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>
+                            {(() => {
+                              const parse = parseOf.get(`${i}:${p.name}`);
+                              return parse ? (
+                                <span
+                                  className="ml-2 font-semibold"
+                                  style={{ color: parseColor(parse.percent) }}
+                                  title={`${parse.percent}th percentile ${parse.metric.toUpperCase()} (${formatAmount(parse.amount)}) for ${parse.className}s on ${b.name}, from ${parse.pool} kills on Forever Logs`}
+                                >
+                                  {parse.percent}
+                                  {parse.metric === "hps" ? <span className="text-[10px] font-normal"> heal</span> : null}
+                                </span>
+                              ) : null;
+                            })()}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {!s.killed && s.attempts.length > 0 ? (
+                      <p className="mt-1 text-[11px] text-gray-500">Numbers from the last attempt.</p>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ol>
           )}
           {bossParses.length > 0 ? (
