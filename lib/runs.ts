@@ -34,7 +34,17 @@ export type RunPlayer = {
   damageSpells: RunSpell[];
   healingSpells: RunSpell[];
   takenFrom: RunSpell[];
+  // From tray 2.2.68 on: potions, healthstones and the like by name, and
+  // when they were first and last seen (unix seconds) - leaving partway
+  consumables?: Record<string, number>;
+  firstSeen?: number;
+  lastSeen?: number;
 };
+
+// A hit a player took during a boss pull, totalled by spell and source
+export type RunPullHit = { name: string; spell: string; amount: number; hits: number };
+export type RunKick = { by: string; kind: "interrupt" | "dispel"; spell: string | null; target: string | null };
+export type RunRez = { t: number; by: string | null; who: string; spell: string | null; boss: string | null };
 
 export type RunBoss = {
   id: number;
@@ -43,6 +53,9 @@ export type RunBoss = {
   start: number;
   duration: number;
   players: { name: string; damage: number; healing: number; taken: number; deaths: number }[];
+  // From tray 2.2.68 on
+  taken?: RunPullHit[];
+  kicks?: RunKick[];
 };
 
 export type RunDeath = {
@@ -58,6 +71,9 @@ export type RunData = {
   group: RunPlayer[];
   bosses: RunBoss[];
   deaths: RunDeath[];
+  rezzes?: RunRez[];
+  // What each group member's addon saw (lib/runAddon.ts), by character name
+  addon?: Record<string, import("./runAddon").AddonSession>;
 };
 
 // What the tray app sends for each run
@@ -167,6 +183,18 @@ export function cleanRun(r: unknown): UploadedRun | null {
     damageSpells: cleanSpells(p?.damageSpells),
     healingSpells: cleanSpells(p?.healingSpells),
     takenFrom: cleanSpells(p?.takenFrom),
+    ...(p?.consumables && typeof p.consumables === "object"
+      ? {
+          consumables: Object.fromEntries(
+            Object.entries(p.consumables as Record<string, unknown>)
+              .slice(0, 20)
+              .map(([k, v]) => [str(k, 80), Math.min(999, Math.round(num(v)))] as [string, number])
+              .filter(([k, v]) => k && v > 0)
+          ),
+        }
+      : {}),
+    ...(num(p?.firstSeen) > 0 ? { firstSeen: Math.round(num(p?.firstSeen)) } : {}),
+    ...(num(p?.lastSeen) > 0 ? { lastSeen: Math.round(num(p?.lastSeen)) } : {}),
   }));
   const bosses: RunBoss[] = (Array.isArray(o.bosses) ? o.bosses : []).slice(0, 40).map((b: Record<string, unknown>) => ({
     id: num(b?.id),
@@ -181,6 +209,26 @@ export function cleanRun(r: unknown): UploadedRun | null {
       taken: num(p?.taken),
       deaths: num(p?.deaths),
     })),
+    ...(Array.isArray(b?.taken)
+      ? {
+          taken: (b.taken as Record<string, unknown>[]).slice(0, 15).map((h) => ({
+            name: str(h?.name, 60),
+            spell: str(h?.spell),
+            amount: num(h?.amount),
+            hits: num(h?.hits),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(b?.kicks)
+      ? {
+          kicks: (b.kicks as Record<string, unknown>[]).slice(0, 40).map((k) => ({
+            by: str(k?.by, 60),
+            kind: k?.kind === "dispel" ? ("dispel" as const) : ("interrupt" as const),
+            spell: typeof k?.spell === "string" ? str(k.spell) : null,
+            target: typeof k?.target === "string" ? str(k.target) : null,
+          })),
+        }
+      : {}),
   }));
   const deaths: RunDeath[] = (Array.isArray(o.deaths) ? o.deaths : []).slice(0, 200).map((d: Record<string, unknown>) => ({
     t: num(d?.t),
@@ -209,5 +257,16 @@ export function cleanRun(r: unknown): UploadedRun | null {
     group,
     bosses,
     deaths,
+    ...(Array.isArray(o.rezzes)
+      ? {
+          rezzes: (o.rezzes as Record<string, unknown>[]).slice(0, 60).map((z) => ({
+            t: num(z?.t),
+            by: typeof z?.by === "string" ? str(z.by, 60) : null,
+            who: str(z?.who, 60),
+            spell: typeof z?.spell === "string" ? str(z.spell) : null,
+            boss: typeof z?.boss === "string" ? str(z.boss) : null,
+          })),
+        }
+      : {}),
   };
 }

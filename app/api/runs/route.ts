@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { attachGroupSessions } from "../../../lib/runAddon";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { cleanRun } from "../../../lib/runs";
 
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       skipped.push({ key: run.key, reason: `no character named ${run.logger?.name ?? "?"} on this account` });
       continue;
     }
-    const data = { group: run.group, bosses: run.bosses, deaths: run.deaths };
+    const data = { group: run.group, bosses: run.bosses, deaths: run.deaths, ...(run.rezzes ? { rezzes: run.rezzes } : {}) };
     if (JSON.stringify(data).length > 400_000) {
       skipped.push({ key: run.key, reason: "too large" });
       continue;
@@ -71,6 +72,12 @@ export async function POST(req: NextRequest) {
       continue;
     }
     stored.push(run.key);
+    // What the group's addons saw in this run (loot, rolls, gold, quests)
+    try {
+      await attachGroupSessions(supabaseAdmin, run.group.map((p) => p.name));
+    } catch (e) {
+      console.warn("run sessions not attached:", e);
+    }
   }
   return NextResponse.json({ stored, skipped });
 }

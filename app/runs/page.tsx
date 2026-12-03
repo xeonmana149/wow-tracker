@@ -7,6 +7,8 @@ import GameIcon from "../GameIcon";
 import { instanceArtUrl } from "../../lib/instanceArt";
 import { instanceBossList } from "../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
+import { bossRecords, dangerousBosses } from "../../lib/runRecords";
+import BossPortrait from "./BossPortrait";
 
 // Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
 // dungeon and raid runs from the combat log - fastest clears, the best
@@ -41,6 +43,13 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
   const placeCounts = new Map<string, number>();
   for (const r of placeRows ?? []) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+  // Bosses that wipe groups most, and each boss's records
+  const danger = dangerousBosses(runs).filter((d) => d.pulls > 0).slice(0, 8);
+  const records = [...bossRecords(runs).values()]
+    .filter((r) => r.fastest)
+    .sort((a, b) => a.boss.localeCompare(b.boss));
+  const runById = new Map(runs.map((r) => [r.id, r]));
 
   // How far each listed run got (full clear, incomplete, ended on a wipe)
   const lists = new Map<string, string[] | null>();
@@ -246,6 +255,72 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
             </section>
             {topList("Top damage (best run)", "DPS", topDps)}
             {topList("Top healing (best run)", "HPS", topHps)}
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Toughest bosses</h2>
+              <p className="text-xs text-gray-500">Most wipes across everyone&apos;s runs{instance ? ` in ${instance}` : ""}.</p>
+              {danger.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">No boss pulls yet.</p>
+              ) : (
+                <ol className="mt-3 flex flex-col gap-1.5">
+                  {danger.map((d) => (
+                    <li key={`${d.instance}|${d.boss}`} className="flex items-center gap-3 rounded bg-neutral-900/40 p-1.5 text-sm">
+                      <BossPortrait name={d.boss} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold">{d.boss}</div>
+                        <div className="truncate text-xs text-gray-500">{d.instance}</div>
+                      </div>
+                      <div className="shrink-0 text-right text-xs tabular-nums">
+                        <div className={d.wipes ? "text-red-300" : "text-gray-400"}>
+                          {d.wipes} {d.wipes === 1 ? "wipe" : "wipes"}
+                          {d.fullWipes ? ` (${d.fullWipes} full)` : ""}
+                        </div>
+                        <div className="text-gray-500">
+                          {d.kills}/{d.pulls} pulls killed · {d.deaths}☠
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Boss records</h2>
+              <p className="text-xs text-gray-500">Fastest kill and best single-player DPS on each boss.</p>
+              {records.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">No boss kills yet.</p>
+              ) : (
+                <ul className="mt-3 flex max-h-[26rem] flex-col gap-1 overflow-y-auto pr-1">
+                  {records.map((r) => {
+                    const run = r.fastest ? runById.get(r.fastest.runId) : undefined;
+                    return (
+                      <li key={r.boss} className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm">
+                        <span className="min-w-0 truncate font-semibold">{r.boss}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-gray-300">
+                          {run ? (
+                            <Link href={runLink(run)} className="hover:underline">
+                              {formatDuration(r.fastest!.duration)}
+                            </Link>
+                          ) : (
+                            formatDuration(r.fastest!.duration)
+                          )}
+                          {r.topDps ? (
+                            <>
+                              {" · "}
+                              <span style={{ color: colorOf(r.topDps.player) }}>{r.topDps.player}</span>{" "}
+                              {formatAmount(r.topDps.dps)} DPS
+                            </>
+                          ) : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           </div>
 
           <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">

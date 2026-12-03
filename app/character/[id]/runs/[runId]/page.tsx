@@ -10,7 +10,10 @@ import {
   type RunSpell,
 } from "../../../../../lib/runs";
 import { FOREVER_LOGS_URL, instanceBossList, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
-import { STATUS_STYLE, runStatus, summarizeBosses } from "../../../../../lib/runBosses";
+import { STATUS_STYLE, runStatus, summarizeBosses, timeSplit } from "../../../../../lib/runBosses";
+import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/runRecords";
+import { dropChances, mergeSessions, type AddonRoll } from "../../../../../lib/runAddon";
+import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 
@@ -22,6 +25,64 @@ export const dynamic = "force-dynamic";
 // A tracked character's id (for the link), plus class, spec and level -
 // the class from the site when tracked, else worked out from their spells
 type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null };
+
+// Item quality colours (0 poor .. 5 legendary)
+const Q_COLOR = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000"];
+
+function ItemName({ item, id, q }: { item: string; id: number | null; q: number | null }) {
+  const style = { color: Q_COLOR[q ?? 1] ?? "#ffffff" };
+  return id ? (
+    <a href={`https://www.wowhead.com/classic/item=${id}`} target="_blank" rel="noreferrer" className="hover:underline" style={style}>
+      [{item}]
+    </a>
+  ) : (
+    <span style={style}>[{item}]</span>
+  );
+}
+
+const PICK_LABEL: Record<string, string> = { need: "Need", greed: "Greed", de: "Disenchant", pass: "Pass" };
+
+function RollLine({ r }: { r: AddonRoll }) {
+  const players = [...new Set([...Object.keys(r.picks), ...Object.keys(r.rolls)])].sort(
+    (a, b) => (r.rolls[b] ?? -1) - (r.rolls[a] ?? -1)
+  );
+  return (
+    <div className="text-[11px]">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <ItemName item={r.item} id={r.id} q={r.q} />
+        <span className="text-gray-400">
+          {r.winner ? (
+            <>
+              won by <span className="font-semibold text-yellow-300">{r.winner}</span>
+            </>
+          ) : r.allPassed ? (
+            "everyone passed"
+          ) : (
+            "no winner seen"
+          )}
+        </span>
+      </div>
+      {players.length > 0 && (
+        <div className="mt-0.5 flex flex-wrap gap-1">
+          {players.map((p) => (
+            <span
+              key={p}
+              className={`rounded px-1.5 py-0.5 ${p === r.winner ? "bg-yellow-900/40 text-yellow-200" : "bg-neutral-900/60 text-gray-400"}`}
+            >
+              {p}: {PICK_LABEL[r.picks[p] ?? ""] ?? "?"}
+              {r.rolls[p] !== undefined ? ` ${r.rolls[p]}` : ""}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function money(copper: number) {
+  const { gold, silver, copper: c } = copperToParts(Math.round(copper));
+  return [gold ? `${gold}g` : "", silver ? `${silver}s` : "", !gold && c ? `${c}c` : ""].filter(Boolean).join(" ") || "0";
+}
 
 function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> }) {
   const t = tracked.get(p.name.toLowerCase());
@@ -177,6 +238,24 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
 
   const bossSummaries = summarizeBosses(run);
   const status = runStatus(run, bossSummaries, await instanceBossList(run.instance));
+  const split = timeSplit(run);
+
+  // Records at this place, to mark the ones this run holds
+  const { data: placeRows } = await supabase
+    .from("instance_runs")
+    .select("id, character_id, instance, started_at, duration_s, bosses_killed, data")
+    .eq("instance", run.instance)
+    .order("started_at", { ascending: false })
+    .limit(500);
+  const placeRuns = (placeRows ?? []) as unknown as RunRow[];
+  const records = bossRecords(placeRuns);
+  const fastestHere = fastestClears(placeRuns).get(run.instance);
+  // Only a record when another run here got as far
+  const loot = mergeSessions(run.data.addon);
+  const chances = dropChances(placeRuns as unknown as Parameters<typeof dropChances>[0]);
+  const hasAddon = !!run.data.addon && Object.keys(run.data.addon).length > 0;
+  const isFastestClear =
+    fastestHere?.runId === run.id && placeRuns.filter((r) => r.bosses_killed >= fastestHere.bosses).length > 1;
   const start = new Date(run.started_at).getTime() / 1000;
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
@@ -190,17 +269,25 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{run.instance}</h1>
           <span className={`rounded border px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[status.kind]}`}>{status.label}</span>
+          {isFastestClear ? (
+            <span className="rounded border border-yellow-500/70 bg-yellow-900/30 px-2 py-0.5 text-xs font-semibold text-yellow-300">
+              ★ Fastest clear here
+            </span>
+          ) : null}
         </div>
         <p className="mt-1 text-sm text-gray-400">
           {run.kind === "raid" ? "Raid" : "Dungeon"} ·{" "}
           {new Date(run.started_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
         </p>
-        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[
             ["Time", formatDuration(run.duration_s)],
             ["Bosses killed", status.total ? `${status.killed} / ${status.total}` : String(status.killed)],
             ["Enemies killed", String(run.kills)],
             ["Deaths", String(run.deaths)],
+            ["On bosses", `${formatDuration(split.bossTime)} · ${Math.round((split.bossTime / Math.max(1, run.duration_s)) * 100)}%`],
+            ["Trash & travel", formatDuration(split.otherTime)],
+            ["First pull", split.firstPull === null ? "-" : `${formatDuration(split.firstPull)} in`],
             ["Interrupts", String(interrupts)],
             ["Group", `${run.group_size} ${run.group_size === 1 ? "player" : "players"}`],
           ].map(([label, value]) => (
@@ -270,7 +357,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                         {s.attempts.map((a) => (
                           <li
                             key={a.index}
-                            title={`Attempt ${a.n}: ${a.kill ? "kill" : a.fullWipe ? "full wipe" : "wipe"}, ${formatDuration(a.duration)}, ${a.deaths} ${a.deaths === 1 ? "death" : "deaths"}`}
+                            title={`Attempt ${a.n}: ${a.kill ? "kill" : a.fullWipe ? "full wipe" : "wipe"}, ${formatDuration(a.duration)}, ${a.deaths} ${a.deaths === 1 ? "death" : "deaths"}${a.firstDeath ? `. First to die: ${a.firstDeath.name}${a.firstDeath.spell ? ` (${a.firstDeath.spell}${a.firstDeath.killer && a.firstDeath.killer !== a.firstDeath.spell ? `, ${a.firstDeath.killer}` : ""})` : ""}` : ""}`}
                             className={`rounded border px-1.5 py-0.5 ${
                               a.kill
                                 ? "border-green-700/70 bg-green-900/30 text-green-300"
@@ -285,6 +372,41 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                         ))}
                       </ol>
                     )}
+                    {s.attempts.some((a) => !a.kill && a.firstDeath) ? (
+                      <ul className="mt-1 text-[11px] text-gray-400">
+                        {s.attempts
+                          .filter((a) => !a.kill && a.firstDeath)
+                          .map((a) => (
+                            <li key={a.index}>
+                              Wipe #{a.n}: <span className="text-red-300">{a.firstDeath!.name}</span> died first
+                              {a.firstDeath!.spell ? ` to ${a.firstDeath!.spell}` : ""}
+                              {a.firstDeath!.killer && a.firstDeath!.killer !== a.firstDeath!.spell ? ` (${a.firstDeath!.killer})` : ""}
+                            </li>
+                          ))}
+                      </ul>
+                    ) : null}
+                    {(() => {
+                      const rec = bossRecordFor(records, run.instance, s.name);
+                      const tags: string[] = [];
+                      // A record only means something once the boss has more than one kill here
+                      if (!rec || rec.kills < 2) return null;
+                      if (rec?.fastest && rec.fastest.runId === run.id && s.killed) tags.push(`★ Fastest kill (${formatDuration(rec.fastest.duration)})`);
+                      if (rec?.topDps && rec.topDps.runId === run.id) tags.push(`★ Top DPS: ${rec.topDps.player} ${formatAmount(rec.topDps.dps)}`);
+                      return tags.length ? (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {tags.map((t) => (
+                            <span key={t} className="rounded border border-yellow-600/60 bg-yellow-900/20 px-1.5 py-0.5 text-[11px] text-yellow-300">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      ) : rec?.fastest && s.killed ? (
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          Record here: {formatDuration(rec.fastest.duration)}
+                          {rec.topDps ? ` · top DPS ${rec.topDps.player} ${formatAmount(rec.topDps.dps)}` : ""}
+                        </p>
+                      ) : null;
+                    })()}
                     <ul className="mt-2 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
                       {b.players.slice(0, 10).map((p) => (
                         <li key={p.name} className="flex justify-between tabular-nums">
@@ -312,6 +434,91 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                     {!s.killed && s.attempts.length > 0 ? (
                       <p className="mt-1 text-[11px] text-gray-500">Numbers from the last attempt.</p>
                     ) : null}
+                    {(() => {
+                      // Loot from this boss's corpse, with how often each drops here and its roll
+                      const drops = loot.drops.filter((d) => d.src === s.name);
+                      if (!drops.length) return null;
+                      const ch = chances.get(s.name);
+                      return (
+                        <div className="mt-2 rounded border border-amber-900/50 bg-black/20 p-1.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-200/80">Loot</div>
+                          <ul className="mt-0.5 flex flex-col gap-1">
+                            {drops.map((d) => {
+                              const roll = loot.rolls.find((r) => r.item === d.item && Math.abs(r.t - d.t) < 600);
+                              const gotBy = loot.got.find((g) => g.item === d.item && Math.abs(g.t - d.t) < 900);
+                              const c = ch?.items.get(d.item);
+                              return (
+                                <li key={`${d.item}-${d.t}`}>
+                                  {roll ? (
+                                    <RollLine r={roll} />
+                                  ) : (
+                                    <div className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
+                                      <ItemName item={d.item} id={d.id} q={d.q} />
+                                      {gotBy ? <span className="text-gray-400">looted by {gotBy.who}</span> : null}
+                                    </div>
+                                  )}
+                                  {ch && c ? (
+                                    <div className="text-[10px] text-gray-500">
+                                      Dropped in {c.n} of {ch.kills} tracked {ch.kills === 1 ? "kill" : "kills"} ({Math.round((c.n / ch.kills) * 100)}%)
+                                    </div>
+                                  ) : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      );
+                    })()}
+                    {(() => {
+                      // What hit whom hardest, and who kicked or dispelled what, over every pull on this boss
+                      const pulls = s.attempts.map((a) => run.data.bosses[a.index]);
+                      const hits = new Map<string, { name: string; spell: string; amount: number; hits: number }>();
+                      for (const pl of pulls)
+                        for (const h of pl.taken ?? []) {
+                          const k = `${h.name}|${h.spell}`;
+                          const e = hits.get(k) ?? { ...h, amount: 0, hits: 0 };
+                          e.amount += h.amount;
+                          e.hits += h.hits;
+                          hits.set(k, e);
+                        }
+                      const topHits = [...hits.values()].sort((a, c) => c.amount - a.amount).slice(0, 4);
+                      const kicks = new Map<string, number>();
+                      for (const pl of pulls)
+                        for (const k of pl.kicks ?? []) {
+                          const label = `${k.by} ${k.kind === "dispel" ? "dispelled" : "kicked"} ${k.spell ?? "?"}`;
+                          kicks.set(label, (kicks.get(label) ?? 0) + 1);
+                        }
+                      if (!topHits.length && !kicks.size) return null;
+                      return (
+                        <details className="mt-2 text-[11px] text-gray-400">
+                          <summary className="cursor-pointer text-gray-300">Damage taken and kicks</summary>
+                          {topHits.length > 0 && (
+                            <ul className="mt-1">
+                              {topHits.map((h) => (
+                                <li key={`${h.name}|${h.spell}`} className="flex justify-between gap-2 tabular-nums">
+                                  <span className="truncate">
+                                    <span className="text-gray-200">{h.name}</span> took {h.spell}
+                                  </span>
+                                  <span className="shrink-0">
+                                    {formatAmount(h.amount)} <span className="text-gray-500">({h.hits} hits)</span>
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {kicks.size > 0 && (
+                            <ul className="mt-1">
+                              {[...kicks.entries()].map(([label, n]) => (
+                                <li key={label}>
+                                  {label}
+                                  {n > 1 ? ` ×${n}` : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </details>
+                      );
+                    })()}
                   </li>
                 );
               })}
@@ -369,6 +576,173 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           )}
         </section>
       </div>
+      {hasAddon ? (
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <section className="rounded bg-neutral-800 p-4">
+            <h2 className="font-bold">Loot rolls</h2>
+            {loot.rolls.length === 0 ? (
+              <p className="mt-2 text-sm text-gray-500">No rolls seen.</p>
+            ) : (
+              <ul className="mt-2 flex max-h-[28rem] flex-col gap-2 overflow-y-auto pr-1">
+                {loot.rolls.map((r) => (
+                  <li key={`${r.item}-${r.t}`} className="rounded bg-neutral-900/40 p-1.5">
+                    <RollLine r={r} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="rounded bg-neutral-800 p-4">
+            <h2 className="font-bold">Who got what</h2>
+            {loot.got.length === 0 ? (
+              <p className="mt-2 text-sm text-gray-500">No green or better loot seen.</p>
+            ) : (
+              <ul className="mt-2 flex max-h-[28rem] flex-col gap-1.5 overflow-y-auto pr-1 text-sm">
+                {[...new Set(loot.got.map((g) => g.who))].map((who) => (
+                  <li key={who} className="rounded bg-neutral-900/40 px-2 py-1.5">
+                    <span className="font-semibold">{who}</span>
+                    <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs">
+                      {loot.got
+                        .filter((g) => g.who === who)
+                        .map((g) => (
+                          <span key={`${g.item}-${g.t}`}>
+                            <ItemName item={g.item} id={g.id} q={g.q} />
+                            {g.count ? ` ×${g.count}` : ""}
+                          </span>
+                        ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="rounded bg-neutral-800 p-4">
+            <h2 className="font-bold">Gold, XP and quests</h2>
+            <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+              {loot.players.map((p) => (
+                <li key={p.name} className="rounded bg-neutral-900/40 px-2 py-1.5">
+                  <span className="font-semibold">{p.name}</span>
+                  <span className="block text-xs text-gray-400">
+                    {[
+                      p.money ? `${money(p.money)} gained` : null,
+                      p.xp ? `${p.xp.toLocaleString()} XP` : null,
+                      p.durabilityLost ? `${p.durabilityLost}% durability lost` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Nothing gained"}
+                  </span>
+                  {Object.keys(p.rep).length > 0 && (
+                    <span className="block text-xs text-gray-500">
+                      {Object.entries(p.rep)
+                        .map(([f, n]) => `+${n} ${f}`)
+                        .join(" · ")}
+                    </span>
+                  )}
+                  {p.quests.length > 0 && (
+                    <span className="block text-xs text-gray-500">
+                      Quests: {p.quests.map((q) => q.name ?? `#${q.id}`).join(", ")}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      ) : null}
+      {(() => {
+        const end = new Date(run.ended_at).getTime() / 1000;
+        const MARGIN = 120;
+        const comings = run.data.group
+          .filter((p) => p.firstSeen && p.lastSeen)
+          .map((p) => ({
+            name: p.name,
+            late: p.firstSeen! - start > MARGIN ? p.firstSeen! - start : 0,
+            early: end - p.lastSeen! > MARGIN ? end - p.lastSeen! : 0,
+            leftAt: p.lastSeen! - start,
+          }))
+          .filter((c) => c.late || c.early);
+        const potions = run.data.group
+          .filter((p) => p.consumables && Object.keys(p.consumables).length)
+          .map((p) => ({ name: p.name, used: Object.entries(p.consumables!).sort((a, b) => b[1] - a[1]) }));
+        const rezzes = run.data.rezzes ?? [];
+        if (!comings.length && !potions.length && !rezzes.length) return null;
+        return (
+          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Joined late or left early</h2>
+              {comings.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">Everyone was there start to finish.</p>
+              ) : (
+                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                  {comings.map((c) => {
+                    const wipeBefore = c.early
+                      ? summarizeBosses(run)
+                          .flatMap((b) => b.attempts.map((a) => ({ boss: b.name, a })))
+                          .filter(({ a }) => !a.kill && a.start + a.duration - start <= c.leftAt + 5)
+                          .at(-1)
+                      : undefined;
+                    return (
+                      <li key={c.name} className="rounded bg-neutral-900/40 px-2 py-1.5">
+                        <span className="font-semibold">{c.name}</span>
+                        <span className="block text-xs text-gray-400">
+                          {c.late ? `Joined ${formatDuration(c.late)} in` : ""}
+                          {c.late && c.early ? " · " : ""}
+                          {c.early
+                            ? `Left ${formatDuration(c.leftAt)} in${
+                                wipeBefore ? `, after the wipe on ${wipeBefore.boss}` : ""
+                              }`
+                            : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Potions and healthstones</h2>
+              {potions.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">None used.</p>
+              ) : (
+                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                  {potions.map((p) => (
+                    <li key={p.name} className="rounded bg-neutral-900/40 px-2 py-1.5">
+                      <span className="font-semibold">{p.name}</span>
+                      <span className="block text-xs text-gray-400">
+                        {p.used.map(([n, c]) => `${n}${c > 1 ? ` ×${c}` : ""}`).join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="rounded bg-neutral-800 p-4">
+              <h2 className="font-bold">Resurrections</h2>
+              {rezzes.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-500">Nobody was brought back.</p>
+              ) : (
+                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                  {rezzes.map((z, n) => (
+                    <li key={n} className="rounded bg-neutral-900/40 px-2 py-1.5">
+                      <span className="font-semibold">{z.who}</span>
+                      <span className="block text-xs text-gray-400">
+                        {z.by ? `by ${z.by}` : "brought back"}
+                        {z.spell ? ` (${z.spell})` : ""}
+                        {z.boss ? ` during ${z.boss}` : ""} · {formatDuration(Math.max(0, z.t - start))} in
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        );
+      })()}
+      <p className="mt-2 text-xs text-gray-500">
+        Joining, leaving, potions, resurrections and per-boss damage taken come from tray app 2.2.68 or newer; loot,
+        rolls, gold, XP and quests from each player&apos;s tracker addon 1.9.25 or newer. Drop chances count kills here
+        where someone&apos;s addon was watching.
+      </p>
     </main>
   );
 }

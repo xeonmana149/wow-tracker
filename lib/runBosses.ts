@@ -19,6 +19,8 @@ export type Attempt = {
   duration: number;
   deaths: number;
   fullWipe: boolean; // everyone in the fight died
+  // Who died first on this pull and to what - usually why a wipe happened
+  firstDeath: { name: string; spell: string | null; killer: string | null } | null;
 };
 
 export type BossSummary = {
@@ -40,10 +42,13 @@ export type RunStatus = {
   missing: string[]; // known bosses never killed
 };
 
-const isReset = (b: RunBoss) => !b.kill && b.duration < RESET_SECONDS && b.players.every((p) => !p.deaths);
+function isReset(b: RunBoss) {
+  return !b.kill && b.duration < RESET_SECONDS && b.players.every((p) => !p.deaths);
+}
 
 export function summarizeBosses(run: RunRow): BossSummary[] {
   const byBoss = new Map<string, BossSummary>();
+  const deaths = [...(run.data.deaths ?? [])].sort((a, b) => a.t - b.t);
   (run.data.bosses ?? []).forEach((b, index) => {
     if (isReset(b)) return;
     const key = String(b.id || b.name);
@@ -52,9 +57,19 @@ export function summarizeBosses(run: RunRow): BossSummary[] {
       s = { id: b.id, name: b.name, killed: false, attempts: [], wipes: 0, fullWipes: 0, shown: b, shownIndex: index };
       byBoss.set(key, s);
     }
-    const deaths = b.players.reduce((n, p) => n + (p.deaths || 0), 0);
+    const died = b.players.reduce((n, p) => n + (p.deaths || 0), 0);
+    const first = deaths.find((d) => d.t >= b.start - 1 && d.t <= b.start + b.duration + 1);
     const fullWipe = !b.kill && b.players.length > 0 && b.players.every((p) => p.deaths > 0);
-    s.attempts.push({ index, n: s.attempts.length + 1, kill: b.kill, start: b.start, duration: b.duration, deaths, fullWipe });
+    s.attempts.push({
+      index,
+      n: s.attempts.length + 1,
+      kill: b.kill,
+      start: b.start,
+      duration: b.duration,
+      deaths: died,
+      fullWipe,
+      firstDeath: first ? { name: first.name, spell: first.spell, killer: first.killer } : null,
+    });
     if (b.kill) {
       s.killed = true;
       s.shown = b;
@@ -111,3 +126,15 @@ export const STATUS_STYLE: Record<RunStatus["kind"], string> = {
   kills: "border-neutral-600 bg-neutral-900/60 text-gray-300",
   none: "border-neutral-700 bg-neutral-900/60 text-gray-500",
 };
+
+export { isReset };
+
+// Time on bosses against everything else (2026-12-03, "do all of them"):
+// pulls that weren't resets, from the first to the end of the run
+export function timeSplit(run: RunRow) {
+  const pulls = (run.data.bosses ?? []).filter((b) => !isReset(b));
+  const bossTime = pulls.reduce((n, b) => n + b.duration, 0);
+  const start = new Date(run.started_at).getTime() / 1000;
+  const firstPull = pulls.length ? Math.max(0, pulls[0].start - start) : null;
+  return { bossTime, otherTime: Math.max(0, run.duration_s - bossTime), firstPull };
+}

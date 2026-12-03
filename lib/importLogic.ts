@@ -43,6 +43,7 @@ import {
 } from "./activityExtras";
 import { recordStatHistory, type StoredStat } from "./statHistory";
 import { normalizeLootStats } from "./lootStats";
+import { attachSessions, cleanSessions } from "./runAddon";
 
 export type ParsedTraitNode = {
   entryID?: number;
@@ -264,6 +265,8 @@ export type ParsedExport = {
   itemEvents?: ItemLogEntry[];
   // Lifetime gathering, chests and loot by quality (addon 1.9.20+, lib/lootStats.ts)
   lootStats?: unknown;
+  // Loot, rolls, gold, XP and quests per dungeon/raid visit (addon 1.9.25, lib/runAddon.ts)
+  runLog?: unknown;
   // When each statistic last changed in-game, unix seconds keyed by stat
   // ID as a string (addon 1.9.5+) - see lib/statHistory.ts
   statTimes?: Record<string, number>;
@@ -572,10 +575,23 @@ export async function applyImport(
   // Loot and gathering counters (addon 1.9.20+). A separate write, so a
   // database without the loot_stats column yet (sql/loot-stats.sql) can't
   // fail the whole sync.
+  // Per-run sessions (addon 1.9.25, lib/runAddon.ts) ride along in the same
+  // column, and are laid over the runs they belong to
   const lootStats = normalizeLootStats(parsed.lootStats);
+  const runLog = cleanSessions(parsed.runLog);
   if (lootStats) {
-    const { error } = await supabase.from("characters").update({ loot_stats: lootStats }).eq("id", characterId);
+    const { error } = await supabase
+      .from("characters")
+      .update({ loot_stats: runLog.length ? { ...lootStats, runLog } : lootStats })
+      .eq("id", characterId);
     if (error) console.warn("loot_stats not saved:", error.message);
+  }
+  if (runLog.length) {
+    try {
+      await attachSessions(supabase, characterId, before.name, runLog);
+    } catch (e) {
+      console.warn("run sessions not attached:", e);
+    }
   }
 
   // Top PvP Rank achievement (2026-10-03) - a one-off badge, same shape as

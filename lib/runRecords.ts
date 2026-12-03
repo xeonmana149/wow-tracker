@@ -1,0 +1,104 @@
+import type { RunRow } from "./runs";
+import { isReset } from "./runBosses";
+
+// Records and history across everyone's runs (2026-12-03, "do all of
+// them"): the fastest kill and best DPS on each boss, the fastest clear of
+// each place, who you run with most, and which bosses wipe groups most.
+
+const MIN_KILL_SECONDS = 5;
+
+export type BossRecord = {
+  boss: string;
+  kills: number;
+  fastest: { duration: number; runId: string; characterId: string } | null;
+  topDps: { player: string; dps: number; runId: string; characterId: string } | null;
+};
+
+const key = (instance: string, boss: string) => `${instance}|${boss}`.toLowerCase();
+
+export function bossRecords(runs: RunRow[]): Map<string, BossRecord> {
+  const out = new Map<string, BossRecord>();
+  for (const r of runs) {
+    for (const b of r.data.bosses ?? []) {
+      if (!b.kill || b.duration < MIN_KILL_SECONDS) continue;
+      const k = key(r.instance, b.name);
+      const rec = out.get(k) ?? { boss: b.name, kills: 0, fastest: null, topDps: null };
+      rec.kills++;
+      if (!rec.fastest || b.duration < rec.fastest.duration) {
+        rec.fastest = { duration: b.duration, runId: r.id, characterId: r.character_id };
+      }
+      for (const p of b.players) {
+        const dps = p.damage / b.duration;
+        if (!rec.topDps || dps > rec.topDps.dps) rec.topDps = { player: p.name, dps, runId: r.id, characterId: r.character_id };
+      }
+      out.set(k, rec);
+    }
+  }
+  return out;
+}
+
+export function bossRecordFor(records: Map<string, BossRecord>, instance: string, boss: string) {
+  return records.get(key(instance, boss)) ?? null;
+}
+
+// Fastest run per place among the runs that killed the most bosses there
+// (so a quick run that skipped half the place doesn't count)
+export function fastestClears(runs: RunRow[]): Map<string, { runId: string; duration: number; bosses: number }> {
+  const most = new Map<string, number>();
+  for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
+  const out = new Map<string, { runId: string; duration: number; bosses: number }>();
+  for (const r of runs) {
+    const top = most.get(r.instance) ?? 0;
+    if (!top || r.bosses_killed < top) continue;
+    const best = out.get(r.instance);
+    if (!best || r.duration_s < best.duration) out.set(r.instance, { runId: r.id, duration: r.duration_s, bosses: top });
+  }
+  return out;
+}
+
+export type Companion = { name: string; runs: number; kills: number; wipes: number; lastAt: string };
+
+// Everyone who shared a run with `name`, most runs first
+export function companions(runs: RunRow[], name: string): Companion[] {
+  const me = name.toLowerCase();
+  const out = new Map<string, Companion>();
+  for (const r of runs) {
+    const group = r.data.group ?? [];
+    if (!group.some((p) => p.name?.toLowerCase() === me)) continue;
+    const pulls = (r.data.bosses ?? []).filter((b) => !isReset(b));
+    const kills = pulls.filter((b) => b.kill).length;
+    for (const p of group) {
+      if (!p.name || p.name.toLowerCase() === me) continue;
+      const c = out.get(p.name.toLowerCase()) ?? { name: p.name, runs: 0, kills: 0, wipes: 0, lastAt: r.started_at };
+      c.runs++;
+      c.kills += kills;
+      c.wipes += pulls.length - kills;
+      if (r.started_at > c.lastAt) c.lastAt = r.started_at;
+      out.set(p.name.toLowerCase(), c);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.runs - a.runs || b.lastAt.localeCompare(a.lastAt));
+}
+
+export type BossDanger = { boss: string; instance: string; pulls: number; kills: number; wipes: number; fullWipes: number; deaths: number };
+
+// Bosses by how often they wipe groups
+export function dangerousBosses(runs: RunRow[]): BossDanger[] {
+  const out = new Map<string, BossDanger>();
+  for (const r of runs) {
+    for (const b of r.data.bosses ?? []) {
+      if (isReset(b)) continue;
+      const k = key(r.instance, b.name);
+      const d = out.get(k) ?? { boss: b.name, instance: r.instance, pulls: 0, kills: 0, wipes: 0, fullWipes: 0, deaths: 0 };
+      d.pulls++;
+      if (b.kill) d.kills++;
+      else {
+        d.wipes++;
+        if (b.players.length && b.players.every((p) => p.deaths > 0)) d.fullWipes++;
+      }
+      d.deaths += b.players.reduce((n, p) => n + (p.deaths || 0), 0);
+      out.set(k, d);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.wipes - a.wipes || b.deaths - a.deaths || b.pulls - a.pulls);
+}

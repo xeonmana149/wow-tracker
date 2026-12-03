@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { formatAmount, formatDuration, type RunRow } from "../../../../lib/runs";
+import { companions } from "../../../../lib/runRecords";
 
 // Every dungeon and raid run this character logged (2026-12-03) - see
 // sql/instance-runs.sql. Each opens a full breakdown.
@@ -18,6 +19,20 @@ export default async function RunsPage({ params }: { params: Promise<{ id: strin
     .order("started_at", { ascending: false })
     .limit(100);
   const runs = (data ?? []) as RunRow[];
+
+  // Who this character runs with, from everyone's uploads (they can be in
+  // a run someone else logged)
+  const { data: allRows } = await supabase
+    .from("instance_runs")
+    .select("id, instance, started_at, data")
+    .order("started_at", { ascending: false })
+    .limit(500);
+  const mates = companions((allRows ?? []) as unknown as RunRow[], character.name).slice(0, 12);
+  const mateNames = mates.map((m) => m.name);
+  const { data: mateRows } = mateNames.length
+    ? await supabase.from("characters").select("id, name").in("name", mateNames)
+    : { data: [] as { id: string; name: string }[] };
+  const mateId = new Map((mateRows ?? []).map((c) => [String(c.name).toLowerCase(), c.id as string]));
 
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
@@ -82,6 +97,32 @@ export default async function RunsPage({ params }: { params: Promise<{ id: strin
           </table>
         </section>
       )}
+      {mates.length > 0 ? (
+        <section className="mt-4 rounded bg-neutral-800 p-4">
+          <h2 className="font-bold">Groups you run with</h2>
+          <p className="text-xs text-gray-500">Everyone who shared a logged run with {character.name}, most runs first.</p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {mates.map((m) => {
+              const mid = mateId.get(m.name.toLowerCase());
+              return (
+                <li key={m.name} className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-3 py-2 text-sm">
+                  {mid ? (
+                    <Link href={`/character/${mid}`} className="min-w-0 truncate font-semibold hover:underline">
+                      {m.name}
+                    </Link>
+                  ) : (
+                    <span className="min-w-0 truncate font-semibold">{m.name}</span>
+                  )}
+                  <span className="shrink-0 text-xs tabular-nums text-gray-400">
+                    {m.runs} {m.runs === 1 ? "run" : "runs"} · {m.kills} kills
+                    {m.wipes ? <span className="text-red-300"> · {m.wipes} wipes</span> : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </main>
   );
 }
