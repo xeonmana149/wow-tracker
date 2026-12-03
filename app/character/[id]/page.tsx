@@ -27,6 +27,7 @@ import type { RunRow } from "../../../lib/runs";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
+import { armoryUrl, getArmoryCharacter, renderUrl, sinceText } from "../../../lib/armory";
 
 
 export const dynamic = "force-dynamic";
@@ -136,6 +137,11 @@ export default async function CharacterPage({
 
   const faction = RACE_FACTION[character.race];
 
+  // The character's render from Blizzard's Forever armory (lib/armory.ts);
+  // null when the armory doesn't know them, and the crest shows instead
+  const armory = await getArmoryCharacter(character.name, character.ruleset);
+  const render = renderUrl(armory);
+
   // Points spent in each tree, for each spec
   const perSlot: Record<number, Record<string, number>> = { 1: {}, 2: {} };
   for (const r of talentRows ?? []) {
@@ -217,11 +223,24 @@ export default async function CharacterPage({
 
       <header className="parchment mt-4 p-5 md:p-6">
         <div className="flex flex-wrap items-center gap-5">
-          <div className="crest">
-            <span className="crest-fallback">{character.class.charAt(0)}</span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
-          </div>
+          {render ? (
+            <a
+              href={armoryUrl(character.name)}
+              target="_blank"
+              rel="noreferrer"
+              className="armory-render"
+              style={armory?.render?.background?.url ? { backgroundImage: `url(${armory.render.background.url})` } : undefined}
+              title="Open on the Forever armory"
+            >
+              <span className="figure" style={{ backgroundImage: `url(${render})` }} role="img" aria-label={`${character.name}'s character`} />
+            </a>
+          ) : (
+            <div className="crest">
+              <span className="crest-fallback">{character.class.charAt(0)}</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
             <h1 className="text-3xl font-bold md:text-4xl">{character.name}</h1>
@@ -258,6 +277,16 @@ export default async function CharacterPage({
               )}
               {activeIsSecondary && <span className="chip chip-active">Active</span>}
             </div>
+
+            {armory && (
+              <p className="mt-2 text-xs opacity-75">
+                Picture from the{" "}
+                <a href={armoryUrl(character.name)} target="_blank" rel="noreferrer" className="underline">
+                  Forever armory
+                </a>
+                {sinceText(armory.lastUpdatedTimestamp?.iso8601) ? `, updated ${sinceText(armory.lastUpdatedTimestamp?.iso8601)}` : ""}
+              </p>
+            )}
           </div>
 
           <div className="hero-actions flex flex-wrap items-center gap-3">
@@ -267,6 +296,14 @@ export default async function CharacterPage({
             >
               Talent planner
             </Link>
+            {armory && (
+              <Link
+                href={`/character/${character.id}/collections`}
+                className="rounded bg-blue-600 px-4 py-2 text-white"
+              >
+                Collections
+              </Link>
+            )}
             <OwnerActions characterId={character.id} ownerId={character.user_id} />
           </div>
         </div>
