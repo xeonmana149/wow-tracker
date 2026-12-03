@@ -1934,7 +1934,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.24",
+        addonVersion = "1.9.25",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
@@ -1990,6 +1990,10 @@ local function buildExport()
     -- Stats.lua
     out.lootStats = (type(WFTSyncDB) == "table" and type(WFTSyncDB.lootStats) == "table")
         and WFTSyncDB.lootStats or nil
+    -- Loot, rolls, gold, XP, reputation and quests per dungeon/raid visit
+    -- (1.9.25) - kept by RunLog.lua; the website lays each over its run
+    out.runLog = (type(WFTSyncDB) == "table" and type(WFTSyncDB.runLog) == "table")
+        and WFTSyncDB.runLog or nil
     -- Duels, boss-kill groups and level-up times (1.9.5)
     if type(WFTSyncDB) == "table" then
         out.duelEvents = type(WFTSyncDB.duelLog) == "table" and WFTSyncDB.duelLog or nil
