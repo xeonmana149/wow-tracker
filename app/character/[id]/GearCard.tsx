@@ -6,7 +6,7 @@ import {
   RIGHT_SLOTS as RIGHT,
   BOTTOM_SLOTS as BOTTOM,
   TOTAL_SLOTS,
-  GAP,
+  COSMETIC_SLOTS,
 } from "../../../lib/gear";
 import { RACE_FACTION } from "../../../lib/options";
 import { classIcon, iconUrl } from "../../../lib/icons";
@@ -84,6 +84,17 @@ const SLOT_ICONS: Record<string, ReactNode> = {
   Chest: (
     <SlotGlyph>
       <path d="M8 4l4 2 4-2 3 4-2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9l-2-2z" />
+    </SlotGlyph>
+  ),
+  Shirt: (
+    <SlotGlyph>
+      <path d="M9 4h6l5 3-2 4-2-1v10H8V10l-2 1-2-4z" />
+    </SlotGlyph>
+  ),
+  Tabard: (
+    <SlotGlyph>
+      <path d="M7 4h10v13l-5 3-5-3z" />
+      <path d="M12 8v6M9.5 11h5" />
     </SlotGlyph>
   ),
   Wrists: (
@@ -306,7 +317,7 @@ function Tile({
   return (
     <div className="group relative">
       <div
-        className="gear-slot flex h-16 w-16 items-center justify-center overflow-hidden sm:h-20 sm:w-20"
+        className="gear-slot flex h-14 w-14 items-center justify-center overflow-hidden sm:h-16 sm:w-16"
         style={hasItem ? ({ "--slot-quality": color ?? "#9d9d9d" } as CSSProperties) : undefined}
         data-filled={hasItem || undefined}
       >
@@ -404,6 +415,7 @@ export default function GearCard({
   weakSlots,
   render,
   renderBackground,
+  renderBox,
 }: {
   items: Item[];
   characterName: string;
@@ -421,6 +433,8 @@ export default function GearCard({
   // between the slot columns like the game's character window
   render?: string | null;
   renderBackground?: string | null;
+  // Where the character is in that picture, sword and all (lib/armory.ts)
+  renderBox?: { x: number; y: number; w: number; h: number } | null;
 }) {
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
@@ -433,13 +447,11 @@ export default function GearCard({
     bySlot[i.slot] = !i.item_name && i.item_icon ? { ...i, item_name: "Unknown item - shows next sync" } : i;
   }
 
-  const filled = Object.values(bySlot).filter((i) => i.item_name).length;
+  const filled = Object.values(bySlot).filter((i) => i.item_name && !COSMETIC_SLOTS.includes(i.slot)).length;
   const faction = RACE_FACTION[race];
   const emblem = classIcon(charClass);
 
-  function renderTile(slot: string, i: number) {
-    // Where the game has Shirt and Tabard: an empty space the size of a slot
-    if (slot === GAP) return <div key={`gap${i}`} className="h-16 w-16 sm:h-20 sm:w-20" aria-hidden />;
+  function renderTile(slot: string) {
     return (
       <Tile
         key={slot}
@@ -475,19 +487,21 @@ export default function GearCard({
               <span className="text-yellow-400">Level {level}</span>{" "}
               <span style={{ color: CLASS_COLORS[charClass] }}>{charClass}</span>
             </div>
-            {/* The render is 1600x1200 with the character's middle at about
-                x 648, y 700 (feet near y 975). Sized by height so they stand
-                tall in this narrow panel; wide poses get cropped at the
-                sides, as in the game's window. */}
-            <div className="relative w-full min-h-[280px] flex-1 overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={render}
-                alt={`${characterName}'s character`}
-                draggable={false}
-                className="pointer-events-none absolute max-w-none"
-                style={{ height: "100%", width: "auto", top: "-8%", left: "50%", transform: "translateX(-40.5%)" }}
-              />
+            {/* The render is 1600x1200 with the character somewhere in the
+                middle. The SVG's viewBox is the box around everything drawn
+                (renderBox, measured from the picture), so the character
+                fills as much of the panel as fits with nothing cut off -
+                a wide pose like a sword held out just sits a bit smaller. */}
+            <div className="relative min-h-[260px] w-full flex-1">
+              <svg
+                viewBox={renderBox ? `${renderBox.x} ${renderBox.y} ${renderBox.w} ${renderBox.h}` : "330 380 640 620"}
+                preserveAspectRatio="xMidYMid meet"
+                className="absolute inset-0 h-full w-full"
+                role="img"
+                aria-label={`${characterName}'s character`}
+              >
+                <image href={render} x="0" y="0" width="1600" height="1200" />
+              </svg>
             </div>
             <div className="relative text-xs text-gray-300">
               {filled} / {TOTAL_SLOTS} slots equipped

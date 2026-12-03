@@ -27,7 +27,7 @@ import type { RunRow } from "../../../lib/runs";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
-import { armoryUrl, getArmoryCharacter, renderUrl, sinceText } from "../../../lib/armory";
+import { armoryExtraSlots, armoryUrl, getArmoryCharacter, renderBox, renderUrl, sinceText } from "../../../lib/armory";
 
 
 export const dynamic = "force-dynamic";
@@ -141,6 +141,7 @@ export default async function CharacterPage({
   // null when the armory doesn't know them, and the crest shows instead
   const armory = await getArmoryCharacter(character.name, character.ruleset);
   const render = renderUrl(armory);
+  const box = await renderBox(render);
   // The armory's portrait goes in the header crest; the full picture stands
   // in the gear card, between the slots, like the game's character window
   const avatar = (armory as { avatar?: { url?: string } } | null)?.avatar?.url ?? null;
@@ -403,7 +404,7 @@ export default async function CharacterPage({
         <div className="dash-col flex flex-col gap-4">
           <GearCard
             key={character.id}
-            items={gear ?? []}
+            items={[...(gear ?? []), ...armoryExtraSlots(armory)]}
             characterName={character.name}
             race={character.race}
             charClass={character.class}
@@ -412,6 +413,7 @@ export default async function CharacterPage({
             ownerId={character.user_id}
             weakSlots={weakGearSlots}
             render={render}
+            renderBox={box}
             renderBackground={armory?.render?.background?.url ?? null}
           />
 
