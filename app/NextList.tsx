@@ -30,15 +30,49 @@ export default function NextList({
   todos,
   limit,
   empty = "Nothing needs doing right now.",
+  dense = false,
 }: {
   todos: NextListItem[];
   limit?: number;
   empty?: string;
+  // One line each - dot, text, a short bar and the percent - in two
+  // columns on wide screens (2026-12-03, the character page's collapsible
+  // "What's next")
+  dense?: boolean;
 }) {
   const shown = limit ? todos.slice(0, limit) : todos;
   const hidden = todos.length - shown.length;
 
   if (shown.length === 0) return <p className="text-sm text-gray-500">{empty}</p>;
+
+  if (dense) {
+    return (
+      <ul className="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-2">
+        {shown.map((t, i) => {
+          const hasBar = typeof t.value === "number" && typeof t.max === "number" && t.max > 0;
+          const percent = hasBar ? Math.min(100, Math.round((t.value! / t.max!) * 100)) : 0;
+          return (
+            <li key={i} className="flex min-w-0 items-center gap-2" title={t.text}>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.kind]}`} />
+              <span className="min-w-0 flex-1 truncate">
+                {t.text}
+                {t.character && <span className="text-gray-500"> ({t.character.name})</span>}
+              </span>
+              {hasBar && (
+                <>
+                  <span className="h-1.5 w-16 shrink-0 rounded bg-neutral-700">
+                    <span className={`block h-1.5 rounded ${BAR[t.kind]}`} style={{ width: `${percent}%` }} />
+                  </span>
+                  <span className="w-8 shrink-0 text-right text-xs text-gray-500">{percent}%</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+        {hidden > 0 && <li className="pl-4 text-xs text-gray-500">+{hidden} more</li>}
+      </ul>
+    );
+  }
 
   return (
     <ul className="flex flex-col gap-2.5 text-sm">

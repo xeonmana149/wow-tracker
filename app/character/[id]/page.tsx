@@ -322,21 +322,29 @@ export default async function CharacterPage({
         />
       </header>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <section className="rounded bg-neutral-800 p-4">
-          <h2 className="font-bold">Progress</h2>
-          <div className="mt-3">
-            <ProgressBars bars={bars} compact />
+      {/* Progress and What's next (2026-12-03, "make these smaller or
+          collapsible"): the bars on one line, and the to-do list folded
+          away under a summary that opens it */}
+      <section className="mt-4 rounded bg-neutral-800 p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          <h2 className="shrink-0 font-bold">Progress</h2>
+          <div className="min-w-0 flex-1">
+            <ProgressBars bars={bars} wide />
           </div>
-        </section>
-
-        <section className="rounded bg-neutral-800 p-4">
-          <h2 className="font-bold">What&apos;s next</h2>
-          <div className="mt-3">
-            <NextList todos={todos} limit={7} empty="All caught up." />
+        </div>
+        <details className="group mt-3 border-t border-neutral-700 pt-2">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
+            <span className="inline-block text-gray-500 transition-transform group-open:rotate-90">▶</span>
+            <span className="font-bold">What&apos;s next</span>
+            <span className="min-w-0 truncate text-gray-400">
+              {todos.length === 0 ? "All caught up" : `${todos.length} to do · ${todos[0].text}`}
+            </span>
+          </summary>
+          <div className="mt-2">
+            <NextList todos={todos} limit={10} empty="All caught up." dense />
           </div>
-        </section>
-      </div>
+        </details>
+      </section>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="dash-col flex flex-col gap-4">

@@ -3,12 +3,23 @@ import type { Bar } from "../lib/progress";
 export default function ProgressBars({
   bars,
   compact = false,
+  wide = false,
 }: {
   bars: Bar[];
   compact?: boolean;
+  // All on one row on wide screens (the character page's Progress strip)
+  wide?: boolean;
 }) {
   return (
-    <div className={compact ? "grid grid-cols-2 gap-x-4 gap-y-2" : "flex flex-col gap-3"}>
+    <div
+      className={
+        wide
+          ? "grid grid-cols-2 gap-x-4 gap-y-2 md:grid-flow-col md:auto-cols-fr md:grid-cols-none"
+          : compact
+            ? "grid grid-cols-2 gap-x-4 gap-y-2"
+            : "flex flex-col gap-3"
+      }
+    >
       {bars.map((b) => {
         const pct = b.max > 0 ? Math.min(100, (b.value / b.max) * 100) : 0;
         const full = b.max > 0 && b.value >= b.max;
