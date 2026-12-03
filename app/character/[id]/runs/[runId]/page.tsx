@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 import {
+  isRaid,
   formatAmount,
   formatDuration,
   RUN_CLASS_COLORS,
@@ -237,7 +238,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   // Parses for each boss kill, against Forever Logs' numbers
   // Raids only (2026-12-03, "leave parses out of dungeons and only keep it
   // to raids")
-  const bossParses = run.kind === "raid" ? await runParses(run, (name) => tracked.get(name.toLowerCase())?.class) : [];
+  const bossParses = isRaid(run) ? await runParses(run, (name) => tracked.get(name.toLowerCase())?.class) : [];
   const parseOf = new Map<string, Parse>();
   for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${p.player}`, p);
 
@@ -254,7 +255,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     .order("started_at", { ascending: false })
     .limit(500);
   const placeRuns = (placeRows ?? []) as unknown as RunRow[];
-  const records = bossRecords(placeRuns);
+  // The top-DPS record counts our characters only
+  const { data: ours } = await supabase.from("characters").select("name");
+  const ourNames = new Set((ours ?? []).map((c) => String(c.name).toLowerCase()));
+  const records = bossRecords(placeRuns, (n) => ourNames.has(n.toLowerCase()));
   const fastestHere = fastestClears(placeRuns).get(run.instance);
   // Only a record when another run here got as far
   const loot = mergeSessions(run.data.addon);
@@ -268,7 +272,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
 
   return (
     <main className="mx-auto max-w-[1300px] p-4 md:p-6">
-      <Link href={`/character/${id}/runs?tab=${run.kind === "raid" ? "raids" : "dungeons"}`} className="text-sm text-gray-400">
+      <Link href={`/character/${id}/runs?tab=${isRaid(run) ? "raids" : "dungeons"}`} className="text-sm text-gray-400">
         ← {owner?.name ?? "Character"}&apos;s performance
       </Link>
       <header className="mt-2 rounded bg-neutral-800 p-4">
@@ -282,7 +286,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           ) : null}
         </div>
         <p className="mt-1 text-sm text-gray-400">
-          {run.kind === "raid" ? "Raid" : "Dungeon"} ·{" "}
+          {isRaid(run) ? "Raid" : "Dungeon"} ·{" "}
           {new Date(run.started_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
         </p>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

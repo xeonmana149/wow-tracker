@@ -17,7 +17,9 @@ export type BossRecord = {
 
 const key = (instance: string, boss: string) => `${instance}|${boss}`.toLowerCase();
 
-export function bossRecords(runs: RunRow[]): Map<string, BossRecord> {
+// `counts` limits the top-DPS record to some players (2026-12-03, "we only
+// care about our characters and no randoms"): pass the tracked characters.
+export function bossRecords(runs: RunRow[], counts?: (player: string) => boolean): Map<string, BossRecord> {
   const out = new Map<string, BossRecord>();
   for (const r of runs) {
     for (const b of r.data.bosses ?? []) {
@@ -29,6 +31,7 @@ export function bossRecords(runs: RunRow[]): Map<string, BossRecord> {
         rec.fastest = { duration: b.duration, runId: r.id, characterId: r.character_id };
       }
       for (const p of b.players) {
+        if (counts && !counts(p.name)) continue;
         const dps = p.damage / b.duration;
         if (!rec.topDps || dps > rec.topDps.dps) rec.topDps = { player: p.name, dps, runId: r.id, characterId: r.character_id };
       }

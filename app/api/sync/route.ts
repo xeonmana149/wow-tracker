@@ -88,8 +88,44 @@ export async function POST(req: NextRequest) {
       .ilike("name", gameName)
       .maybeSingle();
 
-    if (exactMatch) {
-      characterId = exactMatch.id;
+    // Only a first name (2026-12-04): the addon falls back to UnitName, which
+    // stops at the space, when the player's tooltip doesn't show the full
+    // name and /wft setname was never run. Match it to one of this user's
+    // characters with that first name - by class, then race, when they
+    // have several (a friend has Diyos Bank, Diyos Magik and Diyos Forever).
+    let firstNameMatch: { id: string } | null = null;
+    if (!gameName.includes(" ")) {
+      // The addon's auto name probe (1.9.26+), to see in Vercel's logs why
+      // only a first name came through
+      console.warn("[sync] first name only", JSON.stringify({ name: gameName, probe: parsed.basic?.nameProbe ?? null }));
+    }
+    if (!exactMatch && !gameName.includes(" ")) {
+      const { data: same } = await supabaseAdmin
+        .from("characters")
+        .select("id, class, race")
+        .eq("user_id", userId)
+        .ilike("name", `${gameName.replace(/[%_\\]/g, "\\$&")} %`);
+      const lc = (s: unknown) => String(s ?? "").toLowerCase();
+      let pick = same ?? [];
+      if (pick.length > 1 && parsed.basic?.class) pick = pick.filter((c) => lc(c.class) === lc(parsed.basic?.class));
+      if (pick.length > 1 && parsed.basic?.race) pick = pick.filter((c) => lc(c.race) === lc(parsed.basic?.race));
+      if (pick.length === 1) {
+        firstNameMatch = { id: pick[0].id };
+      } else {
+        return NextResponse.json(
+          {
+            error:
+              `The addon only sees this character's first name ("${gameName}")` +
+              (pick.length > 1 ? `, which matches ${pick.length} of your characters` : "") +
+              `. In game, type /wft setname followed by the full name (e.g. /wft setname ${gameName} Lastname), then sync again.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (exactMatch || firstNameMatch) {
+      characterId = (exactMatch ?? firstNameMatch)!.id;
     } else {
       const { data: created, error: createError } = await supabaseAdmin
         .from("characters")

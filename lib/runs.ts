@@ -1,3 +1,5 @@
+import { hasDungeonGuide } from "./foreverDungeons";
+
 // Dungeon and raid runs from the combat log - see sql/instance-runs.sql.
 // The tray app's combatlog.js builds these; /api/runs stores them and the
 // character page's Runs tab shows them.
@@ -6,6 +8,26 @@
 // "regrowth vestibule is actually part of the shapers terrace"). Tray 2.2.69
 // keeps them in one run; this files runs from older trays under the dungeon.
 const PART_OF: Record<string, string> = { "Regrowth Vestibule": "The Shaper's Terrace" };
+
+// Raid or dungeon by place, not group size (2026-12-03, "blackrock spire
+// isnt a raid"): the tray calls any group over 5 a raid, so a 10-player
+// Blackrock Spire came in as one. Places with a Wowhead dungeon guide are
+// dungeons, these are raids, and only unknown places keep the tray's guess.
+const RAIDS = new Set(
+  ["Onyxia's Lair", "Onyxia", "Hyjal Summit", "Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
+   "Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple", "Temple of Ahn'Qiraj", "Naxxramas"].map((n) => n.toLowerCase())
+);
+export function runKind(instance: string, fallback: "dungeon" | "raid"): "dungeon" | "raid" {
+  if (RAIDS.has(instance.toLowerCase())) return "raid";
+  if (hasDungeonGuide(instance)) return "dungeon";
+  return fallback;
+}
+
+// Whether a stored run is a raid. Runs stored before runKind() existed
+// can say "raid" for a dungeon, so this asks the place again.
+export function isRaid(r: { instance: string; kind: string }): boolean {
+  return runKind(placeName(r.instance), r.kind === "raid" ? "raid" : "dungeon") === "raid";
+}
 
 // The dungeon a zone belongs to, for runs stored before that (2026-12-03)
 export function placeName(instance: string): string {
@@ -259,7 +281,7 @@ export function cleanRun(r: unknown): UploadedRun | null {
     instance: PART_OF[str(o.instance)] ?? str(o.instance),
     instanceId: num(o.instanceId),
     difficulty: num(o.difficulty),
-    kind: o.kind === "raid" ? "raid" : "dungeon",
+    kind: runKind(PART_OF[str(o.instance)] ?? str(o.instance), o.kind === "raid" ? "raid" : "dungeon"),
     start,
     end,
     duration: num(o.duration) || end - start,
@@ -279,4 +301,44 @@ export function cleanRun(r: unknown): UploadedRun | null {
         }
       : {}),
   };
+}
+
+// The same run logged by more than one of us (2026-12-04, "different
+// times even though it was same run makes no sense"): each client's log
+// starts and stops at its own moment, so the copies differ by a minute or
+// two. Runs at the same place, starting within 15 minutes, with a player
+// in common are one run. The copy that saw the most - most bosses killed,
+// then the longest - stands for it; the others are kept in alsoLoggedBy.
+const SAME_RUN_MS = 15 * 60 * 1000;
+
+// `prefer` picks the copy to keep first (a character's own log on their page).
+export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => boolean): (T & { alsoLoggedBy: T[] })[] {
+  const kept: (T & { alsoLoggedBy: T[] })[] = [];
+  const members = (r: RunRow) => new Set((r.data?.group ?? []).map((p) => p.name?.toLowerCase()).filter(Boolean) as string[]);
+  const better = (a: T, b: T) =>
+    (prefer ? Number(prefer(a)) - Number(prefer(b)) : 0) || a.bosses_killed - b.bosses_killed || a.duration_s - b.duration_s;
+  for (const r of runs) {
+    const place = placeName(r.instance);
+    const mine = members(r);
+    const at = Date.parse(r.started_at);
+    const i = kept.findIndex(
+      (k) =>
+        k.character_id !== r.character_id &&
+        placeName(k.instance) === place &&
+        Math.abs(Date.parse(k.started_at) - at) <= SAME_RUN_MS &&
+        [...members(k)].some((n) => mine.has(n))
+    );
+    if (i < 0) {
+      kept.push({ ...r, alsoLoggedBy: [] });
+      continue;
+    }
+    const k = kept[i];
+    if (better(r, k as T) > 0) {
+      const { alsoLoggedBy, ...old } = k;
+      kept[i] = { ...r, alsoLoggedBy: [...alsoLoggedBy, old as unknown as T] };
+    } else {
+      k.alsoLoggedBy.push(r);
+    }
+  }
+  return kept;
 }

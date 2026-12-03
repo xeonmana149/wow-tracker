@@ -9,12 +9,20 @@
 const JOURNAL = "https://wow.zamimg.com/images/wow/journal";
 
 // "The Deadmines" -> "deadmines", "Razorfen Downs" -> "razorfendowns"
+// Places the journal files under another name
+const EJ_SLUG: Record<string, string> = {
+  templeofatalhakkar: "sunkentemple",
+  sunkentemple: "sunkentemple",
+  stockade: "thestockade",
+  stormwindstockade: "thestockade",
+};
+
 export function instanceArtUrl(instance: string): string {
   const slug = instance
     .toLowerCase()
     .replace(/^the\s+/, "")
     .replace(/[^a-z0-9]/g, "");
-  return `${JOURNAL}/ui-ej-dungeonbutton-${slug}.png`;
+  return `${JOURNAL}/ui-ej-dungeonbutton-${EJ_SLUG[slug] ?? slug}.png`;
 }
 
 // "Amnennar the Coldbringer" -> "amnennar-the-coldbringer", "Tuten'kash" -> "tutenkash"

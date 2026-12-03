@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { formatAmount, formatDuration, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
+import { formatAmount, formatDuration, isRaid, mergeSameRuns, placeName, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
 import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
 import { instanceArtUrl } from "../../lib/instanceArt";
-import { bossEntry, dungeonHeaderUrl } from "../../lib/foreverDungeons";
+import { bossEntry, dungeonBossList, dungeonHeaderUrl } from "../../lib/foreverDungeons";
 import { instanceBossList } from "../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
 import { bossRecords, dangerousBosses } from "../../lib/runRecords";
@@ -26,6 +26,8 @@ type Row = RunRow & { characters: { name: string; class: string | null } | null 
 
 // A player's numbers only count for the top lists after this much fighting
 const MIN_ACTIVE_SECONDS = 60;
+// The least HPS that counts for the top healing list
+const MIN_HPS = 25;
 
 function when(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -51,23 +53,26 @@ export default async function PerformancePage({
       "id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data, characters(name, class)"
     )
     .order("started_at", { ascending: false })
-    .eq("kind", kind)
-    .limit(400);
+    .limit(600);
   if (instance) query = query.eq("instance", instance);
   const { data } = await query;
-  const runs = (data ?? []) as unknown as Row[];
+  // Raid or dungeon by place (lib/runs.ts isRaid), not the stored kind
+  // and the same run logged by several of us counted once (mergeSameRuns)
+  const runs = mergeSameRuns(((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid"))).slice(0, 400);
 
   // Every place with runs, for the filter (from an unfiltered count)
-  const { data: placeRows } = await supabase.from("instance_runs").select("instance").eq("kind", kind).limit(2000);
+  // (the same run logged by several of us counted once)
+  const { data: placeRows } = await supabase
+    .from("instance_runs")
+    .select("id, character_id, instance, kind, started_at, duration_s, bosses_killed, group:data->group")
+    .limit(3000);
   const placeCounts = new Map<string, number>();
-  for (const r of placeRows ?? []) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
+  const placeRuns = ((placeRows ?? []) as unknown as (RunRow & { group: RunRow["data"]["group"] })[]).map((r) => ({ ...r, data: { group: r.group ?? [] } as RunRow["data"] }));
+  for (const r of mergeSameRuns(placeRuns.filter((x) => isRaid(x) === (kind === "raid")))) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
   // Bosses that wipe groups most, and each boss's records
   const danger = dangerousBosses(runs).filter((d) => d.pulls > 0).slice(0, 8);
-  const records = [...bossRecords(runs).values()]
-    .filter((r) => r.fastest)
-    .sort((a, b) => a.boss.localeCompare(b.boss));
   const runById = new Map(runs.map((r) => [r.id, r]));
 
   // How far each listed run got (full clear, incomplete, ended on a wipe)
@@ -83,6 +88,10 @@ export default async function PerformancePage({
     ? await supabase.from("characters").select("id, name, class, level").in("name", [...names].slice(0, 500))
     : { data: [] as { id: string; name: string; class: string | null; level: number | null }[] };
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
+  // Records; the top-DPS one counts our characters only
+  const records = [...bossRecords(runs, (n) => byName.has(n.toLowerCase())).values()]
+    .filter((r) => r.fastest)
+    .sort((a, b) => a.boss.localeCompare(b.boss));
 
   // Level, class and spec per player, worked out from their spells. Runs
   // are newest first, so the first answer found is the latest one.
@@ -123,16 +132,21 @@ export default async function PerformancePage({
     return { level, text: [spec, cls].filter(Boolean).join(" ") };
   };
 
-  // Fastest run per place that killed at least one boss
+  // Fastest run per place among the runs that killed the most bosses there,
+  // so a short piece of a visit doesn't count as a clear
+  const most = new Map<string, number>();
+  for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
   const fastest = new Map<string, Row>();
   for (const r of runs) {
-    if (r.bosses_killed < 1) continue;
+    if (r.bosses_killed < 1 || r.bosses_killed < (most.get(r.instance) ?? 0)) continue;
     const best = fastest.get(r.instance);
     if (!best || r.duration_s < best.duration_s) fastest.set(r.instance, r);
   }
   const fastestList = [...fastest.values()].sort((a, b) => a.instance.localeCompare(b.instance));
 
-  // Best single-run DPS and HPS, one entry per player
+  // Best single-run DPS and HPS, one entry per player - only characters
+  // tracked here (2026-12-03, "we only care about our characters and no
+  // randoms")
   type Best = { name: string; value: number; run: Row };
   const bestDps = new Map<string, Best>();
   const bestHps = new Map<string, Best>();
@@ -140,16 +154,46 @@ export default async function PerformancePage({
     for (const p of r.data.group) {
       if (!p.name || p.active < MIN_ACTIVE_SECONDS) continue;
       const key = p.name.toLowerCase();
+      if (!byName.has(key)) continue;
       if (p.dps > (bestDps.get(key)?.value ?? 0)) bestDps.set(key, { name: p.name, value: p.dps, run: r });
-      if (p.hps > (bestHps.get(key)?.value ?? 0)) bestHps.set(key, { name: p.name, value: p.hps, run: r });
+      // A few HPS from bandages and self-heals isn't healing
+      if (p.hps >= MIN_HPS && p.hps > (bestHps.get(key)?.value ?? 0)) bestHps.set(key, { name: p.name, value: p.hps, run: r });
     }
   }
   const topDps = [...bestDps.values()].sort((a, b) => b.value - a.value).slice(0, 10);
   const topHps = [...bestHps.values()].sort((a, b) => b.value - a.value).slice(0, 10);
 
   const runLink = (r: Row) => `/character/${r.character_id}/runs/${r.id}`;
-  const totalDeaths = runs.reduce((s, r) => s + r.deaths, 0);
-  const totalBosses = runs.reduce((s, r) => s + r.bosses_killed, 0);
+
+  // Instances run, by character (2026-12-03, "ideally there would be a list
+  // of all the instances ever ran ... categorised by characters"): one row
+  // per tracked character who was in any of these runs (whoever logged
+  // it), one column per place. A cell is their runs there, their best
+  // result and their fastest time among their best-result runs.
+  type Cell = { runs: Row[]; best: number; total: number | null; fastest: number | null };
+  const grid = new Map<string, Map<string, Cell>>();
+  for (const r of runs) {
+    const place = placeName(r.instance);
+    const killed = summarizeBosses(r).filter((b) => b.killed).length;
+    for (const p of r.data.group) {
+      const c = p.name ? byName.get(p.name.toLowerCase()) : undefined;
+      if (!c) continue;
+      const row = grid.get(c.id) ?? new Map<string, Cell>();
+      const cell = row.get(place) ?? { runs: [], best: 0, total: dungeonBossList(place)?.length ?? null, fastest: null };
+      cell.runs.push(r);
+      if (killed > cell.best) {
+        cell.best = killed;
+        cell.fastest = killed > 0 ? r.duration_s : null;
+      } else if (killed === cell.best && killed > 0 && (cell.fastest == null || r.duration_s < cell.fastest)) {
+        cell.fastest = r.duration_s;
+      }
+      row.set(place, cell);
+      grid.set(c.id, row);
+    }
+  }
+  const gridRows = [...grid.entries()]
+    .map(([cid, row]) => ({ c: [...byName.values()].find((x) => x.id === cid)!, row, n: [...row.values()].reduce((a, x) => a + x.runs.length, 0) }))
+    .sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name));
 
   const topList = (title: string, unit: string, rows: Best[]) => (
     <section className="rounded bg-neutral-800 p-4">
@@ -247,19 +291,59 @@ export default async function PerformancePage({
         </section>
       ) : (
         <>
-          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              ["Runs", String(runs.length)],
-              ["Bosses killed", String(totalBosses)],
-              ["Deaths", String(totalDeaths)],
-              ["Places", String(new Set(runs.map((r) => r.instance)).size)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded bg-neutral-800 p-3">
-                <dt className="text-xs uppercase text-gray-400">{label}</dt>
-                <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+          <section className="mt-4 rounded bg-neutral-800 p-2 md:p-4">
+            <h2 className="px-2 font-bold md:px-0">Instances run</h2>
+            <p className="px-2 text-xs text-gray-500 md:px-0">Every run each of our characters was in. Open one to see where they&apos;ve been.</p>
+            {gridRows.length === 0 ? (
+              <p className="mt-2 px-2 text-sm text-gray-500 md:px-0">None of our characters are in these runs.</p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {gridRows.map(({ c, row, n }) => (
+                  <details key={c.id} className="rounded bg-neutral-900/40">
+                    <summary className="flex cursor-pointer items-center gap-2 p-2">
+                      <GameIcon src={characterAvatarUrl(c.id)} name={c.class ? classIcon(c.class) : null} label={c.name} size={28} round />
+                      <span className="font-semibold" style={{ color: c.class ? RUN_CLASS_COLORS[c.class] : undefined }}>{c.name}</span>
+                      {c.level ? <span className="text-xs text-gray-500">Lv {c.level}</span> : null}
+                      <span className="ml-auto text-xs tabular-nums text-gray-400">
+                        {n} {n === 1 ? "run" : "runs"} · {row.size} {row.size === 1 ? "place" : "places"}
+                      </span>
+                    </summary>
+                    <div className="border-t border-neutral-700 p-2">
+                      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {[...row.entries()].sort((a, b) => b[1].runs.length - a[1].runs.length || a[0].localeCompare(b[0])).map(([pl, cell]) => {
+                          const full = cell.total != null && cell.best >= cell.total;
+                          return (
+                            <li key={pl} className="rounded bg-neutral-800 p-2 text-sm">
+                              <Link href={`/character/${c.id}/runs?tab=${tab}&instance=${encodeURIComponent(pl)}`} className="font-semibold hover:underline">
+                                {pl}
+                              </Link>
+                              <span className="block text-xs text-gray-400">
+                                {cell.runs.length} {cell.runs.length === 1 ? "run" : "runs"} ·{" "}
+                                <span className={full ? "text-green-400" : undefined}>
+                                  {full ? "✓ Full clear" : cell.total ? `best ${cell.best}/${cell.total} bosses` : `best ${cell.best} ${cell.best === 1 ? "boss" : "bosses"}`}
+                                </span>
+                                {cell.fastest != null ? ` · fastest ${formatDuration(cell.fastest)}` : ""}
+                              </span>
+                              <ul className="mt-1 text-xs text-gray-500">
+                                {cell.runs.slice(0, 5).map((r) => (
+                                  <li key={r.id}>
+                                    <Link href={runLink(r)} className="hover:underline">{when(r.started_at)} · {formatDuration(r.duration_s)}</Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <Link href={`/character/${c.id}/runs?tab=${tab}`} className="mt-2 inline-block text-xs text-blue-400 hover:underline">
+                        {c.name}&apos;s full history →
+                      </Link>
+                    </div>
+                  </details>
+                ))}
               </div>
-            ))}
-          </dl>
+            )}
+          </section>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-3">
             <section className="rounded bg-neutral-800 p-4">
@@ -373,7 +457,8 @@ export default async function PerformancePage({
               </thead>
               <tbody>
                 {runs.slice(0, 50).map((r) => {
-                  const top = r.data.group[0];
+                  // Top damage among our characters in the group
+                  const top = r.data.group.find((p) => p.name && byName.has(p.name.toLowerCase()));
                   return (
                     <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
                       <td className="whitespace-nowrap p-2 text-gray-400">
@@ -384,7 +469,7 @@ export default async function PerformancePage({
                           {r.instance}
                         </Link>
                         <span className="ml-2 text-xs text-gray-500">
-                          {r.kind === "raid" ? "Raid" : "Dungeon"} · {r.group_size}
+                          {isRaid(r) ? "Raid" : "Dungeon"} · {r.group_size}
                         </span>
                       </td>
                       <td className="p-2">
@@ -402,6 +487,11 @@ export default async function PerformancePage({
                           />
                           {r.characters?.name ?? "?"}
                         </Link>
+                        {r.alsoLoggedBy.length ? (
+                          <span className="block text-xs text-gray-500">
+                            also logged by {r.alsoLoggedBy.map((o) => o.characters?.name ?? "?").join(", ")}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="p-2 text-right tabular-nums">{formatDuration(r.duration_s)}</td>
                       <td className="p-2 text-right">

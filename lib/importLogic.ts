@@ -56,6 +56,8 @@ export type ParsedTraitNode = {
 export type ParsedExport = {
   meta?: { exportedAt?: string };
   basic?: {
+    // What each name source gave (addon 1.9.26 auto name probe)
+    nameProbe?: Record<string, unknown>;
     name?: string;
     race?: string;
     class?: string;
