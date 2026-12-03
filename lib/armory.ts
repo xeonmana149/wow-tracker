@@ -256,3 +256,77 @@ function alphaBox(png: Buffer): RenderBox | null {
   const x = Math.max(0, x0 - pad), y = Math.max(0, y0 - pad);
   return { x, y, w: Math.min(width, x1 + pad) - x, h: Math.min(height, y1 + pad) - y };
 }
+
+// ---- Reputation and PvP tabs -------------------------------------------------
+
+type ArmoryRepNode = {
+  name: string;
+  reputations?: ArmoryRepNode[];
+  standingType?: { enum?: string };
+  standing?: string;
+  value?: number;
+  maxValue?: number;
+};
+
+export type ArmoryReputation = { group: string; name: string; standing: number; label: string; value: number; max: number };
+
+const STANDING_NUMBER: Record<string, number> = {
+  HATED: 1, HOSTILE: 2, UNFRIENDLY: 3, NEUTRAL: 4, FRIENDLY: 5, HONORED: 6, REVERED: 7, EXALTED: 8,
+};
+
+// Flattened, with the armory's group ("Horde", "Steamwheedle Cartel") kept
+export async function getArmoryReputations(name: string, ruleset?: string | null): Promise<ArmoryReputation[] | null> {
+  const state = await readState(name, "reputation");
+  const c = state?.character as ArmoryCharacter | undefined;
+  if (!c || !sameRuleset(c, ruleset)) return null;
+  const root = (state?.reputations as { reputations?: ArmoryRepNode[] } | undefined)?.reputations ?? [];
+  const out: ArmoryReputation[] = [];
+  const walk = (nodes: ArmoryRepNode[], group: string) => {
+    for (const n of nodes) {
+      if (Array.isArray(n.reputations)) walk(n.reputations, n.name);
+      else if (n.name) {
+        const standing = STANDING_NUMBER[n.standingType?.enum ?? ""] ?? 0;
+        out.push({ group, name: n.name, standing, label: n.standing ?? "", value: n.value ?? 0, max: n.maxValue ?? 0 });
+      }
+    }
+  };
+  walk(root, "Other");
+  return out;
+}
+
+export type ArmoryPvp = {
+  honorableKills: number | null;
+  rank: number | null;
+  // Arena and battleground brackets that have games played
+  ratings: { bracket: string; rating: number; won: number; lost: number }[];
+};
+
+const BRACKET_NAMES: Record<string, string> = {
+  "2v2": "2v2 arena",
+  "3v3": "3v3 arena",
+  battlegrounds: "Rated battlegrounds",
+  shuffle: "Solo shuffle",
+  blitz: "Battleground blitz",
+};
+
+export async function getArmoryPvp(name: string, ruleset?: string | null): Promise<ArmoryPvp | null> {
+  const state = await readState(name, "pvp");
+  const c = state?.character as ArmoryCharacter | undefined;
+  if (!c || !sameRuleset(c, ruleset)) return null;
+  const pvp = state?.pvp as
+    | {
+        honorableKills?: { value?: number };
+        rank?: { value?: number };
+        ratings?: Record<string, { rating?: number; winCount?: number; lossCount?: number; total?: number }>;
+      }
+    | undefined;
+  if (!pvp) return null;
+  const ratings = Object.entries(pvp.ratings ?? {})
+    .filter(([, r]) => (r.total ?? 0) > 0)
+    .map(([k, r]) => ({ bracket: BRACKET_NAMES[k] ?? k, rating: r.rating ?? 0, won: r.winCount ?? 0, lost: r.lossCount ?? 0 }));
+  return {
+    honorableKills: typeof pvp.honorableKills?.value === "number" ? pvp.honorableKills.value : null,
+    rank: typeof pvp.rank?.value === "number" ? pvp.rank.value : null,
+    ratings,
+  };
+}

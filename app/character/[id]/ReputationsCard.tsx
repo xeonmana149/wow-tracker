@@ -1,5 +1,10 @@
 // Reputation standings (2026-11-05, addon 1.9.2+), grouped the way the
-// in-game Reputation pane groups them.
+// in-game Reputation pane groups them. Since 2026-12-03 the Forever armory's
+// reputation tab fills in too (lib/armory.ts): it gives factions the addon
+// left under "Other" their proper group, adds any the addon didn't send,
+// and where both have a faction the further-along standing wins.
+
+import type { ArmoryReputation } from "../../../lib/armory";
 
 export type ReputationRow = {
   name: string;
@@ -25,7 +30,37 @@ const STANDING_COLORS = [
   "bg-cyan-400",
 ];
 
-export default function ReputationsCard({ reputations }: { reputations: ReputationRow[] }) {
+function mergeArmory(rows: ReputationRow[], armory: ArmoryReputation[]): { rows: ReputationRow[]; order: string[]; added: number } {
+  const byName = new Map(rows.map((r) => [r.name.toLowerCase(), { ...r }]));
+  let added = 0;
+  for (const a of armory) {
+    const key = a.name.toLowerCase();
+    const mine = byName.get(key);
+    if (!mine) {
+      byName.set(key, { name: a.name, header: a.group, standing: a.standing, standing_label: a.label || null, value: a.value, max: a.max });
+      added++;
+      continue;
+    }
+    if (!mine.header || mine.header === "Other") mine.header = a.group;
+    // Whichever source is further along (the armory updates on logout, the
+    // addon on sync - either can be the newer one)
+    if (a.standing > mine.standing || (a.standing === mine.standing && a.value > mine.value)) {
+      Object.assign(mine, { standing: a.standing, standing_label: a.label || mine.standing_label, value: a.value, max: a.max });
+    }
+  }
+  const order = [...new Set(armory.map((a) => a.group))];
+  return { rows: [...byName.values()], order, added };
+}
+
+export default function ReputationsCard({
+  reputations: addonRows,
+  armory,
+}: {
+  reputations: ReputationRow[];
+  armory?: ArmoryReputation[] | null;
+}) {
+  const merged = armory?.length ? mergeArmory(addonRows, armory) : { rows: addonRows, order: [] as string[], added: 0 };
+  const reputations = merged.rows;
   if (reputations.length === 0) {
     return (
       <section className="rounded bg-neutral-800 p-4">
@@ -37,7 +72,9 @@ export default function ReputationsCard({ reputations }: { reputations: Reputati
     );
   }
 
+  // The armory's groups first, in its order; "Other" last
   const groups = new Map<string, ReputationRow[]>();
+  for (const g of merged.order) if (g !== "Other") groups.set(g, []);
   for (const rep of reputations) {
     const key = rep.header ?? "Other";
     const list = groups.get(key) ?? [];
@@ -49,7 +86,10 @@ export default function ReputationsCard({ reputations }: { reputations: Reputati
     <section className="rounded bg-neutral-800 p-4">
       <h2 className="font-bold">Reputation</h2>
       <div className="mt-2 flex flex-col gap-3">
-        {[...groups.entries()].map(([header, reps]) => (
+        {[...groups.entries()]
+          .filter(([, reps]) => reps.length > 0)
+          .sort((a, b) => Number(a[0] === "Other") - Number(b[0] === "Other"))
+          .map(([header, reps]) => (
           <div key={header}>
             <h3 className="text-xs uppercase tracking-wide text-gray-400">{header}</h3>
             <ul className="mt-1 flex flex-col gap-1.5">
@@ -81,6 +121,11 @@ export default function ReputationsCard({ reputations }: { reputations: Reputati
           </div>
         ))}
       </div>
+      {armory?.length ? (
+        <p className="mt-3 text-xs text-gray-500">
+          Grouped like the Forever armory{merged.added > 0 ? `, which added ${merged.added} the addon hadn't sent` : ""}.
+        </p>
+      ) : null}
     </section>
   );
 }

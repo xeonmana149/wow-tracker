@@ -3,6 +3,7 @@
 // the game's own Statistics pane rows, which every addon version sends.
 
 import { pvpRankLabel } from "../../../lib/pvpRank";
+import type { ArmoryPvp } from "../../../lib/armory";
 
 export type PvpData = {
   rankName?: string;
@@ -34,16 +35,21 @@ export default function PvpCard({
   faction,
   pvp,
   stats,
+  armory,
 }: {
   honor: number | null;
   rank: number | null;
   faction?: string | null;
   pvp: PvpData;
   stats: StatRow[];
+  // The Forever armory's PvP tab (2026-12-03): honorable kills when the
+  // addon hasn't sent them, and any rated brackets with games played
+  armory?: ArmoryPvp | null;
 }) {
   const honorableKills = firstNumber(
     statNumber(stats, "Total Honorable Kills"),
-    pvp?.lifetimeHonorableKills
+    pvp?.lifetimeHonorableKills,
+    armory?.honorableKills
   );
   const rows: { label: string; value: string }[] = [];
   const add = (label: string, value: number | null) => {
@@ -62,7 +68,7 @@ export default function PvpCard({
       value: pvp?.honorMax ? `${honorNow.toLocaleString()} / ${pvp.honorMax.toLocaleString()}` : honorNow.toLocaleString(),
     });
   }
-  const rankLabel = pvpRankLabel(rank, faction, pvp?.rankName);
+  const rankLabel = pvpRankLabel(rank || armory?.rank || null, faction, pvp?.rankName);
   if (rankLabel) rows.push({ label: "PvP rank", value: rankLabel });
   add("Honorable kills", honorableKills);
   add("Honorable kills today", firstNumber(pvp?.todayHonorableKills));
@@ -73,6 +79,9 @@ export default function PvpCard({
   add("Battlegrounds played", statNumber(stats, "Battlegrounds played"));
   add("Battlegrounds won", statNumber(stats, "Battlegrounds won"));
   add("Deaths from other players", statNumber(stats, "Total deaths from other players"));
+  for (const r of armory?.ratings ?? []) {
+    rows.push({ label: r.bracket, value: `${r.rating.toLocaleString()} (${r.won}-${r.lost})` });
+  }
 
   return (
     <section className="rounded bg-neutral-800 p-4">

@@ -27,7 +27,16 @@ import type { RunRow } from "../../../lib/runs";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
-import { armoryExtraSlots, armoryUrl, getArmoryCharacter, renderBox, renderUrl, sinceText } from "../../../lib/armory";
+import {
+  armoryExtraSlots,
+  armoryUrl,
+  getArmoryCharacter,
+  getArmoryPvp,
+  getArmoryReputations,
+  renderBox,
+  renderUrl,
+  sinceText,
+} from "../../../lib/armory";
 
 
 export const dynamic = "force-dynamic";
@@ -139,7 +148,11 @@ export default async function CharacterPage({
 
   // The character's render from Blizzard's Forever armory (lib/armory.ts);
   // null when the armory doesn't know them, and the crest shows instead
-  const armory = await getArmoryCharacter(character.name, character.ruleset);
+  const [armory, armoryReps, armoryPvp] = await Promise.all([
+    getArmoryCharacter(character.name, character.ruleset),
+    getArmoryReputations(character.name, character.ruleset),
+    getArmoryPvp(character.name, character.ruleset),
+  ]);
   const render = renderUrl(armory);
   const box = await renderBox(render);
   // The armory's portrait goes in the header crest; the full picture stands
@@ -387,6 +400,7 @@ export default async function CharacterPage({
             faction={character.faction ?? null}
             pvp={(character.pvp ?? null) as PvpData}
             stats={statisticRows ?? []}
+            armory={armoryPvp}
           />
 
           <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
@@ -442,7 +456,7 @@ export default async function CharacterPage({
             stats={stats ?? []}
           />
 
-          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} />
+          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
         </div>
       </div>
 
