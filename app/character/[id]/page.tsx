@@ -141,6 +141,9 @@ export default async function CharacterPage({
   // null when the armory doesn't know them, and the crest shows instead
   const armory = await getArmoryCharacter(character.name, character.ruleset);
   const render = renderUrl(armory);
+  // The armory's portrait goes in the header crest; the full picture stands
+  // in the gear card, between the slots, like the game's character window
+  const avatar = (armory as { avatar?: { url?: string } } | null)?.avatar?.url ?? null;
 
   // Points spent in each tree, for each spec
   const perSlot: Record<number, Record<string, number>> = { 1: {}, 2: {} };
@@ -223,24 +226,11 @@ export default async function CharacterPage({
 
       <header className="parchment mt-4 p-5 md:p-6">
         <div className="flex flex-wrap items-center gap-5">
-          {render ? (
-            <a
-              href={armoryUrl(character.name)}
-              target="_blank"
-              rel="noreferrer"
-              className="armory-render"
-              style={armory?.render?.background?.url ? { backgroundImage: `url(${armory.render.background.url})` } : undefined}
-              title="Open on the Forever armory"
-            >
-              <span className="figure" style={{ backgroundImage: `url(${render})` }} role="img" aria-label={`${character.name}'s character`} />
-            </a>
-          ) : (
-            <div className="crest">
-              <span className="crest-fallback">{character.class.charAt(0)}</span>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
-            </div>
-          )}
+          <div className="crest">
+            <span className="crest-fallback">{character.class.charAt(0)}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={avatar ?? `/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
+          </div>
 
           <div className="min-w-0 flex-1">
             <h1 className="text-3xl font-bold md:text-4xl">{character.name}</h1>
@@ -280,7 +270,7 @@ export default async function CharacterPage({
 
             {armory && (
               <p className="mt-2 text-xs opacity-75">
-                Picture from the{" "}
+                Pictures from the{" "}
                 <a href={armoryUrl(character.name)} target="_blank" rel="noreferrer" className="underline">
                   Forever armory
                 </a>
@@ -334,7 +324,7 @@ export default async function CharacterPage({
         </section>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="dash-col flex flex-col gap-4">
           <section className="rounded bg-neutral-800 p-4">
             <div className="flex items-center justify-between">
@@ -411,17 +401,6 @@ export default async function CharacterPage({
         </div>
 
         <div className="dash-col flex flex-col gap-4">
-          <StatsCard
-            key={`stats-${character.id}`}
-            characterId={character.id}
-            ownerId={character.user_id}
-            stats={stats ?? []}
-          />
-
-          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} />
-        </div>
-
-        <div className="dash-col flex flex-col gap-4 lg:col-span-2 xl:col-span-1">
           <GearCard
             key={character.id}
             items={gear ?? []}
@@ -432,6 +411,8 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             weakSlots={weakGearSlots}
+            render={render}
+            renderBackground={armory?.render?.background?.url ?? null}
           />
 
           <WishlistCard
@@ -449,6 +430,17 @@ export default async function CharacterPage({
           <RecentRunsCard characterId={character.id} runs={(runRows ?? []) as RunRow[]} />
 
           <DungeonsCard stats={statisticRows ?? []} />
+        </div>
+
+        <div className="dash-col flex flex-col gap-4 lg:col-span-2 xl:col-span-1">
+          <StatsCard
+            key={`stats-${character.id}`}
+            characterId={character.id}
+            ownerId={character.user_id}
+            stats={stats ?? []}
+          />
+
+          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} />
         </div>
       </div>
 

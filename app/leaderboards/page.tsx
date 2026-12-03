@@ -52,6 +52,8 @@ type RunData = {
   bosses: { boss: string; location: string }[];
   runs: Record<string, number>;
 };
+// Mount and pet counts from the Forever armory (/api/leaderboards/collections)
+type CollectionCounts = Record<string, { mounts: number; pets: number; mountsTotal: number; petsTotal: number }>;
 
 type Who = "mains" | "plus" | "all" | "accounts";
 type Entity = { key: string; name: string; sub: string; cls: string | null; userId: string; characters: Character[] };
@@ -66,8 +68,11 @@ type Column = {
   cell: (e: Entity) => Cell;
 };
 
-const DEFAULT_COLUMNS = ["points", "level", "parse", "clears", "legacy", "gold", "deaths"];
+const DEFAULT_COLUMNS = ["points", "level", "parse", "clears", "legacy", "gold", "mounts", "pets", "deaths"];
 const COLUMNS_KEY = "leaderboards.columns";
+// Earlier default column sets: a browser (or link) still on one of these
+// never chose it, so it gets today's defaults instead
+const OLD_DEFAULTS = ["points,level,parse,clears,legacy,gold,deaths"];
 const WHO: [Who, string][] = [
   ["mains", "Mains"],
   ["plus", "Mains + picks"],
@@ -149,6 +154,7 @@ export default function LeaderboardsPage() {
   const [legacyDefs, setLegacyDefs] = useState<LegacyDef[]>([]);
   const [legacyRows, setLegacyRows] = useState<LegacyRow[]>([]);
   const [runData, setRunData] = useState<RunData>({ parses: {}, bosses: [], runs: {} });
+  const [collections, setCollections] = useState<CollectionCounts>({});
   const [me, setMe] = useState<string | null>(null);
 
   const [who, setWho] = useState<Who>("mains");
@@ -176,7 +182,7 @@ export default function LeaderboardsPage() {
     const w = p.get("who") as Who | null;
     if (w && WHO.some(([x]) => x === w)) setWho(w);
     const cols = p.get("cols")?.split(",").filter(Boolean) ?? (Array.isArray(saved) ? (saved as string[]) : null);
-    if (cols?.length) setColumnIds(cols);
+    if (cols?.length && !OLD_DEFAULTS.includes(cols.join(","))) setColumnIds(cols);
     const s = p.get("sort");
     if (s) setSortId(s);
     const pk = p.get("picks")?.split(",").filter(Boolean);
@@ -228,6 +234,11 @@ export default function LeaderboardsPage() {
       try {
         const res = await fetch("/api/leaderboards/runs");
         if (res.ok) setRunData(await res.json());
+      } catch {}
+      // Collections come from the armory, also server-side and slower still
+      try {
+        const res = await fetch("/api/leaderboards/collections");
+        if (res.ok) setCollections((await res.json()).counts ?? {});
       } catch {}
     }
     load();
@@ -335,6 +346,26 @@ export default function LeaderboardsPage() {
         },
       },
       {
+        id: "mounts",
+        label: "Mounts",
+        group: "Overall",
+        hint: "Mounts collected, from the Forever armory",
+        cell: (e) => ({
+          value: max(e.characters.map((c) => collections[c.id]?.mounts ?? null)),
+          href: e.characters.length === 1 && collections[e.characters[0].id] ? `/character/${e.characters[0].id}/collections` : undefined,
+        }),
+      },
+      {
+        id: "pets",
+        label: "Pets",
+        group: "Overall",
+        hint: "Pets collected, from the Forever armory",
+        cell: (e) => ({
+          value: max(e.characters.map((c) => collections[c.id]?.pets ?? null)),
+          href: e.characters.length === 1 && collections[e.characters[0].id] ? `/character/${e.characters[0].id}/collections?tab=pets` : undefined,
+        }),
+      },
+      {
         id: "played",
         label: "Played",
         group: "Overall",
@@ -410,7 +441,7 @@ export default function LeaderboardsPage() {
       });
     }
     return cols;
-  }, [tierBy, statsBy, runData, recipes, legacyBy, pointDefs, legacyDefs, statNames]);
+  }, [tierBy, statsBy, runData, collections, recipes, legacyBy, pointDefs, legacyDefs, statNames]);
 
   const columnById = useMemo(() => new Map(allColumns.map((c) => [c.id, c])), [allColumns]);
   const columns = useMemo(() => columnIds.map((id) => columnById.get(id)).filter((c): c is Column => !!c), [columnIds, columnById]);

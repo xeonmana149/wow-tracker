@@ -6,10 +6,12 @@ import {
   RIGHT_SLOTS as RIGHT,
   BOTTOM_SLOTS as BOTTOM,
   TOTAL_SLOTS,
+  GAP,
 } from "../../../lib/gear";
 import { RACE_FACTION } from "../../../lib/options";
 import { classIcon, iconUrl } from "../../../lib/icons";
 import { supabase } from "../../../lib/supabase";
+import { RUN_CLASS_COLORS as CLASS_COLORS } from "../../../lib/runs";
 import { addToPreBis, addToWishlist } from "../../../lib/itemLists";
 import { isCraftedByLine, isEquipLine, isUseLine, renderTooltipLine } from "../../../lib/tooltip";
 
@@ -400,6 +402,8 @@ export default function GearCard({
   characterId,
   ownerId,
   weakSlots,
+  render,
+  renderBackground,
 }: {
   items: Item[];
   characterName: string;
@@ -413,6 +417,10 @@ export default function GearCard({
   // requirement - not guessed. Optional so any other caller of this card
   // doesn't need to know about it.
   weakSlots?: Record<string, { requiredLevel: number; characterLevel: number }>;
+  // The character's picture from the Forever armory (lib/armory.ts), shown
+  // between the slot columns like the game's character window
+  render?: string | null;
+  renderBackground?: string | null;
 }) {
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
@@ -429,7 +437,9 @@ export default function GearCard({
   const faction = RACE_FACTION[race];
   const emblem = classIcon(charClass);
 
-  function renderTile(slot: string) {
+  function renderTile(slot: string, i: number) {
+    // Where the game has Shirt and Tabard: an empty space the size of a slot
+    if (slot === GAP) return <div key={`gap${i}`} className="h-16 w-16 sm:h-20 sm:w-20" aria-hidden />;
     return (
       <Tile
         key={slot}
@@ -453,40 +463,72 @@ export default function GearCard({
             flagged slot instead of almost touching the one beneath it. */}
         <div className="flex flex-col gap-6">{LEFT.map(renderTile)}</div>
 
+        {render ? (
+          <div
+            className="relative flex min-w-0 flex-1 flex-col items-center overflow-hidden rounded bg-neutral-900 bg-cover bg-center px-1 py-3 text-center"
+            style={renderBackground ? { backgroundImage: `linear-gradient(rgba(10,8,5,0.55), rgba(10,8,5,0.55)), url(${renderBackground})` } : undefined}
+          >
+            {/* Like the game's character window: name, level and class on
+                top, the character filling the middle */}
+            <div className="relative text-lg font-bold text-gray-100">{characterName}</div>
+            <div className="relative text-sm">
+              <span className="text-yellow-400">Level {level}</span>{" "}
+              <span style={{ color: CLASS_COLORS[charClass] }}>{charClass}</span>
+            </div>
+            {/* The render is 1600x1200 with the character's middle at about
+                x 648, y 700 (feet near y 975). Sized by height so they stand
+                tall in this narrow panel; wide poses get cropped at the
+                sides, as in the game's window. */}
+            <div className="relative w-full min-h-[280px] flex-1 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={render}
+                alt={`${characterName}'s character`}
+                draggable={false}
+                className="pointer-events-none absolute max-w-none"
+                style={{ height: "100%", width: "auto", top: "-8%", left: "50%", transform: "translateX(-40.5%)" }}
+              />
+            </div>
+            <div className="relative text-xs text-gray-300">
+              {filled} / {TOTAL_SLOTS} slots equipped
+            </div>
+          </div>
+        ) : (
         <div className="relative flex min-w-0 max-w-xs flex-1 flex-col items-center justify-center overflow-hidden rounded bg-neutral-900 p-3 text-center">
-          {/* Large faded class emblem standing in for a character model -
-              purely decorative, sits behind everything else in this panel. */}
-          {emblem && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={iconUrl(emblem)}
-              alt=""
-              draggable={false}
-              className="pointer-events-none absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full object-cover opacity-10 grayscale"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-          )}
+            {/* Large faded class emblem standing in for a character model -
+                purely decorative, sits behind everything else in this panel. */}
+            {emblem && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={iconUrl(emblem)}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full object-cover opacity-10 grayscale"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                }}
+              />
+            )}
 
-          <div className="relative text-lg font-bold">{characterName}</div>
-          <div className="relative mt-1 text-xs text-gray-400">
-            Level {level} {race} {charClass}
+            <div className="relative text-lg font-bold">{characterName}</div>
+            <div className="relative mt-1 text-xs text-gray-400">
+              Level {level} {race} {charClass}
+            </div>
+            {faction && (
+              <span
+                className={`chip relative mt-2 ${
+                  faction === "Alliance" ? "chip-alliance" : "chip-horde"
+                }`}
+              >
+                {faction}
+              </span>
+            )}
+            <div className="relative mt-6 text-2xl font-bold">
+              {filled} / {TOTAL_SLOTS}
+            </div>
+            <div className="relative text-xs text-gray-400">slots equipped</div>
           </div>
-          {faction && (
-            <span
-              className={`chip relative mt-2 ${
-                faction === "Alliance" ? "chip-alliance" : "chip-horde"
-              }`}
-            >
-              {faction}
-            </span>
-          )}
-          <div className="relative mt-6 text-2xl font-bold">
-            {filled} / {TOTAL_SLOTS}
-          </div>
-          <div className="relative text-xs text-gray-400">slots equipped</div>
-        </div>
+        )}
 
         <div className="flex flex-col gap-6">{RIGHT.map(renderTile)}</div>
       </div>

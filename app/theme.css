@@ -1301,38 +1301,7 @@ html {
 .nav-search-input::placeholder {
   color: #7d715a;
 }
-/* Character render from the Forever armory (2026-12-03), in the header in
-   place of the class crest. The render is a 1600x1200 transparent PNG with
-   the character in the middle; the background crops in on them. */
-.armory-render {
-  position: relative;
-  flex-shrink: 0;
-  width: 180px;
-  height: 220px;
-  overflow: hidden;
-  border-radius: 8px;
-  border: 3px solid #a8782c;
-  background-color: #1a130a;
-  background-size: cover;
-  background-position: center;
-  box-shadow: 0 0 0 2px #2b1c0b, 0 0 16px rgba(160, 110, 40, 0.45);
-}
-
-.armory-render .figure {
-  position: absolute;
-  inset: 0;
-  background-repeat: no-repeat;
-  background-size: 260%;
-  background-position: 35% 72%;
-}
-
-@media (max-width: 640px) {
-  .armory-render {
-    width: 120px;
-    height: 150px;
-  }
-}
-
+/* Collections page (2026-12-03): mounts and pets not collected yet */
 .collection-card.missing {
   opacity: 0.4;
   filter: grayscale(0.8);
