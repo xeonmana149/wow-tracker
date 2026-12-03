@@ -255,6 +255,7 @@ end
 -- own declaration, regardless of call order - this forward declaration is
 -- what makes that work.
 local scanPlayerFullNameFromTooltip
+local probePlayerName
 
 local function collectBasic()
     local data = {}
@@ -284,6 +285,18 @@ local function collectBasic()
     local tooltipName = scanPlayerFullNameFromTooltip and scanPlayerFullNameFromTooltip()
     local hasSpace = tooltipName and tooltipName:find(" ", 1, true)
     data.name = (hasSpace and tooltipName) or override or apiName
+    -- Auto name probe (2026-12-04): what each name source gave, sent with
+    -- every sync, so a single-word name can be diagnosed from the site's
+    -- logs without asking the player to run /wft nameprobe. A friend with
+    -- "My Secondary Name" on still synced as just their first name.
+    if probePlayerName then
+        local okProbe, probe = pcall(probePlayerName)
+        if okProbe and type(probe) == "table" then
+            probe.override = override
+            probe.picked = (hasSpace and "tooltip") or (override and "override") or "api"
+            data.nameProbe = probe
+        end
+    end
     if full then
         data.fullName = full
     end
@@ -608,6 +621,49 @@ scanPlayerFullNameFromTooltip = function()
         return stripMarkup(text)
     end
     return nil
+end
+
+-- The auto name probe (see collectBasic): every name source as plain
+-- strings. A hidden ("secret") value is reported as "<secret>" rather than
+-- read, since comparing or concatenating one throws.
+probePlayerName = function()
+    local function plain(v)
+        if v == nil then
+            return nil
+        end
+        if type(issecretvalue) == "function" and issecretvalue(v) then
+            return "<secret>"
+        end
+        return tostring(v)
+    end
+    local out = {}
+    local okN, n = pcall(UnitName, "player")
+    out.unitName = okN and plain(n) or "<error>"
+    local okF, f, realm = pcall(UnitFullName, "player")
+    out.unitFullName = okF and plain(f) or "<error>"
+    out.unitFullRealm = okF and plain(realm) or nil
+    if not scanTip then
+        out.tooltip = "<no scan tooltip>"
+        return out
+    end
+    local lines = {}
+    local okT, err = pcall(function()
+        scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+        scanTip:ClearLines()
+        scanTip:SetUnit("player")
+        out.tooltipLines = scanTip:NumLines()
+        for i = 1, 4 do
+            local fs = _G["WFTScanTooltipTextLeft" .. i]
+            if fs then
+                lines[i] = plain(fs:GetText()) or ""
+            end
+        end
+    end)
+    if not okT then
+        out.tooltip = "<error: " .. tostring(err) .. ">"
+    end
+    out.tooltipText = lines
+    return out
 end
 
 local function collectGear()
@@ -1934,7 +1990,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.25",
+        addonVersion = "1.9.26",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
