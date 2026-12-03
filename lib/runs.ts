@@ -2,6 +2,16 @@
 // The tray app's combatlog.js builds these; /api/runs stores them and the
 // character page's Runs tab shows them.
 
+// Zones the log names separately that are part of one dungeon (2026-12-03,
+// "regrowth vestibule is actually part of the shapers terrace"). Tray 2.2.69
+// keeps them in one run; this files runs from older trays under the dungeon.
+const PART_OF: Record<string, string> = { "Regrowth Vestibule": "The Shaper's Terrace" };
+
+// The dungeon a zone belongs to, for runs stored before that (2026-12-03)
+export function placeName(instance: string): string {
+  return PART_OF[instance] ?? instance;
+}
+
 export type RunSpell = {
   id: number | null;
   name: string;
@@ -246,7 +256,7 @@ export function cleanRun(r: unknown): UploadedRun | null {
   return {
     key: str(o.key, 200),
     logger: { guid: str(logger.guid, 80), name: str(logger.name, 60), rawName: str(logger.rawName, 80) },
-    instance: str(o.instance),
+    instance: PART_OF[str(o.instance)] ?? str(o.instance),
     instanceId: num(o.instanceId),
     difficulty: num(o.difficulty),
     kind: o.kind === "raid" ? "raid" : "dungeon",

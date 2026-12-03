@@ -9,7 +9,7 @@ export default function RecentRunsCard({ characterId, runs }: { characterId: str
       <div className="flex items-center justify-between">
         <h2 className="font-bold">Recent runs</h2>
         <Link href={`/character/${characterId}/runs`} className="rounded bg-blue-600 px-3 py-1 text-sm text-white">
-          All runs
+          Performance
         </Link>
       </div>
       {runs.length === 0 ? (

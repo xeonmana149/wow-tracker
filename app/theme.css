@@ -1357,9 +1357,10 @@ html {
   background-image: linear-gradient(135deg, #3a2a17, #15110b);
   /* The journal picture only fills the top-left 170x92 of its 256x128
      file (the rest is transparent), so it's scaled up to put that part
-     across the tile; the second size is for the fallback gradient. */
-  background-size: 151% auto, cover;
-  background-position: 0 30%, center;
+     across the tile; the other layers (the Wowhead guide header, when
+     there is one, and the gradient) cover it. */
+  background-size: 151% auto, cover, cover;
+  background-position: 0 30%, center, center;
   background-repeat: no-repeat;
   outline: 1px solid var(--frame-dim);
   outline-offset: -1px;

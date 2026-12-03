@@ -5,15 +5,21 @@ import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
 import { instanceArtUrl } from "../../lib/instanceArt";
+import { bossEntry, dungeonHeaderUrl } from "../../lib/foreverDungeons";
 import { instanceBossList } from "../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
 import { bossRecords, dangerousBosses } from "../../lib/runRecords";
 import BossPortrait from "./BossPortrait";
+import WclBoard from "./WclBoard";
+import { RAID_ZONES } from "../../lib/warcraftLogs";
 
-// Instance Runs (2026-12-03, "make a new main tab on website"): everyone's
-// dungeon and raid runs from the combat log - fastest clears, the best
-// damage and healing, and the latest runs. ?instance=Name narrows it to
-// one place. Each run opens its full breakdown on the character's pages.
+// Performance (2026-12-03; was Instance Runs, "rename the instance runs
+// page to performance ... categorize both raids and dungeons under their
+// own tab"): ?tab=raids|dungeons. Both tabs have everyone's runs of that
+// kind from the combat log - fastest clears, the best damage and healing,
+// and the latest runs - and the Raids tab adds Warcraft Logs Forever
+// rankings (app/runs/WclBoard.tsx). ?instance=Name narrows it to one place.
+// Each run opens its full breakdown on the character's pages.
 export const dynamic = "force-dynamic";
 
 type Row = RunRow & { characters: { name: string; class: string | null } | null };
@@ -25,21 +31,34 @@ function when(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export default async function InstanceRunsPage({ searchParams }: { searchParams: Promise<{ instance?: string }> }) {
-  const { instance } = await searchParams;
+type Tab = "raids" | "dungeons";
+
+export default async function PerformancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ instance?: string; tab?: string; zone?: string; metric?: string }>;
+}) {
+  const sp = await searchParams;
+  const { instance } = sp;
+  const tab: Tab = sp.tab === "raids" ? "raids" : "dungeons";
+  const kind = tab === "raids" ? "raid" : "dungeon";
+  const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
+  const metric = sp.metric === "hps" ? "hps" : "dps";
+  const tabLink = (t: Tab, place?: string) => `/runs?tab=${t}${place ? `&instance=${encodeURIComponent(place)}` : ""}`;
   let query = supabase
     .from("instance_runs")
     .select(
       "id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data, characters(name, class)"
     )
     .order("started_at", { ascending: false })
+    .eq("kind", kind)
     .limit(400);
   if (instance) query = query.eq("instance", instance);
   const { data } = await query;
   const runs = (data ?? []) as unknown as Row[];
 
   // Every place with runs, for the filter (from an unfiltered count)
-  const { data: placeRows } = await supabase.from("instance_runs").select("instance").limit(2000);
+  const { data: placeRows } = await supabase.from("instance_runs").select("instance").eq("kind", kind).limit(2000);
   const placeCounts = new Map<string, number>();
   for (const r of placeRows ?? []) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -55,14 +74,14 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
   const lists = new Map<string, string[] | null>();
   for (const name of new Set(runs.slice(0, 50).map((r) => r.instance))) lists.set(name, await instanceBossList(name));
   const statusOf = new Map<string, RunStatus>();
-  for (const r of runs.slice(0, 50)) statusOf.set(r.id, runStatus(r, summarizeBosses(r), lists.get(r.instance) ?? null));
+  for (const r of runs.slice(0, 50)) statusOf.set(r.id, runStatus(r, summarizeBosses(r, lists.get(r.instance)), lists.get(r.instance) ?? null));
 
   // Class colours for group members tracked on the site
   const names = new Set<string>();
   for (const r of runs) for (const p of r.data.group) if (p.name) names.add(p.name);
   const { data: tracked } = names.size
-    ? await supabase.from("characters").select("id, name, class").in("name", [...names].slice(0, 500))
-    : { data: [] as { id: string; name: string; class: string | null }[] };
+    ? await supabase.from("characters").select("id, name, class, level").in("name", [...names].slice(0, 500))
+    : { data: [] as { id: string; name: string; class: string | null; level: number | null }[] };
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
 
   // Level, class and spec per player, worked out from their spells. Runs
@@ -97,7 +116,11 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
     const w = who.get(name.toLowerCase());
     const cls = classOf(name);
     const spec = w?.spec && w.cls === cls ? w.spec : null;
-    return { level: w?.level ?? null, text: [spec, cls].filter(Boolean).join(" ") };
+    // The log's number is item level (it has no player level), so the
+    // real level shows for players tracked here and item level otherwise
+    const lvl = byName.get(name.toLowerCase())?.level;
+    const level = lvl ? `Lv ${lvl}` : w?.level ? `iLvl ${w.level}` : null;
+    return { level, text: [spec, cls].filter(Boolean).join(" ") };
   };
 
   // Fastest run per place that killed at least one boss
@@ -150,7 +173,7 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                         {b.name}
                       </span>
                       {describe(b.name).level !== null && (
-                        <span className="ml-1.5 text-xs text-gray-400 tabular-nums">Lv {describe(b.name).level}</span>
+                        <span className="ml-1.5 text-xs text-gray-400 tabular-nums">{describe(b.name).level}</span>
                       )}
                     </span>
                     <span className="block truncate text-xs text-gray-500">
@@ -171,19 +194,28 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
 
   return (
     <main className="mx-auto max-w-[1500px] p-4 md:p-6">
-      <h1 className="text-2xl font-bold">Instance Runs</h1>
+      <h1 className="text-2xl font-bold">Performance</h1>
       <p className="mt-1 text-sm text-gray-400">
-        Dungeon and raid runs from the game&apos;s combat log. The tracker addon turns <code>/combatlog</code> on inside
-        instances and the tray app uploads each run about half an hour after it ends. Boss kills get parses from{" "}
-        <a href="https://foreverlogs.gg" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
-          Forever Logs
-        </a>{" "}
-        - see the{" "}
-        <Link href="/leaderboards/parses" className="text-blue-400 hover:underline">
-          parse leaderboard
-        </Link>
-        .
+        Runs come from the game&apos;s combat log: the tracker addon turns <code>/combatlog</code> on inside instances and
+        the tray app uploads each run about half an hour after it ends.
+        {tab === "raids" ? " Raid rankings come from Warcraft Logs Forever." : " Dungeons have no parses."}
       </p>
+
+      <nav className="mt-4 flex gap-1 border-b border-neutral-700">
+        {(["raids", "dungeons"] as Tab[]).map((t) => (
+          <Link
+            key={t}
+            href={tabLink(t)}
+            className={`-mb-px rounded-t border px-4 py-2 text-sm font-semibold ${
+              t === tab ? "border-neutral-600 border-b-neutral-900 bg-neutral-800 text-amber-200" : "border-transparent text-gray-400 hover:text-gray-200"
+            }`}
+          >
+            {t === "raids" ? "Raids" : "Dungeons"}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "raids" && <WclBoard zoneId={zoneId} metric={metric} base="/runs?tab=raids" />}
 
       {/* Places as art tiles (2026-12-03, "replicate like this with the art
           ... more condensed"): the Dungeon Journal picture behind each name,
@@ -194,9 +226,9 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
           return (
             <Link
               key={name || "all"}
-              href={name ? `/runs?instance=${encodeURIComponent(name)}` : "/runs"}
+              href={tabLink(tab, name || undefined)}
               className={`instance-tile ${on ? "on" : ""}`}
-              style={name ? { backgroundImage: `url("${instanceArtUrl(name)}"), linear-gradient(135deg, #3a2a17, #15110b)` } : undefined}
+              style={name ? { backgroundImage: tileArt(name) } : undefined}
             >
               <span className="instance-tile-name">{name || "All places"}</span>
               <span className="instance-tile-count">
@@ -209,7 +241,9 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
 
       {runs.length === 0 ? (
         <section className="mt-4 rounded bg-neutral-800 p-4 text-sm text-gray-400">
-          No runs yet. Run a dungeon with tray app 2.2.66 or newer and tracker addon 1.9.24 or newer, and it shows up here.
+          {tab === "raids"
+            ? "No raid runs logged yet. Raid with the tray app open and it shows up here."
+            : "No runs yet. Run a dungeon with tray app 2.2.66 or newer and tracker addon 1.9.24 or newer, and it shows up here."}
         </section>
       ) : (
         <>
@@ -267,7 +301,7 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
                 <ol className="mt-3 flex flex-col gap-1.5">
                   {danger.map((d) => (
                     <li key={`${d.instance}|${d.boss}`} className="flex items-center gap-3 rounded bg-neutral-900/40 p-1.5 text-sm">
-                      <BossPortrait name={d.boss} />
+                      <BossPortrait name={d.boss} fallback={bossEntry(d.instance, d.boss)?.image} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold">{d.boss}</div>
                         <div className="truncate text-xs text-gray-500">{d.instance}</div>
@@ -411,4 +445,14 @@ export default async function InstanceRunsPage({ searchParams }: { searchParams:
       )}
     </main>
   );
+}
+
+// The instance tile's picture: the Dungeon Journal button when the game
+// has one, over the Wowhead Forever guide's header (Forever's own dungeons
+// only have that), over a plain gradient
+function tileArt(name: string) {
+  const header = dungeonHeaderUrl(name);
+  return [`url("${instanceArtUrl(name)}")`, header ? `url("${header}")` : null, "linear-gradient(135deg, #3a2a17, #15110b)"]
+    .filter(Boolean)
+    .join(", ");
 }

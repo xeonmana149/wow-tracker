@@ -26,6 +26,8 @@ export async function loadBestParses(): Promise<{
     .from("instance_runs")
     .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
     .gt("bosses_killed", 0)
+    // Raids only (2026-12-03): dungeons have no parses
+    .eq("kind", "raid")
     .order("started_at", { ascending: false })
     .limit(300);
   const runs = (data ?? []) as RunRow[];

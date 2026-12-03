@@ -41,38 +41,79 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-// Where the face sits, as a share of the figure's height from the top, and
-// how big the square is (2026-12-03, "taurens look weird it shows the top of
-// their head and not face", "and same for this orc"). Hunched races carry
-// their face well below the top of their hair, horns or topknot.
-const FACE: Record<string, { face: number; size: number }> = {
-  Tauren: { face: 0.25, size: 0.32 },
-  Orc: { face: 0.15, size: 0.3 },
-  Troll: { face: 0.12, size: 0.28 },
-  Undead: { face: 0.09, size: 0.3 },
+// Where the face sits and how big the square is, as shares of the figure's
+// height (2026-12-03, "taurens look weird it shows the top of their head
+// and not face", "and same for this orc"). `face` is measured down from the
+// top of the head, not the top of the picture: big shoulder armour (an
+// orc's eye-topped pauldrons, "this icon still wrong") can stand higher
+// than the head, so the head is found on the body's centre line, where
+// shoulders don't reach. Hunched races carry their face further below the
+// top of their hair, horns or topknot.
+// `face` is from the top of the picture, `fromHead` from the top of the
+// head; the lower of the two wins, so armour above the head can only push
+// the square down to the face, never up past it.
+const FACE: Record<string, { face: number; fromHead: number; size: number }> = {
+  Tauren: { face: 0.25, fromHead: 0.12, size: 0.32 },
+  Orc: { face: 0.15, fromHead: 0.08, size: 0.3 },
+  Troll: { face: 0.12, fromHead: 0.08, size: 0.28 },
+  Undead: { face: 0.09, fromHead: 0.06, size: 0.3 },
 };
-const DEFAULT_FACE = { face: 0.1, size: 0.28 };
+const DEFAULT_FACE = { face: 0.1, fromHead: 0.06, size: 0.28 };
 
-// The square around the face, centred on the figure at face height (a
-// weapon held lower down doesn't pull it sideways)
 function headBox(alpha: Buffer, width: number, height: number, race?: string) {
-  const { face, size } = (race && FACE[race]) || DEFAULT_FACE;
+  const { face, fromHead, size } = (race && FACE[race]) || DEFAULT_FACE;
   const solid = (x: number, y: number) => alpha[y * width + x] > 24;
-  let top = -1, bottom = -1;
+  let top = -1,
+    bottom = -1;
   for (let y = 0; y < height && top < 0; y++) for (let x = 0; x < width; x++) if (solid(x, y)) { top = y; break; }
   for (let y = height - 1; y >= 0 && bottom < 0; y--) for (let x = 0; x < width; x++) if (solid(x, y)) { bottom = y; break; }
   if (top < 0) return null;
   const figure = bottom - top + 1;
-  const side = Math.round(Math.min(width, height, Math.max(80, figure * size)));
-  const faceY = top + figure * face;
 
-  let sum = 0, n = 0;
-  const band = Math.max(2, Math.round(figure * 0.03));
-  for (let y = Math.max(0, Math.round(faceY) - band); y < Math.min(height, Math.round(faceY) + band); y++) {
-    for (let x = 0; x < width; x++) if (solid(x, y)) { sum += x; n++; }
+  // The body's centre line: the middle of the solid pixels across the
+  // torso and legs (40-85% down), which weapons and shoulders barely move
+  const xs: number[] = [];
+  for (let y = Math.round(top + figure * 0.4); y < top + figure * 0.85; y += 2) {
+    let first = -1,
+      last = -1;
+    for (let x = 0; x < width; x++) if (solid(x, y)) { if (first < 0) first = x; last = x; }
+    if (first >= 0) xs.push((first + last) / 2);
   }
-  const cx = n ? sum / n : width / 2;
+  xs.sort((a, b) => a - b);
+  const axis = xs.length ? xs[Math.floor(xs.length / 2)] : width / 2;
 
+  // The top of the head: the first solid row near that line
+  const reach = Math.max(4, Math.round(figure * 0.05));
+  let head = top;
+  find: for (let y = top; y < top + figure * 0.4; y++) {
+    for (let x = Math.max(0, Math.round(axis - reach)); x < Math.min(width, axis + reach); x++) if (solid(x, y)) { head = y; break find; }
+  }
+  const faceY = Math.max(top + figure * face, head + figure * fromHead);
+
+  // Centre on the head at face height: the solid run there that crosses
+  // the centre line, not the whole row (shoulders would pull it sideways)
+  const y = Math.min(height - 1, Math.round(faceY));
+  let l = Math.round(axis),
+    r = Math.round(axis);
+  if (solid(Math.round(axis), y)) {
+    while (l > 0 && solid(l - 1, y)) l--;
+    while (r < width - 1 && solid(r + 1, y)) r++;
+  }
+  const headWidth = r - l;
+  let cx = headWidth > 0 && headWidth < figure * 0.3 ? (l + r) / 2 : axis;
+  if (head - top < figure * 0.03) {
+    // Nothing above the head: centre on everything solid at face height,
+    // which keeps hair and horns in the frame
+    let sum = 0,
+      n = 0;
+    const band = Math.max(2, Math.round(figure * 0.03));
+    for (let yy = Math.max(0, y - band); yy < Math.min(height, y + band); yy++) {
+      for (let x = 0; x < width; x++) if (solid(x, yy)) { sum += x; n++; }
+    }
+    if (n) cx = sum / n;
+  }
+
+  const side = Math.round(Math.min(width, height, Math.max(80, figure * size)));
   const left = Math.round(Math.min(Math.max(0, cx - side / 2), width - side));
   const y0 = Math.round(Math.min(Math.max(0, faceY - side * 0.45), height - side));
   return { left, top: y0, width: side, height: side };

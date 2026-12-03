@@ -5,23 +5,36 @@ import { bossPortraitUrl } from "../../lib/instanceArt";
 
 // A boss's Dungeon Journal portrait from Wowhead (128x64), shown at half
 // size in a bronze frame. Forever's own bosses have none there, so a
-// failed load leaves a skull in their place. The image can fail before
-// the page is interactive (so before onError is attached), hence the
-// check on mount as well.
-export default function BossPortrait({ name }: { name: string }) {
-  const [failed, setFailed] = useState(false);
+// failed load moves on to `fallback` (the boss's screenshot from Wowhead's
+// Forever dungeon guide, lib/foreverDungeons.ts) and then to a skull. The
+// image can fail before the page is interactive (so before onError is
+// attached), hence the check on mount as well.
+export default function BossPortrait({ name, fallback }: { name: string; fallback?: string | null }) {
+  const sources = [bossPortraitUrl(name), fallback].filter((s): s is string => !!s);
+  const [at, setAt] = useState(0);
   const img = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const el = img.current;
-    if (el && el.complete && el.naturalWidth === 0) setFailed(true);
-  }, []);
+    if (el && el.complete && el.naturalWidth === 0) setAt((n) => (n === at ? n + 1 : n));
+  }, [at]);
+  const src = sources[at];
   return (
     <span className="relative grid h-12 w-24 shrink-0 place-items-center overflow-hidden rounded border border-amber-900/70 bg-gradient-to-b from-neutral-800 to-neutral-950 text-xl text-amber-200/50">
-      {failed ? (
+      {!src ? (
         <span aria-hidden>☠</span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img ref={img} src={bossPortraitUrl(name)} alt="" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        <img
+          key={src}
+          ref={img}
+          src={src}
+          alt=""
+          onError={() => setAt((n) => (n === at ? n + 1 : n))}
+          className="h-full w-full object-cover"
+          // Wowhead's screenshots are square model renders with the creature
+          // small in the middle, so they're zoomed in to fill the frame
+          style={src === fallback ? { transform: "scale(1.9)", objectPosition: "50% 50%" } : undefined}
+        />
       )}
     </span>
   );

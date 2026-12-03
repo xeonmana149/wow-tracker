@@ -122,7 +122,7 @@ export const NAV_LINKS = [
   { href: "/auction", label: "Auction House", icon: scales },
   { href: "/friends", label: "Friends", icon: people },
   { href: "/leaderboards", label: "Leaderboards", icon: trophy },
-  { href: "/runs", label: "Instance Runs", icon: swords },
+  { href: "/runs", label: "Performance", icon: swords },
   { href: "/legacy", label: "Legacy", icon: medal },
   { href: "/news", label: "News", icon: news },
 ];

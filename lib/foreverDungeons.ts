@@ -1,0 +1,142 @@
+import guides from "./data/forever-dungeons.json";
+
+// Wowhead's Forever dungeon guides (2026-12-03, "ravasaur hunters are not
+// bosses, we should use wowhead for that info first"): each guide's boss
+// list, npc ids, boss screenshots and header picture, taken from
+// wowhead.com/forever/guide/<slug>-dungeon-overview-location-rewards.
+// Server fetches of wowhead.com are refused (403), so the data lives in
+// lib/data/forever-dungeons.json; refresh it from the browser when Forever
+// adds a dungeon.
+//
+// Guide entries are written for people, not matched to the combat log:
+// "Izha'Rel and Tor'Rel", "Pyroguard Emberseer - Hall of Binding",
+// "Ragglesnout (Rare)", "Event: Mutanus the Devourer". bossEntry() matches
+// a pulled name against them loosely.
+
+type Guide = { g: string; h: string | null; b: [string, number | null, string | null][] };
+const GUIDES = guides as Guide[];
+
+export type DungeonBoss = { label: string; name: string; npc: number | null; image: string | null; rare: boolean; event: boolean };
+
+const HEADER = "https://wow.zamimg.com/optimized/guide-header-revamp/uploads/guide/header/";
+const SHOT = "https://wow.zamimg.com/uploads/screenshots/normal/";
+
+const key = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/^the[\s-]+/, "")
+    .replace(/[^a-z0-9]/g, "");
+
+// Combat-log zone names that don't match a guide slug. Regrowth Vestibule is
+// a wing of The Shaper's Terrace (Vitrix is fought there), so it shares its
+// art and bosses but has no total of its own.
+const ALIASES: Record<string, string[]> = {
+  blackrockspire: ["lower-blackrock-spire", "upper-blackrock-spire"],
+  regrowthvestibule: ["the-shapers-terrace"],
+  sunkentemple: ["the-temple-of-atalhakkar"],
+  templeofatalhakkar: ["the-temple-of-atalhakkar"],
+  stockade: ["the-stockade"],
+  stormwindstockade: ["the-stockade"],
+  razorfenkraul: ["razerfen-kraul"],
+  dalaran: ["city-of-dalaran"],
+};
+// Zones that are a part of a dungeon, not the whole of it
+const PARTIAL = new Set(["regrowthvestibule"]);
+
+function guidesFor(instance: string): Guide[] {
+  const k = key(instance);
+  if (ALIASES[k]) return GUIDES.filter((g) => ALIASES[k].includes(g.g));
+  const exact = GUIDES.filter((g) => key(g.g) === k);
+  if (exact.length) return exact;
+  // Wings: "Scarlet Monastery" -> its four guides, "Dire Maul" -> three
+  return GUIDES.filter((g) => key(g.g).startsWith(k));
+}
+
+function clean(label: string) {
+  return label
+    .replace(/\s*\((?:rare|rare spawn|scourge event only)\)\s*/gi, " ")
+    .replace(/^(?:event|special boss):\s*/i, "")
+    .replace(/\s*<[^>]*>\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function dungeonBosses(instance: string): DungeonBoss[] {
+  return guidesFor(instance).flatMap((g) =>
+    g.b.map(([label, npc, file]) => ({
+      label,
+      name: clean(label),
+      npc,
+      image: file ? SHOT + file : null,
+      rare: /\(rare/i.test(label),
+      // Not a boss to kill: events, chests, gauntlets. ("Plaguemaw the
+      // Rotting Event" is a boss, so "Event" alone doesn't count.)
+      event: /^event:|scourge event|aku.mai event|coffers|chest of|gauntlet|grim guzzler|defenders$/i.test(label),
+    }))
+  );
+}
+
+// The wide guide header picture, for instance tiles
+export function dungeonHeaderUrl(instance: string): string | null {
+  const h = guidesFor(instance).find((g) => g.h)?.h;
+  return h ? HEADER + h : null;
+}
+
+// The guide entry a pulled boss belongs to, or null when the guide doesn't
+// list it. Entries naming two bosses ("X and Y", "X & Y", "X / Y") match
+// either; "X - Hall of Binding" matches X.
+export function bossEntry(instance: string, boss: string): DungeonBoss | null {
+  const b = key(bossName(boss));
+  if (b.length < 3) return null;
+  for (const e of dungeonBosses(instance)) {
+    const parts = [e.name, ...e.name.split(/\s+(?:and|&)\s+|\s*\/\s*|\s+-\s+/i)].map(key).filter((p) => p.length >= 3);
+    if (parts.some((p) => p === b || p.includes(b) || b.includes(p))) return e;
+  }
+  return null;
+}
+
+export function hasDungeonGuide(instance: string) {
+  return guidesFor(instance).length > 0;
+}
+
+// The bosses a full clear needs: one guide covering the whole place, rares
+// and events left out. Null when the place is several wings or only part
+// of a dungeon, where a total would be wrong.
+export function dungeonBossList(instance: string): string[] | null {
+  if (PARTIAL.has(key(instance))) return null;
+  const gs = guidesFor(instance);
+  if (gs.length !== 1) return null;
+  const list = dungeonBosses(instance).filter((e) => !e.rare && !e.event).map((e) => e.name);
+  return list.length ? list : null;
+}
+
+// Whether a pull was a boss. The combat log also reports scripted fights
+// that aren't (the Ravasaur Hunters pack in The Shaper's Terrace), so where
+// Wowhead has a guide for the place, only what it lists counts - plus any
+// name in `also` (Forever Logs' encounter list, which has event fights like
+// Blackrock Depths' Ring of the Law under their own names).
+export function isBossPull(instance: string, boss: string, also?: string[] | null): boolean {
+  if (!hasDungeonGuide(instance)) return true;
+  if (bossEntry(instance, bossName(boss))) return true;
+  const b = key(boss);
+  return !!also?.some((n) => key(n) === b);
+}
+
+// Whether a pulled name is the boss a list entry names
+export function sameBoss(entry: string, pulled: string): boolean {
+  const b = key(bossName(pulled));
+  const parts = [entry, ...entry.split(/\s+(?:and|&)\s+|\s*\/\s*|\s+-\s+/i)].map(key).filter((p) => p.length >= 3);
+  return b.length >= 3 && parts.some((p) => p === b || p.includes(b) || b.includes(p));
+}
+
+// Encounters the combat log names differently from Wowhead's guide. The
+// Shaper's Terrace's "Ravasaur Hunters" encounter (id 3499) is Izha'Rel and
+// Tor'Rel: people die to Tor'Rel during it.
+const ENCOUNTER_NAMES: Record<string, string> = {
+  ravasaurhunters: "Izha'Rel and Tor'Rel",
+};
+
+// The name to show for a pulled encounter
+export function bossName(boss: string): string {
+  return ENCOUNTER_NAMES[key(boss)] ?? boss;
+}

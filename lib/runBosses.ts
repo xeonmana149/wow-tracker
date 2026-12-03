@@ -1,4 +1,5 @@
 import type { RunBoss, RunRow } from "./runs";
+import { bossName, dungeonBossList, isBossPull, sameBoss } from "./foreverDungeons";
 
 // A run's boss pulls grouped by boss (2026-12-03, "keep track of a full
 // wipe, how many attempts on boss"). The combat log has one entry per pull,
@@ -46,15 +47,17 @@ function isReset(b: RunBoss) {
   return !b.kill && b.duration < RESET_SECONDS && b.players.every((p) => !p.deaths);
 }
 
-export function summarizeBosses(run: RunRow): BossSummary[] {
+// `also` is Forever Logs' encounter list for the place, if it has one (see
+// isBossPull); pulls that aren't bosses (Ravasaur Hunters) are left out.
+export function summarizeBosses(run: RunRow, also?: string[] | null): BossSummary[] {
   const byBoss = new Map<string, BossSummary>();
   const deaths = [...(run.data.deaths ?? [])].sort((a, b) => a.t - b.t);
   (run.data.bosses ?? []).forEach((b, index) => {
-    if (isReset(b)) return;
+    if (isReset(b) || !isBossPull(run.instance, b.name, also)) return;
     const key = String(b.id || b.name);
     let s = byBoss.get(key);
     if (!s) {
-      s = { id: b.id, name: b.name, killed: false, attempts: [], wipes: 0, fullWipes: 0, shown: b, shownIndex: index };
+      s = { id: b.id, name: bossName(b.name), killed: false, attempts: [], wipes: 0, fullWipes: 0, shown: b, shownIndex: index };
       byBoss.set(key, s);
     }
     const died = b.players.reduce((n, p) => n + (p.deaths || 0), 0);
@@ -86,18 +89,16 @@ export function summarizeBosses(run: RunRow): BossSummary[] {
   return [...byBoss.values()];
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
-
-// How far the run got. `known` is the instance's boss list when there is one
-// (lib/foreverLogs.ts instanceBossList).
-export function runStatus(run: RunRow, bosses: BossSummary[], known: string[] | null): RunStatus {
+// How far the run got. The boss list is Wowhead's guide for the place
+// (lib/foreverDungeons.ts) first, else `fl`, Forever Logs' encounter list.
+export function runStatus(run: RunRow, bosses: BossSummary[], fl: string[] | null): RunStatus {
+  const known = dungeonBossList(run.instance) ?? fl;
   const killed = bosses.filter((b) => b.killed);
-  const killedNames = new Set(killed.map((b) => norm(b.name)));
-  const last = (run.data.bosses ?? []).filter((b) => !isReset(b)).at(-1);
-  const endedOnWipe = !!last && !last.kill && !killedNames.has(norm(last.name));
+  const last = (run.data.bosses ?? []).filter((b) => !isReset(b) && isBossPull(run.instance, b.name, fl)).at(-1);
+  const endedOnWipe = !!last && !last.kill && !killed.some((k) => sameBoss(k.name, last.name));
 
   if (known && known.length) {
-    const missing = known.filter((n) => !killedNames.has(norm(n)));
+    const missing = known.filter((n) => !killed.some((k) => sameBoss(n, k.name)));
     const got = known.length - missing.length;
     if (!missing.length) return { kind: "full", label: "Full clear", killed: got, total: known.length, missing };
     return {

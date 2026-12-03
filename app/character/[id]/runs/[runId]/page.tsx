@@ -15,6 +15,7 @@ import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/ru
 import { dropChances, mergeSessions, type AddonRoll } from "../../../../../lib/runAddon";
 import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
+import { bossEntry, bossName } from "../../../../../lib/foreverDungeons";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
@@ -24,7 +25,9 @@ export const dynamic = "force-dynamic";
 
 // A tracked character's id (for the link), plus class, spec and level -
 // the class from the site when tracked, else worked out from their spells
-type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null };
+// level is the character's from the site; ilvl is the combat log's number,
+// which is item level (the log has no player level)
+type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null; ilvl: number | null };
 
 // Item quality colours (0 poor .. 5 legendary)
 const Q_COLOR = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000"];
@@ -87,7 +90,7 @@ function money(copper: number) {
 function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> }) {
   const t = tracked.get(p.name.toLowerCase());
   const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
-  const about = [t?.level ? `Lv ${t.level}` : null, [t?.spec, t?.class].filter(Boolean).join(" ")].filter(Boolean).join(" ");
+  const about = [t?.level ? `Lv ${t.level}` : t?.ilvl ? `iLvl ${t.ilvl}` : null, [t?.spec, t?.class].filter(Boolean).join(" ")].filter(Boolean).join(" ");
   const label = (
     <span className="min-w-0 truncate">
       <span style={color ? { color } : undefined} className="font-semibold">
@@ -219,8 +222,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   // Group members who are tracked here get their class colour and a link
   const names = run.data.group.map((p) => p.name).filter(Boolean);
   const { data: trackedRows } = names.length
-    ? await supabase.from("characters").select("id, name, class").in("name", names)
-    : { data: [] as { id: string; name: string; class: string | null }[] };
+    ? await supabase.from("characters").select("id, name, class, level").in("name", names)
+    : { data: [] as { id: string; name: string; class: string | null; level: number | null }[] };
   const byName = new Map((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), c]));
   const tracked = new Map<string, Tracked>();
   for (const p of run.data.group) {
@@ -228,16 +231,19 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     const t = byName.get(p.name.toLowerCase());
     const w: PlayerIdentity = identify(p);
     const cls = t?.class ?? w.cls;
-    tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: w.level });
+    tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: t?.level ?? null, ilvl: w.level });
   }
 
   // Parses for each boss kill, against Forever Logs' numbers
-  const bossParses = await runParses(run, (name) => tracked.get(name.toLowerCase())?.class);
+  // Raids only (2026-12-03, "leave parses out of dungeons and only keep it
+  // to raids")
+  const bossParses = run.kind === "raid" ? await runParses(run, (name) => tracked.get(name.toLowerCase())?.class) : [];
   const parseOf = new Map<string, Parse>();
   for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${p.player}`, p);
 
-  const bossSummaries = summarizeBosses(run);
-  const status = runStatus(run, bossSummaries, await instanceBossList(run.instance));
+  const flBosses = await instanceBossList(run.instance);
+  const bossSummaries = summarizeBosses(run, flBosses);
+  const status = runStatus(run, bossSummaries, flBosses);
   const split = timeSplit(run);
 
   // Records at this place, to mark the ones this run holds
@@ -262,8 +268,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
 
   return (
     <main className="mx-auto max-w-[1300px] p-4 md:p-6">
-      <Link href={`/character/${id}/runs`} className="text-sm text-gray-400">
-        ← {owner?.name ?? "Character"}&apos;s runs
+      <Link href={`/character/${id}/runs?tab=${run.kind === "raid" ? "raids" : "dungeons"}`} className="text-sm text-gray-400">
+        ← {owner?.name ?? "Character"}&apos;s performance
       </Link>
       <header className="mt-2 rounded bg-neutral-800 p-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -326,7 +332,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                 return (
                   <li key={`${s.id}-${s.name}`} className="rounded bg-neutral-900/40 p-2">
                     <div className="flex items-center gap-3">
-                      <BossPortrait name={s.name} />
+                      <BossPortrait name={s.name} fallback={bossEntry(run.instance, s.name)?.image} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                           <span className="font-semibold">{s.name}</span>
@@ -408,7 +414,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                       ) : null;
                     })()}
                     <ul className="mt-2 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
-                      {b.players.slice(0, 10).map((p) => (
+                      {b.players.slice(0, 40).map((p) => (
                         <li key={p.name} className="flex justify-between tabular-nums">
                           <span>{p.name}</span>
                           <span>
@@ -556,7 +562,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                       ) : (
                         <span className="text-gray-300"> died</span>
                       )}
-                      {d.boss ? <span className="text-xs text-gray-500"> · {d.boss}</span> : null}
+                      {d.boss ? <span className="text-xs text-gray-500"> · {bossName(d.boss)}</span> : null}
                     </span>
                     <span className="text-xs tabular-nums text-gray-400">{formatDuration(d.t - start)} in</span>
                   </div>

@@ -1,5 +1,6 @@
 import type { RunRow } from "./runs";
 import { isReset } from "./runBosses";
+import { bossName, isBossPull } from "./foreverDungeons";
 
 // Records and history across everyone's runs (2026-12-03, "do all of
 // them"): the fastest kill and best DPS on each boss, the fastest clear of
@@ -20,9 +21,9 @@ export function bossRecords(runs: RunRow[]): Map<string, BossRecord> {
   const out = new Map<string, BossRecord>();
   for (const r of runs) {
     for (const b of r.data.bosses ?? []) {
-      if (!b.kill || b.duration < MIN_KILL_SECONDS) continue;
-      const k = key(r.instance, b.name);
-      const rec = out.get(k) ?? { boss: b.name, kills: 0, fastest: null, topDps: null };
+      if (!b.kill || b.duration < MIN_KILL_SECONDS || !isBossPull(r.instance, b.name)) continue;
+      const k = key(r.instance, bossName(b.name));
+      const rec = out.get(k) ?? { boss: bossName(b.name), kills: 0, fastest: null, topDps: null };
       rec.kills++;
       if (!rec.fastest || b.duration < rec.fastest.duration) {
         rec.fastest = { duration: b.duration, runId: r.id, characterId: r.character_id };
@@ -38,7 +39,7 @@ export function bossRecords(runs: RunRow[]): Map<string, BossRecord> {
 }
 
 export function bossRecordFor(records: Map<string, BossRecord>, instance: string, boss: string) {
-  return records.get(key(instance, boss)) ?? null;
+  return records.get(key(instance, bossName(boss))) ?? null;
 }
 
 // Fastest run per place among the runs that killed the most bosses there
@@ -65,7 +66,7 @@ export function companions(runs: RunRow[], name: string): Companion[] {
   for (const r of runs) {
     const group = r.data.group ?? [];
     if (!group.some((p) => p.name?.toLowerCase() === me)) continue;
-    const pulls = (r.data.bosses ?? []).filter((b) => !isReset(b));
+    const pulls = (r.data.bosses ?? []).filter((b) => !isReset(b) && isBossPull(r.instance, b.name));
     const kills = pulls.filter((b) => b.kill).length;
     for (const p of group) {
       if (!p.name || p.name.toLowerCase() === me) continue;
@@ -87,9 +88,9 @@ export function dangerousBosses(runs: RunRow[]): BossDanger[] {
   const out = new Map<string, BossDanger>();
   for (const r of runs) {
     for (const b of r.data.bosses ?? []) {
-      if (isReset(b)) continue;
-      const k = key(r.instance, b.name);
-      const d = out.get(k) ?? { boss: b.name, instance: r.instance, pulls: 0, kills: 0, wipes: 0, fullWipes: 0, deaths: 0 };
+      if (isReset(b) || !isBossPull(r.instance, b.name)) continue;
+      const k = key(r.instance, bossName(b.name));
+      const d = out.get(k) ?? { boss: bossName(b.name), instance: r.instance, pulls: 0, kills: 0, wipes: 0, fullWipes: 0, deaths: 0 };
       d.pulls++;
       if (b.kill) d.kills++;
       else {

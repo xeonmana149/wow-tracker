@@ -1,102 +1,305 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
-import { formatAmount, formatDuration, type RunRow } from "../../../../lib/runs";
+import { formatAmount, formatDuration, placeName, type RunRow } from "../../../../lib/runs";
 import { companions } from "../../../../lib/runRecords";
+import { characterDamage } from "../../../../lib/charPerformance";
+import { RAID_ZONES, WCL_URL, wclColor, wclConfigured, wclRankings } from "../../../../lib/warcraftLogs";
 
-// Every dungeon and raid run this character logged (2026-12-03) - see
-// sql/instance-runs.sql. Each opens a full breakdown.
+// A character's Performance (2026-12-03, "show the page like this with
+// parse breakdown, kills etc, avg and have that on each characters page
+// that anyone can inspect", "categorize both raids and dungeons under their
+// own tab"). ?tab=raids|dungeons.
+//
+// Raids: their Warcraft Logs Forever rankings for one raid (?zone=), like
+// the character page there. Both tabs: their damage on every boss and in
+// every run (2026-12-03, "keep track of total damage done per character
+// too per boss fight and overall for each dungeon/raid run"), and the runs
+// themselves - every run they were in, whoever logged it.
 export const dynamic = "force-dynamic";
 
-export default async function RunsPage({ params }: { params: Promise<{ id: string }> }) {
+type Tab = "raids" | "dungeons";
+
+function when(iso: string) {
+  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div className="rounded bg-neutral-900/50 p-3">
+      <dt className="text-xs uppercase text-gray-400">{label}</dt>
+      <dd className="text-xl font-semibold tabular-nums" style={color ? { color } : undefined}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+async function WclPanel({ name, base, zoneId, metric }: { name: string; base: string; zoneId: number; metric: "dps" | "hps" }) {
+  const zone = RAID_ZONES.find((z) => z.id === zoneId) ?? RAID_ZONES[0];
+  const ranks = wclConfigured() ? await wclRankings([{ name }], metric) : null;
+  const w = ranks?.get(name.toLowerCase());
+  const z = w?.zones.find((x) => x.zoneId === zone.id);
+  const pill = (on: boolean) =>
+    `rounded border px-2 py-1 ${on ? "border-amber-500 bg-amber-900/40 text-amber-200" : "border-neutral-600 text-gray-300 hover:bg-neutral-700"}`;
+  return (
+    <section className="mt-4 rounded bg-neutral-800 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">Raid rankings</h2>
+        <div className="flex flex-wrap gap-1 text-xs">
+          {RAID_ZONES.map((x) => (
+            <Link key={x.id} href={`${base}&zone=${x.id}&metric=${metric}`} className={pill(x.id === zone.id)}>
+              {x.name}
+            </Link>
+          ))}
+          <span className="mx-1 w-px bg-neutral-600" />
+          {(["dps", "hps"] as const).map((m) => (
+            <Link key={m} href={`${base}&zone=${zone.id}&metric=${m}`} className={pill(m === metric)}>
+              {m === "dps" ? "Damage" : "Healing"}
+            </Link>
+          ))}
+        </div>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        From{" "}
+        <a href={w?.url ?? WCL_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+          Warcraft Logs Forever
+        </a>
+        : kills uploaded there, scored against everyone else&apos;s.
+      </p>
+      {!wclConfigured() || ranks === null ? (
+        <p className="mt-3 text-sm text-gray-500">Warcraft Logs can&apos;t be reached right now.</p>
+      ) : !w || !z ? (
+        <p className="mt-3 text-sm text-gray-500">
+          {name} has no ranked raid kill on Warcraft Logs yet. Upload a raid log there and it shows up here.
+        </p>
+      ) : (
+        <>
+          <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label="Best perf. avg" value={z.best != null ? z.best.toFixed(1) : "-"} color={wclColor(z.best)} />
+            <Stat label="Median perf. avg" value={z.median != null ? z.median.toFixed(1) : "-"} color={wclColor(z.median)} />
+            <Stat label="Kills logged" value={String(z.kills)} />
+            <Stat
+              label="All stars"
+              value={z.allStars ? `${Math.round(z.allStars.points)}${z.allStars.rank ? ` · #${z.allStars.rank}` : ""}` : "-"}
+            />
+          </dl>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="text-left text-xs uppercase text-gray-400">
+                <tr>
+                  <th className="p-2">Boss</th>
+                  <th className="p-2 text-right">Best %</th>
+                  <th className="p-2 text-right">Highest {metric === "dps" ? "DPS" : "HPS"}</th>
+                  <th className="p-2 text-right">Kills</th>
+                  <th className="p-2 text-right">Fastest</th>
+                  <th className="p-2 text-right">Med</th>
+                  <th className="p-2 text-right">All stars</th>
+                </tr>
+              </thead>
+              <tbody>
+                {z.bosses.map((b) => (
+                  <tr key={b.encounterId} className="border-t border-neutral-700">
+                    <td className="p-2 font-semibold">{b.boss}</td>
+                    <td className="p-2 text-right font-semibold tabular-nums" style={{ color: wclColor(b.rankPercent) }}>
+                      {b.rankPercent != null ? Math.floor(b.rankPercent) : "-"}
+                    </td>
+                    <td className="p-2 text-right tabular-nums">{b.bestAmount ? b.bestAmount.toFixed(1) : "-"}</td>
+                    <td className="p-2 text-right tabular-nums">{b.totalKills}</td>
+                    <td className="p-2 text-right tabular-nums">{b.fastestKill ? formatDuration(b.fastestKill / 1000) : "-"}</td>
+                    <td className="p-2 text-right tabular-nums" style={{ color: wclColor(b.medianPercent) }}>
+                      {b.medianPercent != null ? Math.floor(b.medianPercent) : "-"}
+                    </td>
+                    <td className="p-2 text-right tabular-nums">{b.allStars != null ? b.allStars.toFixed(2) : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default async function PerformancePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string; zone?: string; metric?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
+  const tab: Tab = sp.tab === "raids" ? "raids" : "dungeons";
+  const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
+  const metric = sp.metric === "hps" ? "hps" : "dps";
+
   const { data: character } = await supabase.from("characters").select("id, name").eq("id", id).single();
   if (!character) notFound();
-  const { data } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .eq("character_id", id)
-    .order("started_at", { ascending: false })
-    .limit(100);
-  const runs = (data ?? []) as RunRow[];
 
-  // Who this character runs with, from everyone's uploads (they can be in
-  // a run someone else logged)
+  // Every run from everyone's uploads; this character's are the ones they
+  // were in (they can be in a run someone else logged)
   const { data: allRows } = await supabase
     .from("instance_runs")
-    .select("id, instance, started_at, data")
+    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
     .order("started_at", { ascending: false })
     .limit(500);
-  const mates = companions((allRows ?? []) as unknown as RunRow[], character.name).slice(0, 12);
+  const all = (allRows ?? []) as RunRow[];
+  const me = character.name.toLowerCase();
+  const mine = all.filter((r) => r.character_id === id || (r.data.group ?? []).some((p) => p.name?.toLowerCase() === me));
+  const counts = { raids: mine.filter((r) => r.kind === "raid").length, dungeons: mine.filter((r) => r.kind !== "raid").length };
+  const runs = mine.filter((r) => (tab === "raids" ? r.kind === "raid" : r.kind !== "raid"));
+  const dmg = characterDamage(runs, character.name);
+  const dmgByRun = new Map(dmg.runs.map((d) => [d.run.id, d]));
+
+  const mates = companions(all, character.name).slice(0, 12);
   const mateNames = mates.map((m) => m.name);
   const { data: mateRows } = mateNames.length
     ? await supabase.from("characters").select("id, name").in("name", mateNames)
     : { data: [] as { id: string; name: string }[] };
   const mateId = new Map((mateRows ?? []).map((c) => [String(c.name).toLowerCase(), c.id as string]));
+  const base = `/character/${id}/runs?tab=${tab}`;
 
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
       <Link href={`/character/${id}`} className="text-sm text-gray-400">
         ← {character.name}
       </Link>
-      <h1 className="mt-2 text-2xl font-bold">Dungeon & raid runs</h1>
+      <h1 className="mt-2 text-2xl font-bold">Performance</h1>
       <p className="mt-1 text-sm text-gray-400">
-        From the game&apos;s combat log: the tracker addon turns <code>/combatlog</code> on inside dungeons and raids, and the
-        tray app uploads each run once it&apos;s over.
+        {character.name}&apos;s runs from the game&apos;s combat log
+        {tab === "raids" ? ", and raid rankings from Warcraft Logs Forever." : ". Dungeons have no parses."}
       </p>
+
+      <nav className="mt-4 flex gap-1 border-b border-neutral-700">
+        {(["raids", "dungeons"] as Tab[]).map((t) => (
+          <Link
+            key={t}
+            href={`/character/${id}/runs?tab=${t}`}
+            className={`-mb-px rounded-t border px-4 py-2 text-sm font-semibold ${
+              t === tab ? "border-neutral-600 border-b-neutral-900 bg-neutral-800 text-amber-200" : "border-transparent text-gray-400 hover:text-gray-200"
+            }`}
+          >
+            {t === "raids" ? "Raids" : "Dungeons"} <span className="text-xs font-normal text-gray-400">{counts[t]}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "raids" && <WclPanel name={character.name} base={base} zoneId={zoneId} metric={metric} />}
 
       {runs.length === 0 ? (
         <section className="mt-4 rounded bg-neutral-800 p-4 text-sm text-gray-400">
-          No runs yet. Run a dungeon with the tray app open and it shows up here about half an hour after you leave.
+          {tab === "raids"
+            ? "No raid runs logged yet. Raid with the tray app open and it shows up here."
+            : "No runs yet. Run a dungeon with the tray app open and it shows up here about half an hour after you leave."}
         </section>
       ) : (
-        <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="text-left text-xs uppercase text-gray-400">
-              <tr>
-                <th className="p-2">When</th>
-                <th className="p-2">Where</th>
-                <th className="p-2 text-right">Time</th>
-                <th className="p-2 text-right">Bosses</th>
-                <th className="p-2 text-right">Deaths</th>
-                <th className="p-2 text-right">Your DPS</th>
-                <th className="p-2">Top damage</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((r) => {
-                const me = r.data.group.find((p) => p.isLogger);
-                const top = r.data.group[0];
-                return (
-                  <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
-                    <td className="p-2 whitespace-nowrap text-gray-400">
-                      {new Date(r.started_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                    </td>
-                    <td className="p-2">
-                      <Link href={`/character/${id}/runs/${r.id}`} className="font-semibold hover:underline">
-                        {r.instance}
-                      </Link>
-                      <span className="ml-2 text-xs text-gray-500">
-                        {r.kind === "raid" ? "Raid" : "Dungeon"} · {r.group_size} {r.group_size === 1 ? "player" : "players"}
-                      </span>
-                    </td>
-                    <td className="p-2 text-right tabular-nums">{formatDuration(r.duration_s)}</td>
-                    <td className="p-2 text-right tabular-nums">
-                      {r.bosses_killed}
-                      {r.data.bosses.length > r.bosses_killed ? <span className="text-gray-500">/{r.data.bosses.length}</span> : null}
-                    </td>
-                    <td className="p-2 text-right tabular-nums">{r.deaths}</td>
-                    <td className="p-2 text-right tabular-nums">{me ? formatAmount(me.dps) : "–"}</td>
-                    <td className="p-2 text-gray-300">
-                      {top ? `${top.name} · ${formatAmount(top.damage)}` : "–"}
-                    </td>
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat label="Runs" value={String(dmg.total.runs)} />
+            <Stat label="Total damage" value={formatAmount(dmg.total.damage)} />
+            <Stat label="Damage on bosses" value={formatAmount(dmg.total.bossDamage)} />
+            <Stat label="Total healing" value={formatAmount(dmg.total.healing)} />
+          </dl>
+
+          <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">
+            <h2 className="px-2 font-bold md:px-0">Damage by boss</h2>
+            <p className="px-2 text-xs text-gray-500 md:px-0">Every pull, kills and wipes; the best is the single kill with the most damage.</p>
+            {dmg.bosses.length === 0 ? (
+              <p className="mt-2 px-2 text-sm text-gray-500 md:px-0">No boss pulls yet.</p>
+            ) : (
+              <table className="mt-2 w-full min-w-[640px] text-sm">
+                <thead className="text-left text-xs uppercase text-gray-400">
+                  <tr>
+                    <th className="p-2">Boss</th>
+                    <th className="p-2 text-right">Kills</th>
+                    <th className="p-2 text-right">Pulls</th>
+                    <th className="p-2 text-right">Total damage</th>
+                    <th className="p-2 text-right">Best kill</th>
+                    <th className="p-2 text-right">Best DPS</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
+                </thead>
+                <tbody>
+                  {dmg.bosses.map((b) => (
+                    <tr key={`${b.instance}|${b.boss}`} className="border-t border-neutral-700">
+                      <td className="p-2">
+                        <span className="font-semibold">{b.boss}</span>
+                        <span className="ml-2 text-xs text-gray-500">{b.instance}</span>
+                      </td>
+                      <td className="p-2 text-right tabular-nums">{b.kills}</td>
+                      <td className="p-2 text-right tabular-nums">{b.pulls}</td>
+                      <td className="p-2 text-right tabular-nums">{formatAmount(b.damage)}</td>
+                      <td className="p-2 text-right tabular-nums">
+                        {b.best ? (
+                          <Link href={`/character/${b.best.characterId}/runs/${b.best.runId}`} className="hover:underline">
+                            {formatAmount(b.best.damage)}
+                          </Link>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">{b.best ? formatAmount(b.best.dps) : "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="mt-4 overflow-x-auto rounded bg-neutral-800 p-2 md:p-4">
+            <h2 className="px-2 font-bold md:px-0">Runs</h2>
+            <table className="mt-2 w-full min-w-[760px] text-sm">
+              <thead className="text-left text-xs uppercase text-gray-400">
+                <tr>
+                  <th className="p-2">When</th>
+                  <th className="p-2">Where</th>
+                  <th className="p-2 text-right">Time</th>
+                  <th className="p-2 text-right">Bosses</th>
+                  <th className="p-2 text-right">Deaths</th>
+                  <th className="p-2 text-right">Damage</th>
+                  <th className="p-2 text-right">DPS</th>
+                  <th className="p-2 text-right">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((r) => {
+                  const d = dmgByRun.get(r.id);
+                  return (
+                    <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
+                      <td className="p-2 whitespace-nowrap text-gray-400">{when(r.started_at)}</td>
+                      <td className="p-2">
+                        <Link href={`/character/${r.character_id}/runs/${r.id}`} className="font-semibold hover:underline">
+                          {placeName(r.instance)}
+                        </Link>
+                        <span className="ml-2 text-xs text-gray-500">
+                          {r.group_size} {r.group_size === 1 ? "player" : "players"}
+                          {r.character_id !== id ? " · logged by a groupmate" : ""}
+                        </span>
+                      </td>
+                      <td className="p-2 text-right tabular-nums">{formatDuration(r.duration_s)}</td>
+                      <td className="p-2 text-right tabular-nums">{r.bosses_killed}</td>
+                      <td className="p-2 text-right tabular-nums">{r.deaths}</td>
+                      <td className="p-2 text-right tabular-nums">{d ? formatAmount(d.damage) : "–"}</td>
+                      <td className="p-2 text-right tabular-nums">{d ? formatAmount(d.dps) : "–"}</td>
+                      <td className="p-2 text-right tabular-nums text-gray-300">
+                        {d ? (
+                          <>
+                            {Math.round(d.share * 100)}%<span className="ml-1 text-xs text-gray-500">#{d.rank}</span>
+                          </>
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        </>
       )}
+
       {mates.length > 0 ? (
         <section className="mt-4 rounded bg-neutral-800 p-4">
           <h2 className="font-bold">Groups you run with</h2>
