@@ -18,7 +18,25 @@ function isVersionNewer(next: string, current: string | null): boolean {
   return false;
 }
 
+// One line per sync in Vercel's logs (2026-12-04): a friend's main stopped
+// syncing on Dec 1 with nothing to show why
 export async function POST(req: NextRequest) {
+  const info: { name: unknown; addon: unknown } = { name: null, addon: null };
+  const res = await handle(req, info);
+  if (res.status >= 400) {
+    try {
+      const err = await res.clone().json();
+      console.warn("[sync] failed", res.status, JSON.stringify({ name: info.name, addon: info.addon, error: err?.error }));
+    } catch {
+      console.warn("[sync] failed", res.status, JSON.stringify({ name: info.name, addon: info.addon }));
+    }
+  } else {
+    console.info("[sync] ok", JSON.stringify({ name: info.name, addon: info.addon }));
+  }
+  return res;
+}
+
+async function handle(req: NextRequest, info: { name: unknown; addon: unknown }) {
   let body: { token?: string; data?: ParsedExport; trayVersion?: string };
   try {
     body = await req.json();
@@ -28,6 +46,8 @@ export async function POST(req: NextRequest) {
 
   const token = body.token;
   const parsed = body.data;
+  info.name = parsed?.basic?.name ?? null;
+  info.addon = (parsed as { meta?: { addonVersion?: string } } | undefined)?.meta?.addonVersion ?? null;
   if (!token || !parsed) {
     return NextResponse.json({ error: "Missing token or data" }, { status: 400 });
   }
@@ -61,8 +81,8 @@ export async function POST(req: NextRequest) {
     // Sometimes the name arrives as "Diyos-Forever" (2026-12-03, a friend's
     // sync failed on the two-word check, and didn't match their existing
     // "Diyos Forever"), so hyphens and underscores count as the space
-    const gameName = String(parsed.basic?.name ?? "")
-      .replace(/[-_]+/g, " ")
+    let gameName = String(parsed.basic?.name ?? "")
+      .replace(/[-_,]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (!gameName) {
@@ -81,12 +101,43 @@ export async function POST(req: NextRequest) {
     // just produced a bogus THIRD word and broke every new-character sync
     // (still hitting the same check constraint, just for a different
     // reason). Matching and creating both just use gameName directly now.
-    const { data: exactMatch } = await supabaseAdmin
+    let { data: exactMatch } = await supabaseAdmin
       .from("characters")
       .select("id")
       .eq("user_id", userId)
       .ilike("name", gameName)
       .maybeSingle();
+
+    // More than two words (2026-12-04): the tooltip the addon reads the
+    // name from carries a PvP rank title ("Sergeant Diyos Forever"), so a
+    // friend's main failed every sync from the day they ranked up. Any two
+    // words in a row that name exactly one of this user's characters is
+    // them.
+    const words = gameName.split(" ");
+    if (!exactMatch && words.length > 2) {
+      const { data: mine } = await supabaseAdmin.from("characters").select("id, name").eq("user_id", userId);
+      const pairs = new Set(words.slice(0, -1).map((w, i) => `${w} ${words[i + 1]}`.toLowerCase()));
+      const hits = (mine ?? []).filter((c) => pairs.has(String(c.name).toLowerCase()));
+      // The game's own first name for them (UnitFullName stops at the
+      // space) says where the name starts in the title, e.g. "Diyos Forever
+      // the Explorer" or "Champion Diyos Forever"
+      const first = String(parsed.basic?.fullName ?? parsed.basic?.nameProbe?.unitName ?? "").split(/[\s-]/)[0].toLowerCase();
+      const at = first ? words.findIndex((w) => w.toLowerCase() === first) : -1;
+      if (hits.length === 1) exactMatch = { id: hits[0].id };
+      else if (hits.length === 0 && at >= 0 && at < words.length - 1) {
+        // A character the site doesn't have yet: created under the plain name
+        gameName = `${words[at]} ${words[at + 1]}`;
+      } else {
+        return NextResponse.json(
+          {
+            error:
+              `The addon reported this character's name as "${gameName}" (a title in front of the name?). ` +
+              `In game, type /wft setname followed by the full name (e.g. /wft setname ${words.slice(-2).join(" ")}), then sync again.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     // Only a first name (2026-12-04): the addon falls back to UnitName, which
     // stops at the space, when the player's tooltip doesn't show the full
@@ -273,6 +324,7 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ ok: true, characterId, ...result });
   } catch (e) {
+    console.error("[sync] import threw", e);
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Import failed" },
       { status: 500 }

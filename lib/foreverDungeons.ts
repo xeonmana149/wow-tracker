@@ -138,6 +138,15 @@ const ENCOUNTER_NAMES: Record<string, string> = {
   overseermugg: "Overlord Mugg",
 };
 
+// A boss's Wowhead page (2026-12-04): the NPC from the dungeon guide, else a
+// search by name
+export function bossUrl(instance: string, boss: string): string {
+  const npc = bossEntry(instance, bossName(boss))?.npc;
+  return npc
+    ? `https://www.wowhead.com/forever/npc=${npc}`
+    : `https://www.wowhead.com/forever/search?q=${encodeURIComponent(bossName(boss))}`;
+}
+
 // The name to show for a pulled encounter
 export function bossName(boss: string): string {
   return ENCOUNTER_NAMES[key(boss)] ?? boss;

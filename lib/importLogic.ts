@@ -25,6 +25,7 @@ import { applyLiveObservation, ensureItemsExist, isUnloadedItem } from "./items"
 // the SAME `events` array that table has always been built from, rather than
 // recomputing anything.
 import { logActivity } from "./activityLog";
+import { cleanTitle } from "./titles";
 import { LEGACY_CAP } from "./legacy";
 import {
   formatPlayed,
@@ -58,6 +59,10 @@ export type ParsedExport = {
   basic?: {
     // What each name source gave (addon 1.9.26 auto name probe)
     nameProbe?: Record<string, unknown>;
+    // The game API name, which stops at the first space (the first name)
+    fullName?: string;
+    // The title around the name in game ("Sergeant {name}"), "" for none (addon 1.9.29+)
+    title?: string;
     name?: string;
     race?: string;
     class?: string;
@@ -564,9 +569,11 @@ export async function applyImport(
   // overwrite is safe here too.
   if (typeof parsed.pvpRank?.rank === "number") charUpdate.top_pvp_rank = parsed.pvpRank.rank;
   // The rank's title rides along in the pvp blob (2026-12-01, lib/pvpRank.ts)
+  // and so does the title the character wears (2026-12-04)
   if (parsed.pvp && typeof parsed.pvp === "object") {
     const rankName = typeof parsed.pvpRank?.rankName === "string" ? parsed.pvpRank.rankName : undefined;
-    charUpdate.pvp = rankName ? { ...parsed.pvp, rankName } : parsed.pvp;
+    const title = typeof parsed.basic?.title === "string" ? cleanTitle(parsed.basic.title) : undefined;
+    charUpdate.pvp = { ...parsed.pvp, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
   }
 
   if (Object.keys(charUpdate).length > 0) {

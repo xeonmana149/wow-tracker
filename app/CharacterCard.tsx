@@ -8,6 +8,8 @@ import { characterBars } from "../lib/progress";
 import { TIER_RANK, type AchievementKind, type GoldTier, type TieredAchievementKind } from "../lib/achievements";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
+import TitledName from "./TitledName";
+import { shownTitle } from "../lib/titles";
 import TierFramedIcon from "./TierFramedIcon";
 import BadgePlaceholder from "./BadgePlaceholder";
 import ProgressBars from "./ProgressBars";
@@ -132,7 +134,7 @@ export type CardCharacter = {
   // Read from the game by the addon (2026-12-01); pvp.rankName is its title
   top_pvp_rank?: number | null;
   faction?: string | null;
-  pvp?: { rankName?: string } | null;
+  pvp?: { rankName?: string; title?: string } | null;
   honor_points?: number;
   // XP within the CURRENT level (not toward the level cap) - null/undefined
   // on a character that hasn't synced since addon v1.5.0, and xp_max is
@@ -313,7 +315,9 @@ export default function CharacterCard({
                 length). They now always start on their own line below,
                 same as account badges elsewhere on the site. */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-bold text-white hover:underline">{c.name}</span>
+              <span className="text-lg font-bold text-white hover:underline">
+                <TitledName name={c.name} title={shownTitle(c)} titleClassName="text-xs" />
+              </span>
               <span className={`rounded px-2 py-0.5 text-xs font-semibold ${typeStyle.pill}`}>
                 {c.character_type}
               </span>

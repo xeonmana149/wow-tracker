@@ -30,6 +30,9 @@ export type ArmoryCharacter = {
   render?: { background?: Url; foreground?: Url; foregroundSd?: Url; staticFallback?: Url };
   specs?: { name: string; spentPoints: number; active: boolean; icon?: Url }[];
   lastUpdatedTimestamp?: { iso8601: string };
+  // The title worn, "Sergeant {name}" (lib/titles.ts)
+  title?: string;
+  pvp?: { rank?: { value?: number }; honorableKills?: { value?: number } };
 };
 
 export type ArmoryMount = { id: number; name: string; quality?: Named; render?: Url; collected: boolean };

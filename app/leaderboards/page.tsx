@@ -7,6 +7,8 @@ import { classIcon, characterAvatarUrl } from "../../lib/icons";
 import { RANK_ICON_SRC } from "../../lib/badgeFrames";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
+import TitledName from "../TitledName";
+import { shownTitle } from "../../lib/titles";
 import {
   TIERED_ACHIEVEMENT_KINDS,
   tierLabel,
@@ -42,6 +44,9 @@ type Character = {
   pvp_kills: number | null;
   honor_points: number | null;
   hidden: boolean | null;
+  pvp: unknown;
+  top_pvp_rank: number | null;
+  faction: string | null;
 };
 type AchievementRow = { character_id: string; kind: string; tier: AchievementTier | null };
 type StatRow = { character_id: string; category: string; name: string; value: string };
@@ -56,7 +61,7 @@ type RunData = {
 type CollectionCounts = Record<string, { mounts: number; pets: number; mountsTotal: number; petsTotal: number }>;
 
 type Who = "mains" | "plus" | "all" | "accounts";
-type Entity = { key: string; name: string; sub: string; cls: string | null; userId: string; characters: Character[] };
+type Entity = { key: string; name: string; title?: string | null; sub: string; cls: string | null; userId: string; characters: Character[] };
 type Cell = { value: number | null; text?: string; color?: string; href?: string };
 type Column = {
   id: string;
@@ -208,7 +213,7 @@ export default function LeaderboardsPage() {
   useEffect(() => {
     async function load() {
       const [chars, profiles, ach, st, profs, defs, legacy, user] = await Promise.all([
-        fetchAll<Character>("characters", "id, name, level, class, character_type, user_id, time_played_hours, money_copper, deaths, pvp_kills, honor_points, hidden"),
+        fetchAll<Character>("characters", "id, name, level, class, character_type, user_id, time_played_hours, money_copper, deaths, pvp_kills, honor_points, hidden, pvp, top_pvp_rank, faction"),
         fetchAll<{ id: string; display_name: string | null }>("profiles", "id, display_name"),
         fetchAll<AchievementRow>("achievements", "character_id, kind, tier"),
         fetchAll<StatRow>("character_statistics", "character_id, category, name, value"),
@@ -452,6 +457,7 @@ export default function LeaderboardsPage() {
     const asChar = (c: Character): Entity => ({
       key: c.id,
       name: c.name,
+      title: shownTitle(c),
       sub: `Level ${c.level} ${c.class}${c.character_type && c.character_type !== "Main" && c.character_type !== "Unspecified" ? ` · ${c.character_type}` : ""}`,
       cls: c.class,
       userId: c.user_id,
@@ -697,7 +703,7 @@ export default function LeaderboardsPage() {
                           href={who === "accounts" ? `/account/${e.userId}` : `/character/${e.key}`}
                           className="block truncate font-semibold text-white hover:underline"
                         >
-                          {e.name}
+                          <TitledName name={e.name} title={e.title} titleClassName="text-[11px]" />
                         </Link>
                         <div className="truncate text-xs text-gray-500">
                           {e.sub}

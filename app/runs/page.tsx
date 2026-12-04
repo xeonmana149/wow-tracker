@@ -6,7 +6,7 @@ import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
 import { instanceArtUrl } from "../../lib/instanceArt";
-import { bossEntry, dungeonBossList, dungeonHeaderUrl } from "../../lib/foreverDungeons";
+import { bossEntry, bossUrl, dungeonBossList, dungeonHeaderUrl } from "../../lib/foreverDungeons";
 import { instanceBossList } from "../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
 import { bossRecords, dangerousBosses } from "../../lib/runRecords";
@@ -374,9 +374,13 @@ export default async function PerformancePage({
                 <ol className="mt-3 flex flex-col gap-1.5">
                   {danger.map((d) => (
                     <li key={`${d.instance}|${d.boss}`} className="flex items-center gap-3 rounded bg-neutral-900/40 p-1.5 text-sm">
-                      <BossPortrait name={d.boss} fallback={bossEntry(d.instance, d.boss)?.image} />
+                      <a href={bossUrl(d.instance, d.boss)} target="_blank" rel="noreferrer" title="Open on Wowhead">
+                        <BossPortrait name={d.boss} fallback={bossEntry(d.instance, d.boss)?.image} />
+                      </a>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold">{d.boss}</div>
+                        <a href={bossUrl(d.instance, d.boss)} target="_blank" rel="noreferrer" className="block truncate font-semibold hover:underline">
+                          {d.boss}
+                        </a>
                         <div className="truncate text-xs text-gray-500">{d.instance}</div>
                       </div>
                       <div className="shrink-0 text-right text-xs tabular-nums">
@@ -405,7 +409,14 @@ export default async function PerformancePage({
                     const run = r.fastest ? runById.get(r.fastest.runId) : undefined;
                     return (
                       <li key={r.boss} className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm">
-                        <span className="min-w-0 truncate font-semibold">{r.boss}</span>
+                        <a
+                          href={bossUrl(run?.instance ?? "", r.boss)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-w-0 truncate font-semibold hover:underline"
+                        >
+                          {r.boss}
+                        </a>
                         <span className="shrink-0 text-xs tabular-nums text-gray-300">
                           {run ? (
                             <Link href={runLink(run)} className="hover:underline">

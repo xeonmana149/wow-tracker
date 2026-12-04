@@ -19,7 +19,7 @@ import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/ru
 import { dropChances, mergeSessions, type AddonGot, type AddonRoll } from "../../../../../lib/runAddon";
 import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
-import { bossEntry, bossName, dungeonBossList, sameBoss } from "../../../../../lib/foreverDungeons";
+import { bossEntry, bossName, bossUrl, dungeonBossList, sameBoss } from "../../../../../lib/foreverDungeons";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 import { ROLE_LABEL, ROLE_ORDER, groupRoles, type Role } from "../../../../../lib/runRole";
 import { characterAvatarUrl, classIcon } from "../../../../../lib/icons";
@@ -487,9 +487,13 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   return (
                     <li key={`unfought-${row.name}`} className="rounded bg-neutral-900/25 p-2 opacity-60">
                       <div className="flex items-center gap-3 grayscale">
-                        <BossPortrait name={bossName(row.name)} fallback={bossEntry(run.instance, row.name)?.image} />
+                        <a href={bossUrl(run.instance, row.name)} target="_blank" rel="noreferrer">
+                          <BossPortrait name={bossName(row.name)} fallback={bossEntry(run.instance, row.name)?.image} />
+                        </a>
                         <div className="min-w-0 flex-1">
-                          <span className="font-semibold text-gray-300">{bossName(row.name)}</span>
+                          <a href={bossUrl(run.instance, row.name)} target="_blank" rel="noreferrer" className="font-semibold text-gray-300 hover:underline">
+                            {bossName(row.name)}
+                          </a>
                           <div className="text-xs text-gray-500">Not fought</div>
                         </div>
                       </div>
@@ -502,10 +506,14 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                 return (
                   <li key={`${s.id}-${s.name}`} className="rounded bg-neutral-900/40 p-2">
                     <div className="flex items-center gap-3">
-                      <BossPortrait name={s.name} fallback={bossEntry(run.instance, s.name)?.image} />
+                      <a href={bossUrl(run.instance, s.name)} target="_blank" rel="noreferrer" title="Open on Wowhead">
+                        <BossPortrait name={s.name} fallback={bossEntry(run.instance, s.name)?.image} />
+                      </a>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                          <span className="font-semibold">{s.name}</span>
+                          <a href={bossUrl(run.instance, s.name)} target="_blank" rel="noreferrer" className="font-semibold hover:underline">
+                            {s.name}
+                          </a>
                           <span className="text-xs tabular-nums text-gray-400">
                             {formatDuration(b.duration)} · {formatDuration(b.start - start)} in
                           </span>

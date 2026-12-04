@@ -31,9 +31,10 @@ export default function BossPortrait({ name, fallback }: { name: string; fallbac
           alt=""
           onError={() => setAt((n) => (n === at ? n + 1 : n))}
           className="h-full w-full object-cover"
-          // Wowhead's screenshots are square model renders with the creature
-          // small in the middle, so they're zoomed in to fill the frame
-          style={src === fallback ? { transform: "scale(1.9)", objectPosition: "50% 50%" } : undefined}
+          // Wowhead's screenshots are square full-body model renders, so
+          // they're framed on the head and shoulders (2026-12-04: centred,
+          // they showed only the boss's belly)
+          style={src === fallback ? { transform: "scale(1.6)", transformOrigin: "50% 20%", objectPosition: "50% 0%" } : undefined}
         />
       )}
     </span>

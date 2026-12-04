@@ -14,6 +14,7 @@ import { supabase } from "../../../lib/supabase";
 import { RUN_CLASS_COLORS as CLASS_COLORS } from "../../../lib/runs";
 import { addToPreBis, addToWishlist } from "../../../lib/itemLists";
 import { isCraftedByLine, isEquipLine, isUseLine, renderTooltipLine } from "../../../lib/tooltip";
+import TitledName from "../../TitledName";
 
 type Item = {
   slot: string;
@@ -407,6 +408,9 @@ function Tile({
 export default function GearCard({
   items,
   characterName,
+  title,
+  rankName,
+  rankNumber,
   race,
   charClass,
   level,
@@ -419,6 +423,10 @@ export default function GearCard({
 }: {
   items: Item[];
   characterName: string;
+  // The title worn in game ("Sergeant {name}") and the PvP rank (2026-12-04)
+  title?: string | null;
+  rankName?: string | null;
+  rankNumber?: number | null;
   race: string;
   charClass: string;
   level: number;
@@ -482,11 +490,18 @@ export default function GearCard({
           >
             {/* Like the game's character window: name, level and class on
                 top, the character filling the middle */}
-            <div className="relative text-lg font-bold text-gray-100">{characterName}</div>
+            <div className="relative text-lg font-bold text-gray-100">
+              <TitledName name={characterName} title={title} titleClassName="text-xs" />
+            </div>
             <div className="relative text-sm">
               <span className="text-yellow-400">Level {level}</span>{" "}
               <span style={{ color: CLASS_COLORS[charClass] }}>{charClass}</span>
             </div>
+            {rankName ? (
+              <div className="relative text-xs text-red-300/90">
+                {rankName} <span className="text-gray-400">· PvP rank {rankNumber}</span>
+              </div>
+            ) : null}
             {/* The render is 1600x1200 with the character somewhere in the
                 middle. The SVG's viewBox is the box around everything drawn
                 (renderBox, measured from the picture), so the character
@@ -524,10 +539,17 @@ export default function GearCard({
               />
             )}
 
-            <div className="relative text-lg font-bold">{characterName}</div>
+            <div className="relative text-lg font-bold">
+              <TitledName name={characterName} title={title} titleClassName="text-xs" />
+            </div>
             <div className="relative mt-1 text-xs text-gray-400">
               Level {level} {race} {charClass}
             </div>
+            {rankName ? (
+              <div className="relative text-xs text-red-300/90">
+                {rankName} <span className="text-gray-400">· PvP rank {rankNumber}</span>
+              </div>
+            ) : null}
             {faction && (
               <span
                 className={`chip relative mt-2 ${

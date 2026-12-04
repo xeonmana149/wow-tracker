@@ -283,8 +283,41 @@ local function collectBasic()
     local apiName = full or safeGet("UnitName", "player")
     local override = type(WFTSyncDB) == "table" and WFTSyncDB.nameOverride or nil
     local tooltipName = scanPlayerFullNameFromTooltip and scanPlayerFullNameFromTooltip()
+    local tooltipLine = tooltipName
+    -- A PvP rank title comes first on the tooltip ("Sergeant Diyos Forever",
+    -- 2026-12-04), so past two words the name is the first name the API
+    -- gives plus the word after it
+    -- (and after it: "Diyos Forever the Explorer", "Diyos Forever, Champion
+    -- of the Naaru")
+    if type(tooltipName) == "string" and select(2, tooltipName:gsub("%S+", "")) > 2 then
+        tooltipName = tooltipName:gsub(",", " ")
+        local first = type(apiName) == "string" and apiName:match("^(%S+)")
+        local found
+        if first then
+            for a, b in tooltipName:gmatch("(%S+)%s+(%S+)") do
+                if a == first then
+                    found = a .. " " .. b
+                    break
+                end
+            end
+            if not found then
+                local i = tooltipName:find(first .. " ", 1, true)
+                found = i and tooltipName:sub(i):match("^(%S+%s+%S+)")
+            end
+        end
+        tooltipName = found or (override and nil) or tooltipName:match("(%S+%s+%S+)$")
+    end
     local hasSpace = tooltipName and tooltipName:find(" ", 1, true)
     data.name = (hasSpace and tooltipName) or override or apiName
+    -- The title around the name, in the game's own form ("Sergeant {name}",
+    -- "{name} the Explorer"); "" with none (2026-12-04, shown on the site)
+    if type(tooltipLine) == "string" and type(data.name) == "string" and data.name:find(" ", 1, true) then
+        local i, j = tooltipLine:find(data.name, 1, true)
+        if i then
+            local title = (tooltipLine:sub(1, i - 1) .. "{name}" .. tooltipLine:sub(j + 1)):gsub("^%s+", ""):gsub("%s+$", "")
+            data.title = (title ~= "{name}") and title or ""
+        end
+    end
     -- Auto name probe (2026-12-04): what each name source gave, sent with
     -- every sync, so a single-word name can be diagnosed from the site's
     -- logs without asking the player to run /wft nameprobe. A friend with
@@ -374,8 +407,12 @@ local function collectStats()
     local armorBase, armorEffective = safeGet("UnitArmor", "player")
     stats.armor = armorEffective or armorBase
 
-    local defBase, defEffective = safeGet("UnitDefense", "player")
-    stats.defense = defEffective or defBase
+    -- UnitDefense gives the base skill and the bonus from gear; the second
+    -- was taken for the total, so most characters showed 0 (2026-12-04)
+    local defBase, defBonus = safeGet("UnitDefense", "player")
+    if defBase ~= nil then
+        stats.defense = defBase + (defBonus or 0)
+    end
 
     -- UnitDamage already accounts for your currently equipped weapon and
     -- any buffs, so this is the same min/max shown on the character panel.

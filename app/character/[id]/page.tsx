@@ -24,6 +24,9 @@ import { normalizeLootStats } from "../../../lib/lootStats";
 import DungeonsCard from "./DungeonsCard";
 import RecentRunsCard from "./RecentRunsCard";
 import { joinSplitRuns, type RunRow } from "../../../lib/runs";
+import { characterTitle, shownTitle } from "../../../lib/titles";
+import { pvpRankName } from "../../../lib/pvpRank";
+import TitledName from "../../TitledName";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
@@ -154,6 +157,13 @@ export default async function CharacterPage({
     getArmoryPvp(character.name, character.ruleset),
   ]);
   const render = renderUrl(armory);
+  // The title worn in game (addon, else armory) and the PvP rank's name
+  const title = characterTitle(character.pvp, armory?.title) ?? shownTitle(character);
+  const rankNumber = character.top_pvp_rank ?? armory?.pvp?.rank?.value ?? null;
+  const rankName =
+    typeof rankNumber === "number" && rankNumber > 0
+      ? pvpRankName(rankNumber, character.faction, (character.pvp as { rankName?: string } | null)?.rankName)
+      : null;
   const box = await renderBox(render);
   // The header crest uses /api/avatar (head on black); the full picture stands
   // in the gear card, between the slots, like the game's character window
@@ -246,7 +256,9 @@ export default async function CharacterPage({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="text-3xl font-bold md:text-4xl">{character.name}</h1>
+            <h1 className="text-3xl font-bold md:text-4xl">
+              <TitledName name={character.name} title={title} titleClassName="text-[0.55em] align-middle" />
+            </h1>
             <p className="mt-2 text-lg font-semibold">
               Level {character.level} {character.race} {character.class}
             </p>
@@ -427,6 +439,9 @@ export default async function CharacterPage({
             key={character.id}
             items={[...(gear ?? []), ...armoryExtraSlots(armory)]}
             characterName={character.name}
+            title={title}
+            rankName={rankName}
+            rankNumber={rankNumber}
             race={character.race}
             charClass={character.class}
             level={character.level}
