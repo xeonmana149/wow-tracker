@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { formatAmount, formatDuration, isRaid, mergeSameRuns, placeName, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
+import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
 import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
@@ -58,17 +58,17 @@ export default async function PerformancePage({
   const { data } = await query;
   // Raid or dungeon by place (lib/runs.ts isRaid), not the stored kind
   // and the same run logged by several of us counted once (mergeSameRuns)
-  const runs = mergeSameRuns(((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid"))).slice(0, 400);
+  const runs = mergeSameRuns(joinSplitRuns((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid"))).slice(0, 400);
 
   // Every place with runs, for the filter (from an unfiltered count)
   // (the same run logged by several of us counted once)
   const { data: placeRows } = await supabase
     .from("instance_runs")
-    .select("id, character_id, instance, kind, started_at, duration_s, bosses_killed, group:data->group")
+    .select("id, character_id, instance, kind, started_at, ended_at, duration_s, bosses_killed, group:data->group")
     .limit(3000);
   const placeCounts = new Map<string, number>();
   const placeRuns = ((placeRows ?? []) as unknown as (RunRow & { group: RunRow["data"]["group"] })[]).map((r) => ({ ...r, data: { group: r.group ?? [] } as RunRow["data"] }));
-  for (const r of mergeSameRuns(placeRuns.filter((x) => isRaid(x) === (kind === "raid")))) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
+  for (const r of mergeSameRuns(joinSplitRuns(placeRuns).filter((x) => isRaid(x) === (kind === "raid")))) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
   // Bosses that wipe groups most, and each boss's records

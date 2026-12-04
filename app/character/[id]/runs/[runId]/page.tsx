@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 import {
+  environmentDeath,
   isRaid,
+  joinSplitRuns,
+  mergeSameRuns,
   formatAmount,
   formatDuration,
   RUN_CLASS_COLORS,
@@ -217,7 +220,16 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     .eq("character_id", id)
     .maybeSingle();
   if (!data) notFound();
-  const run = data as RunRow;
+  // A run cut into back-to-back pieces is shown whole (joinSplitRuns)
+  const near = new Date(Date.parse((data as RunRow).started_at) - 6 * 3600_000).toISOString();
+  const later = new Date(Date.parse((data as RunRow).started_at) + 6 * 3600_000).toISOString();
+  const { data: pieceRows } = await supabase
+    .from("instance_runs")
+    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
+    .eq("character_id", id)
+    .gte("started_at", near)
+    .lte("started_at", later);
+  const run: RunRow = joinSplitRuns((pieceRows ?? [data]) as RunRow[]).find((r) => r.parts.includes(runId)) ?? (data as RunRow);
   const { data: owner } = await supabase.from("characters").select("id, name").eq("id", id).single();
 
   // Group members who are tracked here get their class colour and a link
@@ -250,11 +262,11 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   // Records at this place, to mark the ones this run holds
   const { data: placeRows } = await supabase
     .from("instance_runs")
-    .select("id, character_id, instance, started_at, duration_s, bosses_killed, data")
-    .eq("instance", run.instance)
+    .select("id, character_id, instance, started_at, ended_at, duration_s, kills, deaths, group_size, bosses_killed, data")
+    .in("instance", [...new Set([run.instance, (data as RunRow).instance])])
     .order("started_at", { ascending: false })
     .limit(500);
-  const placeRuns = (placeRows ?? []) as unknown as RunRow[];
+  const placeRuns = mergeSameRuns(joinSplitRuns((placeRows ?? []) as unknown as RunRow[]));
   // The top-DPS record counts our characters only
   const { data: ours } = await supabase.from("characters").select("name");
   const ourNames = new Set((ours ?? []).map((c) => String(c.name).toLowerCase()));
@@ -557,7 +569,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   <div className="flex items-baseline justify-between gap-2">
                     <span>
                       <span className="font-semibold">{d.name}</span>
-                      {d.spell ? (
+                      {environmentDeath(d) ? (
+                        <span className="text-gray-300"> {environmentDeath(d)}</span>
+                      ) : d.spell ? (
                         <span className="text-gray-300">
                           {" "}
                           died to {d.spell}
@@ -584,6 +598,16 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
               ))}
             </ol>
           )}
+          {run.data.feigns?.length ? (
+            <p className="mt-3 text-xs text-gray-500">
+              Not counted as deaths - Feign Death:{" "}
+              {[...run.data.feigns
+                .reduce((m, d) => m.set(d.name, (m.get(d.name) ?? 0) + 1), new Map<string, number>())
+                .entries()]
+                .map(([n, c]) => `${n}${c > 1 ? ` ×${c}` : ""}`)
+                .join(", ")}
+            </p>
+          ) : null}
         </section>
       </div>
       {hasAddon ? (

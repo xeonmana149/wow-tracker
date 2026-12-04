@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
-import { formatAmount, formatDuration, isRaid, mergeSameRuns, placeName, type RunRow } from "../../../../lib/runs";
+import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, type RunRow } from "../../../../lib/runs";
 import { companions } from "../../../../lib/runRecords";
 import { characterDamage } from "../../../../lib/charPerformance";
 import { RAID_ZONES, WCL_URL, wclColor, wclConfigured, wclRankings } from "../../../../lib/warcraftLogs";
@@ -149,7 +149,7 @@ export default async function PerformancePage({
   const me = character.name.toLowerCase();
   // The same run logged by several of us counts once, their own copy first
   const mine = mergeSameRuns(
-    all.filter((r) => r.character_id === id || (r.data.group ?? []).some((p) => p.name?.toLowerCase() === me)),
+    joinSplitRuns(all).filter((r) => r.character_id === id || (r.data.group ?? []).some((p) => p.name?.toLowerCase() === me)),
     (r) => r.character_id === id
   );
   const counts = { raids: mine.filter((r) => isRaid(r)).length, dungeons: mine.filter((r) => !isRaid(r)).length };

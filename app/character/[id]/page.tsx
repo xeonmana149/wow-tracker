@@ -23,7 +23,7 @@ import { CharacterLootCard } from "../../LootCard";
 import { normalizeLootStats } from "../../../lib/lootStats";
 import DungeonsCard from "./DungeonsCard";
 import RecentRunsCard from "./RecentRunsCard";
-import type { RunRow } from "../../../lib/runs";
+import { joinSplitRuns, type RunRow } from "../../../lib/runs";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
@@ -126,7 +126,7 @@ export default async function CharacterPage({
     .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
     .eq("character_id", id)
     .order("started_at", { ascending: false })
-    .limit(5);
+    .limit(20);
 
   const { data: prebisRows } = await supabase
     .from("character_prebis")
@@ -450,7 +450,7 @@ export default async function CharacterPage({
             items={prebis}
           />
 
-          <RecentRunsCard characterId={character.id} runs={(runRows ?? []) as RunRow[]} />
+          <RecentRunsCard characterId={character.id} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 5)} />
 
           <DungeonsCard stats={statisticRows ?? []} />
         </div>

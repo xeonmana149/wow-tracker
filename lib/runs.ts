@@ -104,6 +104,8 @@ export type RunData = {
   bosses: RunBoss[];
   deaths: RunDeath[];
   rezzes?: RunRez[];
+  // Feign Deaths taken out of `deaths` when the run is read (withoutFeignDeaths)
+  feigns?: RunDeath[];
   // What each group member's addon saw (lib/runAddon.ts), by character name
   addon?: Record<string, import("./runAddon").AddonSession>;
 };
@@ -341,4 +343,183 @@ export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => bo
     }
   }
   return kept;
+}
+
+// One run cut into back-to-back pieces (2026-12-04, "I think these are the
+// same run but you seperated them"): before tray 2.2.69 a sub-zone change
+// (Regrowth Vestibule inside The Shaper's Terrace) ended the run and began
+// a new one, and a disconnect can still do it. Pieces from the same logger
+// at the same place, each starting within 5 minutes of the last one's end,
+// are one run: times, bosses, deaths and everyone's totals put together.
+// The joined run keeps the first piece's id; `parts` lists every piece.
+const SPLIT_GAP_S = 5 * 60;
+
+function joinPlayers(a: RunPlayer, b: RunPlayer): RunPlayer {
+  const sumSpells = (x: RunSpell[] = [], y: RunSpell[] = []) => {
+    const m = new Map<string, RunSpell>();
+    for (const s of [...x, ...y]) {
+      const k = `${s.name}|${s.id ?? ""}`;
+      const e = m.get(k);
+      if (!e) m.set(k, { ...s });
+      else {
+        e.amount += s.amount;
+        e.hits += s.hits;
+        e.crits += s.crits;
+        e.max = Math.max(e.max, s.max);
+      }
+    }
+    return [...m.values()].sort((p, q) => q.amount - p.amount);
+  };
+  const consumables = { ...(a.consumables ?? {}) };
+  for (const [k, v] of Object.entries(b.consumables ?? {})) consumables[k] = (consumables[k] ?? 0) + v;
+  const active = a.active + b.active;
+  const damage = a.damage + b.damage;
+  const healing = a.healing + b.healing;
+  return {
+    ...a,
+    isLogger: a.isLogger || b.isLogger,
+    damage,
+    healing,
+    overheal: a.overheal + b.overheal,
+    taken: a.taken + b.taken,
+    deaths: a.deaths + b.deaths,
+    interrupts: a.interrupts + b.interrupts,
+    dispels: a.dispels + b.dispels,
+    active,
+    dps: Math.round(damage / Math.max(1, active)),
+    hps: Math.round(healing / Math.max(1, active)),
+    level: Math.max(a.level ?? 0, b.level ?? 0) || undefined,
+    spells: a.spells || b.spells ? [...new Set([...(a.spells ?? []), ...(b.spells ?? [])])] : undefined,
+    damageSpells: sumSpells(a.damageSpells, b.damageSpells),
+    healingSpells: sumSpells(a.healingSpells, b.healingSpells),
+    takenFrom: sumSpells(a.takenFrom, b.takenFrom),
+    consumables: Object.keys(consumables).length ? consumables : undefined,
+    firstSeen: a.firstSeen ?? b.firstSeen,
+    lastSeen: b.lastSeen ?? a.lastSeen,
+  };
+}
+
+function joinTwo<T extends RunRow>(a: T, b: T): T {
+  const group = a.data.group.map((p) => ({ ...p }));
+  for (const p of b.data.group ?? []) {
+    const i = group.findIndex((g) => g.name?.toLowerCase() === p.name?.toLowerCase());
+    if (i < 0) group.push({ ...p });
+    else group[i] = joinPlayers(group[i], p);
+  }
+  const bosses = [...(a.data.bosses ?? []), ...(b.data.bosses ?? [])];
+  const killed = new Set(bosses.filter((x) => x.kill).map((x) => x.name.toLowerCase()));
+  const end = Date.parse(b.ended_at) > Date.parse(a.ended_at) ? b.ended_at : a.ended_at;
+  return {
+    ...a,
+    ended_at: end,
+    duration_s: Math.round((Date.parse(end) - Date.parse(a.started_at)) / 1000),
+    kills: a.kills + b.kills,
+    bosses_killed: killed.size,
+    deaths: a.deaths + b.deaths,
+    group_size: Math.max(a.group_size, b.group_size),
+    data: {
+      ...a.data,
+      group,
+      bosses,
+      deaths: [...(a.data.deaths ?? []), ...(b.data.deaths ?? [])],
+      feigns: a.data.feigns || b.data.feigns ? [...(a.data.feigns ?? []), ...(b.data.feigns ?? [])] : undefined,
+      rezzes: a.data.rezzes || b.data.rezzes ? [...(a.data.rezzes ?? []), ...(b.data.rezzes ?? [])] : undefined,
+      addon: a.data.addon || b.data.addon ? { ...(b.data.addon ?? {}), ...(a.data.addon ?? {}) } : undefined,
+    },
+  };
+}
+
+// Feign Death in runs logged before tray 2.2.70 (2026-12-04, "how about
+// retroactively fixing feign deaths?"). The combat log reports Feign Death
+// as a death; the tray drops it now by seeing the player act again, but
+// older runs only kept the hits before each death. A real death always has
+// its killing blow within a moment of it; a "death" with no hits at all,
+// or whose last hit was 3+ seconds earlier, was a feign. (On 2026-12-04
+// every real death in the data had a hit within 1.5s; Voodoo Skinner's 7
+// feigns had none, or one 4-12s before.)
+const FEIGN_GAP_S = 3;
+
+// Damage from the world, not a creature (2026-12-04, "account for fall
+// deaths too and seperate them from feign deaths"). The combat log's
+// ENVIRONMENTAL_DAMAGE types; the tray records them as a hit with no
+// source, so a fall death has its killing blow like any other.
+const ENVIRONMENT: Record<string, string> = {
+  falling: "fell to their death",
+  drowning: "drowned",
+  lava: "died in lava",
+  fatigue: "died of fatigue",
+  slime: "died in slime",
+  fire: "burned to death",
+};
+
+// How an environmental death reads ("fell to their death"), else null
+export function environmentDeath(d: RunDeath): string | null {
+  const last = [...(d.hits ?? [])].sort((a, b) => b.dt - a.dt)[0];
+  const spell = (last && !last.source ? last.spell : d.killer ? null : d.spell) ?? "";
+  return ENVIRONMENT[spell.toLowerCase()] ?? null;
+}
+
+export function isFeignDeath(d: RunDeath): boolean {
+  const hits = d.hits ?? [];
+  // A fall, drowning or lava death is real whatever else hit them
+  if (hits.some((h) => !h.source && ENVIRONMENT[h.spell?.toLowerCase() ?? ""] && h.dt > -FEIGN_GAP_S)) return false;
+  if (!hits.length) return true;
+  const last = Math.max(...hits.map((h) => h.dt));
+  return last <= -FEIGN_GAP_S;
+}
+
+export function withoutFeignDeaths<T extends RunRow>(r: T): T {
+  const deaths = r.data?.deaths ?? [];
+  const feigns = deaths.filter(isFeignDeath);
+  if (!feigns.length) return r;
+  const per = new Map<string, number>();
+  for (const d of feigns) per.set(d.name.toLowerCase(), (per.get(d.name.toLowerCase()) ?? 0) + 1);
+  const bosses = (r.data.bosses ?? []).map((b) => {
+    const inPull = feigns.filter((d) => d.t >= b.start && d.t <= b.start + b.duration + 1);
+    if (!inPull.length) return b;
+    return {
+      ...b,
+      players: b.players.map((p) => {
+        const n = inPull.filter((d) => d.name.toLowerCase() === p.name?.toLowerCase()).length;
+        return n ? { ...p, deaths: Math.max(0, p.deaths - n) } : p;
+      }),
+    };
+  });
+  return {
+    ...r,
+    deaths: Math.max(0, r.deaths - feigns.length),
+    data: {
+      ...r.data,
+      deaths: deaths.filter((d) => !isFeignDeath(d)),
+      feigns: [...(r.data.feigns ?? []), ...feigns],
+      bosses,
+      group: r.data.group.map((p) => {
+        const n = per.get(p.name?.toLowerCase() ?? "") ?? 0;
+        return n ? { ...p, deaths: Math.max(0, p.deaths - n) } : p;
+      }),
+    },
+  };
+}
+
+// Returns newest first, like the pages' queries. Every page reads runs
+// through here, so feign deaths are dropped here too.
+export function joinSplitRuns<T extends RunRow>(runs: T[]): (T & { parts: string[] })[] {
+  const asc = runs.map(withoutFeignDeaths).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+  const open = new Map<string, T & { parts: string[] }>();
+  const out: (T & { parts: string[] })[] = [];
+  for (const r of asc) {
+    const k = `${r.character_id}|${placeName(r.instance)}`;
+    const prev = open.get(k);
+    const gap = prev ? (Date.parse(r.started_at) - Date.parse(prev.ended_at)) / 1000 : Infinity;
+    if (prev && gap >= -60 && gap <= SPLIT_GAP_S && r.data && prev.data) {
+      const joined = { ...joinTwo(prev, r), parts: [...prev.parts, r.id] };
+      out[out.indexOf(prev)] = joined;
+      open.set(k, joined);
+    } else {
+      const own = { ...r, parts: [r.id] };
+      out.push(own);
+      open.set(k, own);
+    }
+  }
+  return out.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 }

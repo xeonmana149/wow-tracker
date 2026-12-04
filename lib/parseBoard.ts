@@ -4,7 +4,7 @@
 import { supabase } from "./supabase";
 import { runParses } from "./foreverLogs";
 import { identify } from "./runClass";
-import { isRaid, type RunRow } from "./runs";
+import { isRaid, joinSplitRuns, type RunRow } from "./runs";
 
 export type BestParse = {
   player: string;
@@ -29,7 +29,7 @@ export async function loadBestParses(): Promise<{
     .order("started_at", { ascending: false })
     .limit(300);
   // Raids only (2026-12-03): dungeons have no parses
-  const runs = ((data ?? []) as RunRow[]).filter((r) => isRaid(r));
+  const runs = joinSplitRuns((data ?? []) as RunRow[]).filter((r) => isRaid(r));
 
   const names = new Set<string>();
   for (const r of runs) for (const p of r.data.group) if (p.name) names.add(p.name);
