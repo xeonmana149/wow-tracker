@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import FloatingTip from "../../FloatingTip";
+import type { Derived } from "../../../lib/derivedStats";
+import { statTip } from "../../../lib/statInfo";
 import { supabase } from "../../../lib/supabase";
 import {
   STAT_GROUPS,
@@ -17,18 +20,37 @@ export default function StatsCard({
   characterId,
   ownerId,
   stats,
+  derived,
+  cls,
+  race,
+  level,
 }: {
   characterId: string;
   ownerId: string | null;
   stats: StatRow[];
+  derived: Derived | null;
+  cls: string | null;
+  race: string | null;
+  level: number;
 }) {
   const [isOwner, setIsOwner] = useState(false);
   const [hasData, setHasData] = useState(stats.length > 0);
   const [values, setValues] = useState<Record<string, number>>(() => {
     const start = { ...START_VALUES };
+    // Defense and hit aren't readable in game; worked out from gear and
+    // talents (lib/derivedStats) unless typed in by hand
+    if (derived?.hasGear) {
+      const typed = new Set(stats.map((r) => r.stat));
+      const bossDef = (level + 3) * 5;
+      const skill = derived.weaponSkill ?? level * 5;
+      if (!typed.has("defense")) start.defense = derived.defense;
+      if (!typed.has("hit_equal")) start.hit_equal = derived.hit;
+      if (!typed.has("hit_boss")) start.hit_boss = Math.round((derived.hit - (bossDef - skill > 10 ? 1 : 0)) * 10) / 10;
+    }
     for (const r of stats) start[r.stat] = Number(r.value);
     return start;
   });
+  const [hover, setHover] = useState<{ key: string; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -98,11 +120,19 @@ export default function StatsCard({
     return `${roundStat(values[def.keys[0]])}${def.suffix ?? ""}`;
   }
 
+  function tipKey(def: StatDef) {
+    return def.keys.length === 2 ? "main_hand" : def.keys[0];
+  }
+
   function renderRow(def: StatDef) {
+    const key = tipKey(def);
     return (
       <div
         key={def.label}
-        className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm odd:bg-neutral-900/70"
+        onMouseEnter={(e) => !editing && setHover({ key, x: e.clientX, y: e.clientY })}
+        onMouseLeave={() => setHover(null)}
+        onClick={(e) => !editing && setHover((h) => (h?.key === key ? null : { key, x: e.clientX, y: e.clientY }))}
+        className={`flex items-center justify-between gap-3 px-3 py-1.5 text-sm odd:bg-neutral-900/70 ${editing ? "" : "cursor-help hover:bg-amber-900/20"}`}
       >
         <span className="text-amber-400">{def.label}:</span>
 
@@ -198,6 +228,46 @@ export default function StatsCard({
       )}
 
       {message && <p className="mt-3 text-sm text-red-400">{message}</p>}
+
+      {hover && !editing && <StatTipBox tip={statTip(hover.key, { cls, race, level, v: values, d: derived })} at={hover} />}
     </section>
+  );
+}
+
+function StatTipBox({ tip, at }: { tip: ReturnType<typeof statTip>; at: { x: number; y: number } }) {
+  if (!tip) return null;
+  return (
+    <FloatingTip start={at}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="font-bold text-amber-300">{tip.title}</p>
+        {tip.value && <p className="text-sm text-white">{tip.value}</p>}
+      </div>
+      <p className="mt-1 text-sm text-gray-300">{tip.about}</p>
+      {tip.rows && tip.rows.length > 0 && (
+        <div className="mt-2 flex flex-col gap-0.5 text-sm">
+          {tip.rows.map((r) => (
+            <div key={r.label} className="flex justify-between gap-3">
+              <span className="text-gray-400">{r.label}</span>
+              <span className="text-green-300">{r.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {tip.sources && tip.sources.items.length > 0 && (
+        <div className="mt-2 border-t border-neutral-700 pt-2 text-sm">
+          <p className="text-xs uppercase tracking-wide text-gray-500">{tip.sources.heading}</p>
+          {tip.sources.items.map((s, i) => (
+            <div key={i} className="flex justify-between gap-3">
+              <span className="text-gray-300">{s.from}</span>
+              <span className="text-white">
+                +{s.amount}
+                {tip.sources!.unit ?? ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {tip.note && <p className="mt-2 text-xs text-gray-500">{tip.note}</p>}
+    </FloatingTip>
   );
 }

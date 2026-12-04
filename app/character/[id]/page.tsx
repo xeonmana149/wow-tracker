@@ -11,6 +11,7 @@ import ProfessionsCard from "./ProfessionsCard";
 import GearCard from "./GearCard";
 import RacialsCard from "./RacialsCard";
 import StatsCard from "./StatsCard";
+import { deriveStats, type GearRow, type TalentRow } from "../../../lib/derivedStats";
 import ProgressBars from "../../ProgressBars";
 import NextList from "../../NextList";
 import ImportPanel from "./ImportPanel";
@@ -86,7 +87,7 @@ export default async function CharacterPage({
 
   const { data: talentRows } = await supabase
     .from("character_talents")
-    .select("slot, tree, rank")
+    .select("slot, tree, talent, rank")
     .eq("character_id", id);
 
   const { data: legacyRows } = await supabase
@@ -174,6 +175,15 @@ export default async function CharacterPage({
     perSlot[s][r.tree] = (perSlot[s][r.tree] ?? 0) + r.rank;
   }
   const talentBudget = pointsForLevel(character.level);
+  // Defense and hit from gear and talents (the game won't say)
+  const derived = deriveStats({
+    level: character.level,
+    cls: character.class,
+    race: character.race,
+    gear: (gear ?? []) as GearRow[],
+    talents: (talentRows ?? []) as TalentRow[],
+    talentSlot: character.off_spec && character.active_spec === 2 ? 2 : 1,
+  });
   const hasSecondary = !!character.off_spec;
   const activeIsSecondary = hasSecondary && character.active_spec === 2;
 
@@ -480,6 +490,10 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             stats={stats ?? []}
+            derived={derived}
+            cls={character.class}
+            race={character.race}
+            level={character.level}
           />
 
           <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
