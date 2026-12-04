@@ -134,6 +134,8 @@ export function sameBoss(entry: string, pulled: string): boolean {
 // Tor'Rel: people die to Tor'Rel during it.
 const ENCOUNTER_NAMES: Record<string, string> = {
   ravasaurhunters: "Izha'Rel and Tor'Rel",
+  // Krol'dok Stronghold's last boss is "Overseer Mugg" in the log
+  overseermugg: "Overlord Mugg",
 };
 
 // The name to show for a pulled encounter

@@ -16,10 +16,10 @@ import {
 import { FOREVER_LOGS_URL, instanceBossList, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, timeSplit } from "../../../../../lib/runBosses";
 import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/runRecords";
-import { dropChances, mergeSessions, type AddonRoll } from "../../../../../lib/runAddon";
+import { dropChances, mergeSessions, type AddonGot, type AddonRoll } from "../../../../../lib/runAddon";
 import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
-import { bossEntry, bossName } from "../../../../../lib/foreverDungeons";
+import { bossEntry, bossName, dungeonBossList, sameBoss } from "../../../../../lib/foreverDungeons";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
 import { ROLE_LABEL, ROLE_ORDER, groupRoles, type Role } from "../../../../../lib/runRole";
 import { characterAvatarUrl, classIcon } from "../../../../../lib/icons";
@@ -53,10 +53,45 @@ function ItemName({ item, id, q }: { item: string; id: number | null; q: number 
 
 const PICK_LABEL: Record<string, string> = { need: "Need", greed: "Greed", de: "Disenchant", pass: "Pass" };
 
-function RollLine({ r }: { r: AddonRoll }) {
-  const players = [...new Set([...Object.keys(r.picks), ...Object.keys(r.rolls)])].sort(
-    (a, b) => (r.rolls[b] ?? -1) - (r.rolls[a] ?? -1)
+const PICK_RANK: Record<string, number> = { need: 0, greed: 1, de: 2, pass: 3 };
+
+// Everyone's pick and number on one roll, best first (need beats greed)
+function rollers(r: AddonRoll) {
+  return [...new Set([...Object.keys(r.picks), ...Object.keys(r.rolls)])].sort(
+    (a, b) =>
+      (PICK_RANK[r.picks[a] ?? ""] ?? 4) - (PICK_RANK[r.picks[b] ?? ""] ?? 4) ||
+      (r.rolls[b] ?? -1) - (r.rolls[a] ?? -1) ||
+      (a === r.winner ? -1 : b === r.winner ? 1 : 0)
   );
+}
+
+function RollChips({ r }: { r: AddonRoll }) {
+  const players = rollers(r);
+  if (!players.length && !r.unnamed?.length) return null;
+  return (
+    <div className="mt-0.5 flex flex-wrap gap-1">
+      {players.map((p) => (
+        <span
+          key={p}
+          className={`rounded px-1.5 py-0.5 ${p === r.winner ? "bg-yellow-900/40 text-yellow-200" : "bg-neutral-900/60 text-gray-400"}`}
+        >
+          {p}: {PICK_LABEL[r.picks[p] ?? ""] ?? "?"}
+          {r.rolls[p] !== undefined ? <span className="font-semibold tabular-nums"> {r.rolls[p]}</span> : null}
+        </span>
+      ))}
+      {r.unnamed?.length ? (
+        <span
+          className="rounded px-1.5 py-0.5 text-gray-500"
+          title="Rolled before addon 1.9.28, which didn't record who rolled each number"
+        >
+          other rolls: {r.unnamed.map((u) => `${PICK_LABEL[u.pick]} ${u.n}`).join(", ")}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function RollLine({ r }: { r: AddonRoll }) {
   return (
     <div className="text-[11px]">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -73,22 +108,21 @@ function RollLine({ r }: { r: AddonRoll }) {
           )}
         </span>
       </div>
-      {players.length > 0 && (
-        <div className="mt-0.5 flex flex-wrap gap-1">
-          {players.map((p) => (
-            <span
-              key={p}
-              className={`rounded px-1.5 py-0.5 ${p === r.winner ? "bg-yellow-900/40 text-yellow-200" : "bg-neutral-900/60 text-gray-400"}`}
-            >
-              {p}: {PICK_LABEL[r.picks[p] ?? ""] ?? "?"}
-              {r.rolls[p] !== undefined ? ` ${r.rolls[p]}` : ""}
-            </span>
-          ))}
-        </div>
-      )}
+      <RollChips r={r} />
     </div>
   );
 }
+
+// The roll an item someone received came from: same item, shortly before
+function rollFor(rolls: AddonRoll[], g: AddonGot) {
+  return rolls
+    .filter((r) => r.item === g.item && g.t - r.t > -120 && g.t - r.t < 3600 && (!r.winner || sameName(r.winner, g.who)))
+    .sort((a, b) => Math.abs(g.t - a.t) - Math.abs(g.t - b.t))[0];
+}
+const sameName = (a: string, b: string) => {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  return x === y || x.startsWith(y + " ") || y.startsWith(x + " ");
+};
 
 function money(copper: number) {
   const { gold, silver, copper: c } = copperToParts(Math.round(copper));
@@ -251,10 +285,15 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     const cls = t?.class ?? w.cls;
     tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: t?.level ?? null, ilvl: w.level, role: null });
   }
-  const { roles, picked } = groupRoles(run.data.group, run.data.addon, (n) => tracked.get(n.toLowerCase())?.class);
+  const { roles, picked, levels } = groupRoles(run.data.group, run.data.addon, (n) => tracked.get(n.toLowerCase())?.class);
   for (const [k, role] of roles) {
     const t = tracked.get(k);
     if (t) t.role = role;
+  }
+  // The level the addon saw in the run beats the site's (today's) level
+  for (const [k, level] of levels) {
+    const t = tracked.get(k);
+    if (t) t.level = level;
   }
   const lineup = run.data.group
     .filter((p) => p.name && roles.has(p.name.toLowerCase()))
@@ -270,6 +309,24 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const flBosses = await instanceBossList(run.instance);
   const bossSummaries = summarizeBosses(run, flBosses);
   const status = runStatus(run, bossSummaries, flBosses);
+  // Every boss of the place in order, fought or not (2026-12-04, "include
+  // all bosses in order even the ones we didnt killed"); pulls of bosses
+  // missing from the list go where they happened
+  const knownBosses = dungeonBossList(run.instance) ?? flBosses ?? [];
+  const bossRows: ({ kind: "fought"; s: (typeof bossSummaries)[number] } | { kind: "unfought"; name: string })[] = [];
+  const placed = new Set<(typeof bossSummaries)[number]>();
+  for (const name of knownBosses) {
+    const s = bossSummaries.find((b) => !placed.has(b) && sameBoss(name, b.name));
+    if (s) {
+      placed.add(s);
+      bossRows.push({ kind: "fought", s });
+    } else bossRows.push({ kind: "unfought", name });
+  }
+  for (const s of bossSummaries) {
+    if (placed.has(s)) continue;
+    const after = bossRows.findLastIndex((r) => r.kind === "fought" && r.s.attempts[0].start <= s.attempts[0].start);
+    bossRows.splice(after + 1, 0, { kind: "fought", s });
+  }
   const split = timeSplit(run);
 
   // Records at this place, to mark the ones this run holds
@@ -373,7 +430,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                               {p.name}
                             </span>
                             <span className="block truncate text-xs text-gray-400">
+                              {t?.level ? <span className="text-gray-300">Lv {t.level} </span> : null}
                               {[t?.spec, t?.class].filter(Boolean).join(" ") || "Unknown class"}
+                              {!t?.level && t?.ilvl ? <span className="text-gray-500"> · iLvl {t.ilvl}</span> : null}
                             </span>
                           </span>
                         </span>
@@ -399,8 +458,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
             {picked.size === lineup.length
               ? "The roles everyone picked in game."
               : picked.size > 0
-                ? "Roles picked in game where the addon saw them; the rest worked out from the log (healers healed far more than they hit, tanks used tanking spells and took the hits)."
-                : "Worked out from the log: healers healed far more than they hit, tanks used tanking spells and took the hits. Runs where someone in the group has the addon (1.9.27+) show the roles picked in game."}
+                ? "Roles picked in game where the addon saw them; the rest filled in from the log."
+                : isRaid(run)
+                  ? "Filled in from the log: the addon didn't see what anyone picked in this run (it records picks from 1.9.27)."
+                  : "Filled in from the log, as one tank, one healer and three damage: this run is from before the addon recorded the roles picked in game (1.9.27). Levels come from the addon from 1.9.28; until then tracked characters show today's level, others their item level."}
           </p>
         </section>
       ) : null}
@@ -417,11 +478,24 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="rounded bg-neutral-800 p-4">
           <h2 className="font-bold">Bosses</h2>
-          {bossSummaries.length === 0 ? (
+          {bossRows.length === 0 ? (
             <p className="mt-2 text-sm text-gray-500">No boss fights were logged in this run.</p>
           ) : (
             <ol className="mt-3 flex flex-col gap-2">
-              {bossSummaries.map((s) => {
+              {bossRows.map((row) => {
+                if (row.kind === "unfought")
+                  return (
+                    <li key={`unfought-${row.name}`} className="rounded bg-neutral-900/25 p-2 opacity-60">
+                      <div className="flex items-center gap-3 grayscale">
+                        <BossPortrait name={bossName(row.name)} fallback={bossEntry(run.instance, row.name)?.image} />
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-gray-300">{bossName(row.name)}</span>
+                          <div className="text-xs text-gray-500">Not fought</div>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                const s = row.s;
                 const b = s.shown;
                 const i = s.shownIndex;
                 const killAttempt = s.attempts.find((a) => a.kill);
@@ -543,9 +617,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                     ) : null}
                     {(() => {
                       // Loot from this boss's corpse, with how often each drops here and its roll
-                      const drops = loot.drops.filter((d) => d.src === s.name);
+                      const drops = loot.drops.filter((d) => d.src === s.name || d.src === b.name);
                       if (!drops.length) return null;
-                      const ch = chances.get(s.name);
+                      const ch = chances.get(b.name) ?? chances.get(s.name);
                       return (
                         <div className="mt-2 rounded border border-amber-900/50 bg-black/20 p-1.5">
                           <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-200/80">Loot</div>
@@ -723,12 +797,20 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                     <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs">
                       {loot.got
                         .filter((g) => g.who === who)
-                        .map((g) => (
-                          <span key={`${g.item}-${g.t}`}>
-                            <ItemName item={g.item} id={g.id} q={g.q} />
-                            {g.count ? ` ×${g.count}` : ""}
-                          </span>
-                        ))}
+                        .map((g) => {
+                          const roll = rollFor(loot.rolls, g);
+                          return (
+                            <span key={`${g.item}-${g.t}`} className={roll ? "w-full" : undefined}>
+                              <ItemName item={g.item} id={g.id} q={g.q} />
+                              {g.count ? ` ×${g.count}` : ""}
+                              {roll ? (
+                                <span className="block text-[11px]">
+                                  <RollChips r={roll} />
+                                </span>
+                              ) : null}
+                            </span>
+                          );
+                        })}
                     </span>
                   </li>
                 ))}

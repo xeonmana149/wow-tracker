@@ -76,6 +76,15 @@ end
 
 -- "Need Roll - %d for %s by %s" -> a Lua pattern with captures (same as
 -- the main file's helper, which is a local there)
+-- This client starts every roll message with a loot history link,
+-- "|HlootHistory:%d|h[Loot]|h: Need Roll - %d for %s by %s". Its number
+-- came out as the first capture and shifted the rest (2026-12-04: rolls
+-- showed history numbers as player names and item names as rollers), so
+-- the link is taken off both the format and the message.
+local function stripHistory(s)
+    return (s:gsub("^|HlootHistory:[^|]*|h.-|h:%s*", ""))
+end
+
 local PATTERNS = {}
 local function pattern(name)
     if PATTERNS[name] == nil then
@@ -83,6 +92,7 @@ local function pattern(name)
         if type(fmt) ~= "string" then
             PATTERNS[name] = false
         else
+            fmt = stripHistory(fmt)
             local p = fmt:gsub("%%%d?%$?s", "\001")
             p = p:gsub("%%%d?%$?d", "\002")
             p = p:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
@@ -99,7 +109,7 @@ local function match(global, msg)
     if not p then
         return nil
     end
-    return msg:match(p)
+    return stripHistory(msg):match(p)
 end
 
 -- Item link helpers. This client colours links "|cnIQ4:" (the quality
@@ -255,6 +265,8 @@ local function recordRoles()
     for _, unit in ipairs(units) do
         local role = try(UnitGroupRolesAssigned, unit)
         local name, realm = try(UnitName, unit)
+        local level = try(UnitLevel, unit)
+        level = (type(level) == "number" and level > 0) and level or nil
         if type(name) == "string" and name ~= "" and ROLES[role] then
             local full = try(GetUnitName, unit, true)
             if type(full) ~= "string" then
@@ -263,12 +275,12 @@ local function recordRoles()
             local found = false
             for _, e in ipairs(current.roles) do
                 if e.f == full then
-                    e.r, found = role, true
+                    e.r, e.l, found = role, level or e.l, true
                     break
                 end
             end
             if not found and #current.roles < 40 then
-                table.insert(current.roles, { n = name, f = full, r = role })
+                table.insert(current.roles, { n = name, f = full, r = role, l = level })
             end
         end
     end

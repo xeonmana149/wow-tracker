@@ -22,6 +22,8 @@ export type AddonRoll = {
   rolls: Record<string, number>;
   winner?: string;
   allPassed?: boolean;
+  // Rolls from addons before 1.9.28 whose roller wasn't recorded (see repairRolls)
+  unnamed?: { n: number; pick: "need" | "greed" | "de" }[];
 };
 export type AddonGot = { t: number; who: string; item: string; id: number | null; q: number; count?: number };
 export type AddonSession = {
@@ -42,7 +44,8 @@ export type AddonSession = {
   // n = the name the game gives (first name only), f = name-realm.
   roles?: AddonRole[];
 };
-export type AddonRole = { n: string; f: string; r: "TANK" | "HEALER" | "DAMAGER" };
+// l = their level (addon 1.9.28+)
+export type AddonRole = { n: string; f: string; r: "TANK" | "HEALER" | "DAMAGER"; l?: number };
 const ROLE_NAMES = new Set(["TANK", "HEALER", "DAMAGER"]);
 
 const MAX_SESSIONS = 20;
@@ -132,7 +135,12 @@ export function cleanSessions(raw: unknown): AddonSession[] {
           ? {
               roles: list(s.roles)
                 .slice(0, 40)
-                .map((e) => ({ n: str(e.n, 60), f: str(e.f, 100), r: str(e.r, 10) as AddonRole["r"] }))
+                .map((e) => ({
+                  n: str(e.n, 60),
+                  f: str(e.f, 100),
+                  r: str(e.r, 10) as AddonRole["r"],
+                  ...(num(e.l) > 0 && num(e.l) <= 100 ? { l: Math.round(num(e.l)) } : {}),
+                }))
                 .filter((e) => e.n && ROLE_NAMES.has(e.r)),
             }
           : {}),
@@ -201,6 +209,88 @@ export async function attachGroupSessions(admin: SupabaseClient, groupNames: str
   }
 }
 
+// Addons before 1.9.28 read this client's roll messages one place off: each
+// starts with a loot history link ("|HlootHistory:38311681|h[Loot]|h: Itchi
+// won: [item]"), whose number took the first slot (2026-12-04). What they
+// stored is still readable:
+//   "X selected Greed for [item]"  -> item = X, picks = { historyId: "greed" }
+//   "You selected Greed for [item]"-> item = historyId, picks = { me: "greed" }
+//   "X won [item]"                 -> item = X, winner = historyId
+//   "Greed Roll - 94 for [item]"   -> item = "94", rolls = { itemName: historyId } (roller lost)
+// The history id ties them together. The roller of each number is lost, so
+// the winner is given the top number of the winning kind and the others are
+// listed without names.
+const isNum = (s: string) => /^\d{5,}$/.test(s);
+function isBroken(rolls: AddonRoll[]) {
+  return rolls.some((r) => isNum(r.item) || Object.keys(r.picks).some(isNum) || (r.winner !== undefined && isNum(r.winner)));
+}
+export function repairRolls(rolls: AddonRoll[], got: AddonGot[] = []): AddonRoll[] {
+  if (!isBroken(rolls)) return rolls;
+  type Rec = { t: number; rolledAt?: number; item: string | null; picks: AddonRoll["picks"]; winner?: string; numbers: { n: number; pick: "need" | "greed" | "de" }[] };
+  const recs = new Map<string, Rec>();
+  const rec = (h: string, t: number) => {
+    let r = recs.get(h);
+    if (!r) recs.set(h, (r = { t, item: null, picks: {}, numbers: [] }));
+    r.t = Math.min(r.t, t);
+    return r;
+  };
+  const real = new Map<string, { id: number | null; q: number | null }>(); // item name -> id, quality
+  for (const r of rolls) {
+    if (r.id) real.set(r.item, { id: r.id, q: r.q });
+    if (/^\d{1,3}$/.test(r.item)) {
+      // A roll number: { itemName: historyId }
+      const n = Number(r.item);
+      for (const [itemName, h] of Object.entries(r.rolls)) {
+        const e = rec(String(h), r.t);
+        e.item = itemName;
+        e.rolledAt = Math.min(e.rolledAt ?? r.t, r.t);
+        const pick = r.picks[itemName];
+        if (pick && pick !== "pass") e.numbers.push({ n, pick });
+      }
+    } else if (isNum(r.item)) {
+      // My own pick: item is the history id
+      const e = rec(r.item, r.t);
+      for (const [who, pick] of Object.entries(r.picks)) e.picks[who] = pick;
+    } else if (Object.keys(r.picks).some(isNum) || (r.winner && isNum(r.winner))) {
+      // A player's picks and win: item is the player
+      for (const [h, pick] of Object.entries(r.picks)) if (isNum(h)) rec(h, r.t).picks[r.item] = pick;
+      if (r.winner && isNum(r.winner)) rec(r.winner, r.t).winner = r.item;
+    }
+  }
+  for (const g of got) if (g.id && !real.has(g.item)) real.set(g.item, { id: g.id, q: g.q });
+  // Item names were cut at a hyphen ("Big" for Big-Belly Belt) where the
+  // addon took them for player names
+  const fullName = (n: string) => (real.has(n) ? n : [...real.keys()].find((k) => k.startsWith(n + "-")) ?? n);
+  const out: AddonRoll[] = [];
+  for (const [, e] of recs) {
+    if (!e.item) continue;
+    const item = fullName(e.item);
+    const info = real.get(item);
+    const numbers = [...e.numbers].sort((a, b) => b.n - a.n);
+    const rollsOut: Record<string, number> = {};
+    if (e.winner) {
+      const kind = e.picks[e.winner];
+      const top = numbers.find((x) => x.pick === kind) ?? numbers.find((x) => x.pick === "need") ?? numbers[0];
+      if (top) {
+        rollsOut[e.winner] = top.n;
+        numbers.splice(numbers.indexOf(top), 1);
+      }
+    }
+    out.push({
+      t: e.rolledAt ?? e.t,
+      item,
+      id: info?.id ?? null,
+      q: info?.q ?? null,
+      picks: e.picks,
+      rolls: rollsOut,
+      ...(e.winner ? { winner: e.winner } : {}),
+      ...(!e.winner && Object.values(e.picks).length && Object.values(e.picks).every((p) => p === "pass") ? { allPassed: true } : {}),
+      ...(numbers.length ? { unnamed: numbers } : {}),
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
 // Everything the group's addons saw in one run, merged: the same loot
 // window or roll seen by two people counts once
 export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
@@ -208,9 +298,14 @@ export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
   const drops = new Map<string, AddonDrop>();
   const rolls = new Map<string, AddonRoll>();
   const got = new Map<string, AddonGot>();
-  for (const [, s] of sessions) {
+  for (const [me, s] of sessions) {
+    // The addon calls its own player "You" or by first name only
+    const first = me.split(/[\s-]/)[0];
+    const who = (n: string) => (n === "You" || n === first ? me : n);
+    const keys = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [who(k), v]));
     for (const d of s.drops) drops.set(`${d.item}|${d.src}|${Math.round(d.t / 120)}`, d);
-    for (const r of s.rolls) {
+    for (const raw of repairRolls(s.rolls, s.got)) {
+      const r = { ...raw, picks: keys(raw.picks), rolls: keys(raw.rolls), ...(raw.winner ? { winner: who(raw.winner) } : {}) };
       const k = `${r.item}|${Math.round(r.t / 300)}`;
       const was = rolls.get(k);
       rolls.set(
@@ -222,11 +317,15 @@ export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
               rolls: { ...was.rolls, ...r.rolls },
               winner: was.winner ?? r.winner,
               allPassed: was.allPassed || r.allPassed,
+              unnamed: was.unnamed ?? r.unnamed,
             }
           : r
       );
     }
-    for (const g of s.got) got.set(`${g.who}|${g.item}|${Math.round(g.t / 60)}`, g);
+    for (const g0 of s.got) {
+      const g = { ...g0, who: who(g0.who) };
+      got.set(`${g.who}|${g.item}|${Math.round(g.t / 60)}`, g);
+    }
   }
   const by = (a: { t: number }, b: { t: number }) => a.t - b.t;
   return {
