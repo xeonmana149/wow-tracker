@@ -20,7 +20,9 @@ const ALLIANCE = [
 ];
 
 export function pvpRankName(rank: number, faction?: string | null, reported?: string | null): string | null {
-  if (typeof reported === "string" && reported.trim() && !/^\d+$/.test(reported.trim())) return reported.trim();
+  // The panel can read "Rank 3 - Sergeant"; only the title part is kept
+  const title = typeof reported === "string" ? reported.replace(/^\s*rank\s*\d+\s*[-:–—]\s*/i, "").trim() : "";
+  if (title && !/^\d+$/.test(title) && !/^rank\s*\d+$/i.test(title)) return title;
   const list = faction === "Alliance" ? ALLIANCE : faction === "Horde" ? HORDE : null;
   if (list) return list[rank] ?? null;
   return rank === 0 ? "Civilian" : null;

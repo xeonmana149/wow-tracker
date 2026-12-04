@@ -8,7 +8,7 @@ import { characterBars } from "../lib/progress";
 import { TIER_RANK, type AchievementKind, type GoldTier, type TieredAchievementKind } from "../lib/achievements";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
-import TitledName from "./TitledName";
+import { TitleLine } from "./TitledName";
 import { shownTitle } from "../lib/titles";
 import TierFramedIcon from "./TierFramedIcon";
 import BadgePlaceholder from "./BadgePlaceholder";
@@ -314,10 +314,9 @@ export default function CharacterCard({
                 their own row anyway (inconsistently, depending on name
                 length). They now always start on their own line below,
                 same as account badges elsewhere on the site. */}
+            <TitleLine title={shownTitle(c)} />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-bold text-white hover:underline">
-                <TitledName name={c.name} title={shownTitle(c)} titleClassName="text-xs" />
-              </span>
+              <span className="text-lg font-bold text-white hover:underline">{c.name}</span>
               <span className={`rounded px-2 py-0.5 text-xs font-semibold ${typeStyle.pill}`}>
                 {c.character_type}
               </span>

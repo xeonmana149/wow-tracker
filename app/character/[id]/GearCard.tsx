@@ -14,7 +14,7 @@ import { supabase } from "../../../lib/supabase";
 import { RUN_CLASS_COLORS as CLASS_COLORS } from "../../../lib/runs";
 import { addToPreBis, addToWishlist } from "../../../lib/itemLists";
 import { isCraftedByLine, isEquipLine, isUseLine, renderTooltipLine } from "../../../lib/tooltip";
-import TitledName from "../../TitledName";
+import { TitleLine } from "../../TitledName";
 
 type Item = {
   slot: string;
@@ -490,9 +490,8 @@ export default function GearCard({
           >
             {/* Like the game's character window: name, level and class on
                 top, the character filling the middle */}
-            <div className="relative text-lg font-bold text-gray-100">
-              <TitledName name={characterName} title={title} titleClassName="text-xs" />
-            </div>
+            <TitleLine title={title} className="relative text-[10px]" />
+            <div className="relative text-lg font-bold text-gray-100">{characterName}</div>
             <div className="relative text-sm">
               <span className="text-yellow-400">Level {level}</span>{" "}
               <span style={{ color: CLASS_COLORS[charClass] }}>{charClass}</span>
@@ -539,9 +538,8 @@ export default function GearCard({
               />
             )}
 
-            <div className="relative text-lg font-bold">
-              <TitledName name={characterName} title={title} titleClassName="text-xs" />
-            </div>
+            <TitleLine title={title} className="relative text-[10px]" />
+            <div className="relative text-lg font-bold">{characterName}</div>
             <div className="relative mt-1 text-xs text-gray-400">
               Level {level} {race} {charClass}
             </div>

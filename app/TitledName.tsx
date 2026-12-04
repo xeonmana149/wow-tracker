@@ -24,3 +24,12 @@ export default function TitledName({
     </span>
   );
 }
+
+// The title on its own small, spaced-out line, to sit above the name (as on
+// the character page header, 2026-12-04)
+export function TitleLine({ title, className = "" }: { title?: string | null; className?: string }) {
+  const parts = titleParts(title);
+  if (!parts) return null;
+  const text = [parts.before, parts.after.replace(/^,\s*/, "")].filter(Boolean).join(" · ");
+  return <span className={`block font-semibold uppercase tracking-[0.25em] text-violet-300/90 ${className || "text-[10px]"}`}>{text}</span>;
+}

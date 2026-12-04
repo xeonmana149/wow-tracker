@@ -13,7 +13,7 @@ import {
   sortedAchievementsForDisplay,
 } from "../CharacterCard";
 import GameIcon from "../GameIcon";
-import TitledName from "../TitledName";
+import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import { pvpRankLabel } from "../../lib/pvpRank";
 import TierFramedIcon from "../TierFramedIcon";
@@ -139,10 +139,9 @@ function CharacterDetail({ c }: { c: CardCharacter }) {
     <div className="rounded-lg border border-neutral-700 bg-neutral-900/60 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
+          <TitleLine title={shownTitle(c)} />
           <div className="flex items-center gap-2">
-            <span className="text-lg font-bold uppercase tracking-wide text-white">
-              <TitledName name={c.name} title={shownTitle(c)} titleClassName="text-xs normal-case tracking-normal" />
-            </span>
+            <span className="text-lg font-bold uppercase tracking-wide text-white">{c.name}</span>
             {isMain(c) && (
               <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-300 ring-1 ring-amber-500/50">
                 MAIN
@@ -231,10 +230,9 @@ function CharacterChip({
       >
         <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={56} round />
         <span className="min-w-0">
+          <TitleLine title={shownTitle(c)} />
           <span className="flex items-center gap-2">
-            <span className="truncate text-lg font-bold text-white">
-              <TitledName name={c.name} title={shownTitle(c)} titleClassName="text-xs" />
-            </span>
+            <span className="truncate text-lg font-bold text-white">{c.name}</span>
             <span className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-300 ring-1 ring-amber-500/50">
               MAIN
             </span>
