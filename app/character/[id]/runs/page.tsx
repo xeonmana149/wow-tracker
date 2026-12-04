@@ -1,3 +1,4 @@
+import KindTabs from "../../../runs/KindTabs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
@@ -183,19 +184,7 @@ export default async function PerformancePage({
         {tab === "raids" ? ", and raid rankings from Warcraft Logs Forever." : ". Dungeons have no parses."}
       </p>
 
-      <nav className="mt-4 flex gap-1 border-b border-neutral-700">
-        {(["raids", "dungeons"] as Tab[]).map((t) => (
-          <Link
-            key={t}
-            href={`/character/${id}/runs?tab=${t}`}
-            className={`-mb-px rounded-t border px-4 py-2 text-sm font-semibold ${
-              t === tab ? "border-neutral-600 border-b-neutral-900 bg-neutral-800 text-amber-200" : "border-transparent text-gray-400 hover:text-gray-200"
-            }`}
-          >
-            {t === "raids" ? "Raids" : "Dungeons"} <span className="text-xs font-normal text-gray-400">{counts[t]}</span>
-          </Link>
-        ))}
-      </nav>
+      <KindTabs tab={tab} href={(t) => `/character/${id}/runs?tab=${t}`} counts={counts} />
 
       {tab === "raids" && <WclPanel name={character.name} base={base} zoneId={zoneId} metric={metric} />}
 

@@ -1,3 +1,4 @@
+import KindTabs from "./KindTabs";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
@@ -245,19 +246,7 @@ export default async function PerformancePage({
         {tab === "raids" ? " Raid rankings come from Warcraft Logs Forever." : " Dungeons have no parses."}
       </p>
 
-      <nav className="mt-4 flex gap-1 border-b border-neutral-700">
-        {(["raids", "dungeons"] as Tab[]).map((t) => (
-          <Link
-            key={t}
-            href={tabLink(t)}
-            className={`-mb-px rounded-t border px-4 py-2 text-sm font-semibold ${
-              t === tab ? "border-neutral-600 border-b-neutral-900 bg-neutral-800 text-amber-200" : "border-transparent text-gray-400 hover:text-gray-200"
-            }`}
-          >
-            {t === "raids" ? "Raids" : "Dungeons"}
-          </Link>
-        ))}
-      </nav>
+      <KindTabs tab={tab} href={(t) => tabLink(t)} />
 
       {tab === "raids" && <WclBoard zoneId={zoneId} metric={metric} base="/runs?tab=raids" />}
 

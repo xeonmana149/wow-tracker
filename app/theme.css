@@ -1406,3 +1406,65 @@ html {
   color: #f0e6cf;
   text-shadow: 0 1px 2px #000;
 }
+
+/* Raids / Dungeons switch (app/runs/KindTabs.tsx) */
+.kind-tab {
+  position: relative;
+  display: flex;
+  height: 5.5rem;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  background-color: #1d1810;
+  background-size: 151% auto, cover;
+  background-position: 0 35%, center;
+  background-repeat: no-repeat;
+  outline: 1px solid var(--frame-dim);
+  outline-offset: -1px;
+  filter: grayscale(0.7) brightness(0.55);
+  transition: filter 0.15s, outline-color 0.15s, box-shadow 0.15s;
+}
+.kind-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.2) 60%, rgba(0, 0, 0, 0) 100%);
+}
+.kind-tab > * {
+  position: relative;
+}
+.kind-tab:hover {
+  filter: grayscale(0.2) brightness(0.85);
+  outline-color: var(--frame);
+}
+.kind-tab.on {
+  filter: none;
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+  box-shadow: inset 0 -4px 0 var(--gold), 0 0 18px rgba(242, 198, 90, 0.45);
+}
+.kind-tab-name {
+  font-family: var(--font-heading), Georgia, serif;
+  font-size: 1.6rem;
+  line-height: 1.1;
+  color: #ffd75e;
+  text-shadow: 0 1px 2px #000, 0 0 8px #000;
+}
+.kind-tab:not(.on) .kind-tab-name {
+  color: #e8dcc0;
+}
+.kind-tab-sub {
+  font-size: 0.8rem;
+  color: #f0e6cf;
+  text-shadow: 0 1px 2px #000;
+}
+@media (max-width: 640px) {
+  .kind-tab {
+    height: 4.25rem;
+  }
+  .kind-tab-name {
+    font-size: 1.2rem;
+  }
+}
