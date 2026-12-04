@@ -7,7 +7,7 @@ import { classIcon, characterAvatarUrl } from "../../lib/icons";
 import { RANK_ICON_SRC } from "../../lib/badgeFrames";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
-import TitledName from "../TitledName";
+import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import {
   TIERED_ACHIEVEMENT_KINDS,
@@ -699,11 +699,12 @@ export default function LeaderboardsPage() {
                     <div className="flex items-center gap-2">
                       {e.cls ? <GameIcon src={who === "accounts" ? null : characterAvatarUrl(e.key)} name={classIcon(e.cls)} label={e.cls} size={28} round /> : null}
                       <div className="min-w-0">
+                        <TitleLine title={e.title} className="text-[9px] leading-tight" />
                         <Link
                           href={who === "accounts" ? `/account/${e.userId}` : `/character/${e.key}`}
                           className="block truncate font-semibold text-white hover:underline"
                         >
-                          <TitledName name={e.name} title={e.title} titleClassName="text-[11px]" />
+                          {e.name}
                         </Link>
                         <div className="truncate text-xs text-gray-500">
                           {e.sub}
