@@ -24,9 +24,8 @@ import { normalizeLootStats } from "../../../lib/lootStats";
 import DungeonsCard from "./DungeonsCard";
 import RecentRunsCard from "./RecentRunsCard";
 import { joinSplitRuns, type RunRow } from "../../../lib/runs";
-import { characterTitle, shownTitle } from "../../../lib/titles";
+import { characterTitle, shownTitle, titleParts } from "../../../lib/titles";
 import { pvpRankName } from "../../../lib/pvpRank";
-import TitledName from "../../TitledName";
 import ReputationsCard, { type ReputationRow } from "./ReputationsCard";
 import AchievementShowcase from "../../AchievementShowcase";
 import { buildAchievementItems, pickShowcaseItems } from "../../achievementBoard";
@@ -256,9 +255,14 @@ export default async function CharacterPage({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="text-3xl font-bold md:text-4xl">
-              <TitledName name={character.name} title={title} titleClassName="text-[0.55em] align-middle" />
-            </h1>
+            {/* The title on its own small line above the name, like a
+                nameplate (2026-12-04: beside the name it looked off) */}
+            {titleParts(title) ? (
+              <p className="mb-0.5 text-xs font-semibold uppercase tracking-[0.3em] text-violet-300/90">
+                {[titleParts(title)!.before, titleParts(title)!.after.replace(/^,\s*/, "")].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+            <h1 className="text-3xl font-bold md:text-4xl">{character.name}</h1>
             <p className="mt-2 text-lg font-semibold">
               Level {character.level} {character.race} {character.class}
             </p>
