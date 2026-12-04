@@ -33,6 +33,7 @@ const key = (s: string) =>
 const ALIASES: Record<string, string[]> = {
   blackrockspire: ["lower-blackrock-spire", "upper-blackrock-spire"],
   regrowthvestibule: ["the-shapers-terrace"],
+  hiddenwash: ["the-shapers-terrace"],
   sunkentemple: ["the-temple-of-atalhakkar"],
   templeofatalhakkar: ["the-temple-of-atalhakkar"],
   stockade: ["the-stockade"],

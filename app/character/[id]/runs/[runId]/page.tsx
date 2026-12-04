@@ -5,6 +5,7 @@ import {
   environmentDeath,
   isRaid,
   joinSplitRuns,
+  placeZones,
   mergeSameRuns,
   formatAmount,
   formatDuration,
@@ -333,7 +334,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const { data: placeRows } = await supabase
     .from("instance_runs")
     .select("id, character_id, instance, started_at, ended_at, duration_s, kills, deaths, group_size, bosses_killed, data")
-    .in("instance", [...new Set([run.instance, (data as RunRow).instance])])
+    .in("instance", [...new Set([...placeZones(run.instance), (data as RunRow).instance])])
     .order("started_at", { ascending: false })
     .limit(500);
   const placeRuns = mergeSameRuns(joinSplitRuns((placeRows ?? []) as unknown as RunRow[]));

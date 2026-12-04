@@ -1,7 +1,7 @@
 import KindTabs from "./KindTabs";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
+import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, placeZones, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
 import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import GameIcon from "../GameIcon";
@@ -55,7 +55,7 @@ export default async function PerformancePage({
     )
     .order("started_at", { ascending: false })
     .limit(600);
-  if (instance) query = query.eq("instance", instance);
+  if (instance) query = query.in("instance", placeZones(instance));
   const { data } = await query;
   // Raid or dungeon by place (lib/runs.ts isRaid), not the stored kind
   // and the same run logged by several of us counted once (mergeSameRuns)

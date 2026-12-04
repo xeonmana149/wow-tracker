@@ -7,7 +7,12 @@ import { hasDungeonGuide } from "./foreverDungeons";
 // Zones the log names separately that are part of one dungeon (2026-12-03,
 // "regrowth vestibule is actually part of the shapers terrace"). Tray 2.2.69
 // keeps them in one run; this files runs from older trays under the dungeon.
-const PART_OF: Record<string, string> = { "Regrowth Vestibule": "The Shaper's Terrace" };
+// The Hidden Wash (Snowtalon) too (2026-12-04, "hidden wash is also part
+// of shapers terrace").
+const PART_OF: Record<string, string> = {
+  "Regrowth Vestibule": "The Shaper's Terrace",
+  "The Hidden Wash": "The Shaper's Terrace",
+};
 
 // Raid or dungeon by place, not group size (2026-12-03, "blackrock spire
 // isnt a raid"): the tray calls any group over 5 a raid, so a 10-player
@@ -32,6 +37,12 @@ export function isRaid(r: { instance: string; kind: string }): boolean {
 // The dungeon a zone belongs to, for runs stored before that (2026-12-03)
 export function placeName(instance: string): string {
   return PART_OF[instance] ?? instance;
+}
+
+// Every zone name the log uses for a dungeon (itself and its wings)
+export function placeZones(instance: string): string[] {
+  const place = placeName(instance);
+  return [place, ...Object.keys(PART_OF).filter((k) => PART_OF[k] === place)];
 }
 
 export type RunSpell = {
@@ -504,7 +515,8 @@ export function withoutFeignDeaths<T extends RunRow>(r: T): T {
 // Returns newest first, like the pages' queries. Every page reads runs
 // through here, so feign deaths are dropped here too.
 export function joinSplitRuns<T extends RunRow>(runs: T[]): (T & { parts: string[] })[] {
-  const asc = runs.map(withoutFeignDeaths).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+  // Filed under the dungeon, not the wing the log named (lib PART_OF)
+  const asc = runs.map(withoutFeignDeaths).map((r) => (r.instance && placeName(r.instance) !== r.instance ? { ...r, instance: placeName(r.instance) } : r)).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
   const open = new Map<string, T & { parts: string[] }>();
   const out: (T & { parts: string[] })[] = [];
   for (const r of asc) {
