@@ -35,6 +35,13 @@ export async function POST(req: NextRequest) {
       skipped.push({ key: "?", reason: "unreadable run" });
       continue;
     }
+    // No boss killed: not a run (2026-12-04, "don't include any instance
+    // enters if I didn't even kill one boss in it"). Trays before 2.2.72
+    // still send these, so they're answered as stored and never resent.
+    if (!Array.isArray(run.bosses) || !run.bosses.some((b) => b && b.kill)) {
+      stored.push(run.key);
+      continue;
+    }
     const characterId = run.logger ? byName.get(run.logger.name.toLowerCase()) : undefined;
     if (!characterId) {
       // Not a character on this account (yet): try again on a later sync

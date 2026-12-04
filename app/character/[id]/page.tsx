@@ -450,7 +450,7 @@ export default async function CharacterPage({
             items={prebis}
           />
 
-          <RecentRunsCard characterId={character.id} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 5)} />
+          <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 5)} />
 
           <DungeonsCard stats={statisticRows ?? []} />
         </div>

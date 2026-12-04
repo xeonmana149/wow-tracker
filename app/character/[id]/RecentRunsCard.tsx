@@ -1,9 +1,21 @@
 import Link from "next/link";
 import { formatAmount, formatDuration, type RunRow } from "../../../lib/runs";
+import { roleIn } from "../../../lib/runRole";
+import RoleIcon from "../../runs/RoleIcon";
 
 // The last few dungeon and raid runs from the combat log (2026-12-03), with
 // a link to all of them - see app/character/[id]/runs.
-export default function RecentRunsCard({ characterId, runs }: { characterId: string; runs: RunRow[] }) {
+export default function RecentRunsCard({
+  characterId,
+  runs,
+  name,
+  cls,
+}: {
+  characterId: string;
+  runs: RunRow[];
+  name?: string;
+  cls?: string | null;
+}) {
   return (
     <section className="rounded bg-neutral-800 p-4">
       <div className="flex items-center justify-between">
@@ -19,15 +31,17 @@ export default function RecentRunsCard({ characterId, runs }: { characterId: str
       ) : (
         <ul className="mt-3 flex flex-col gap-1.5">
           {runs.map((r) => {
-            const me = r.data.group.find((p) => p.isLogger);
+            const me = (name && r.data.group.find((p) => p.name?.toLowerCase() === name.toLowerCase())) || r.data.group.find((p) => p.isLogger);
+            const role = me ? roleIn(r, me.name, cls) : null;
             return (
               <li key={r.id}>
                 <Link
                   href={`/character/${characterId}/runs/${r.id}`}
-                  className="flex items-baseline justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
+                  className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
                 >
-                  <span className="min-w-0 truncate">
-                    <span className="font-semibold">{r.instance}</span>
+                  <span className="flex min-w-0 items-center gap-2 truncate">
+                    {role ? <RoleIcon role={role} size={18} /> : null}
+                    <span className="truncate font-semibold">{r.instance}</span>
                     <span className="ml-2 text-xs text-gray-500">
                       {new Date(r.started_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                     </span>

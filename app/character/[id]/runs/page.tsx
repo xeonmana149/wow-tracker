@@ -5,6 +5,8 @@ import { supabase } from "../../../../lib/supabase";
 import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, type RunRow } from "../../../../lib/runs";
 import { companions } from "../../../../lib/runRecords";
 import { characterDamage } from "../../../../lib/charPerformance";
+import { roleIn } from "../../../../lib/runRole";
+import RoleIcon from "../../../runs/RoleIcon";
 import { RAID_ZONES, WCL_URL, wclColor, wclConfigured, wclRankings } from "../../../../lib/warcraftLogs";
 
 // A character's Performance (2026-12-03, "show the page like this with
@@ -136,7 +138,7 @@ export default async function PerformancePage({
   const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
   const metric = sp.metric === "hps" ? "hps" : "dps";
 
-  const { data: character } = await supabase.from("characters").select("id, name").eq("id", id).single();
+  const { data: character } = await supabase.from("characters").select("id, name, class").eq("id", id).single();
   if (!character) notFound();
 
   // Every run from everyone's uploads; this character's are the ones they
@@ -269,6 +271,7 @@ export default async function PerformancePage({
               <thead className="text-left text-xs uppercase text-gray-400">
                 <tr>
                   <th className="p-2">When</th>
+                  <th className="p-2">Role</th>
                   <th className="p-2">Where</th>
                   <th className="p-2 text-right">Time</th>
                   <th className="p-2 text-right">Bosses</th>
@@ -281,9 +284,11 @@ export default async function PerformancePage({
               <tbody>
                 {runs.map((r) => {
                   const d = dmgByRun.get(r.id);
+                  const role = roleIn(r, character.name, character.class);
                   return (
                     <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
                       <td className="p-2 whitespace-nowrap text-gray-400">{when(r.started_at)}</td>
+                      <td className="p-2">{role ? <RoleIcon role={role} size={20} /> : <span className="text-gray-600">–</span>}</td>
                       <td className="p-2">
                         <Link href={`/character/${r.character_id}/runs/${r.id}`} className="font-semibold hover:underline">
                           {placeName(r.instance)}

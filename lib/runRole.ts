@@ -99,5 +99,16 @@ export function groupRoles(
   return { roles, picked: new Set(picked.keys()) };
 }
 
+// One player's role in a run (null when they weren't in its group)
+export function roleIn(
+  run: { data: { group: RunPlayer[]; addon?: Record<string, AddonSession> } },
+  name: string,
+  cls?: string | null
+): Role | null {
+  const me = name.toLowerCase();
+  const { roles } = groupRoles(run.data.group ?? [], run.data.addon, (n) => (cls && n.toLowerCase() === me ? cls : null));
+  return roles.get(me) ?? null;
+}
+
 export const ROLE_LABEL: Record<Role, string> = { tank: "Tank", healer: "Healer", dps: "Damage" };
 export const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
