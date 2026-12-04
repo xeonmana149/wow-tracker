@@ -21,6 +21,10 @@ import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
 import { bossEntry, bossName } from "../../../../../lib/foreverDungeons";
 import { identify, type PlayerIdentity } from "../../../../../lib/runClass";
+import { ROLE_LABEL, ROLE_ORDER, groupRoles, type Role } from "../../../../../lib/runRole";
+import { characterAvatarUrl, classIcon } from "../../../../../lib/icons";
+import GameIcon from "../../../../GameIcon";
+import RoleIcon from "../../../../runs/RoleIcon";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
 // damage taken with per-spell detail, each boss, and every death with what
@@ -31,7 +35,7 @@ export const dynamic = "force-dynamic";
 // the class from the site when tracked, else worked out from their spells
 // level is the character's from the site; ilvl is the combat log's number,
 // which is item level (the log has no player level)
-type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null; ilvl: number | null };
+type Tracked = { id: string | null; class: string | null; spec: string | null; level: number | null; ilvl: number | null; role: Role | null };
 
 // Item quality colours (0 poor .. 5 legendary)
 const Q_COLOR = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000"];
@@ -96,7 +100,8 @@ function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> 
   const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
   const about = [t?.level ? `Lv ${t.level}` : t?.ilvl ? `iLvl ${t.ilvl}` : null, [t?.spec, t?.class].filter(Boolean).join(" ")].filter(Boolean).join(" ");
   const label = (
-    <span className="min-w-0 truncate">
+    <span className="flex min-w-0 items-center gap-1.5 truncate">
+      {t?.role ? <RoleIcon role={t.role} size={15} /> : null}
       <span style={color ? { color } : undefined} className="font-semibold">
         {p.name}
       </span>
@@ -244,8 +249,16 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     const t = byName.get(p.name.toLowerCase());
     const w: PlayerIdentity = identify(p);
     const cls = t?.class ?? w.cls;
-    tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: t?.level ?? null, ilvl: w.level });
+    tracked.set(p.name.toLowerCase(), { id: t?.id ?? null, class: cls, spec: w.cls === cls ? w.spec : null, level: t?.level ?? null, ilvl: w.level, role: null });
   }
+  const { roles, picked } = groupRoles(run.data.group, run.data.addon, (n) => tracked.get(n.toLowerCase())?.class);
+  for (const [k, role] of roles) {
+    const t = tracked.get(k);
+    if (t) t.role = role;
+  }
+  const lineup = run.data.group
+    .filter((p) => p.name && roles.has(p.name.toLowerCase()))
+    .sort((a, b) => ROLE_ORDER[roles.get(a.name.toLowerCase())!] - ROLE_ORDER[roles.get(b.name.toLowerCase())!] || b.damage + b.healing - (a.damage + a.healing));
 
   // Parses for each boss kill, against Forever Logs' numbers
   // Raids only (2026-12-03, "leave parses out of dungeons and only keep it
@@ -324,6 +337,73 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           <p className="mt-2 text-xs text-gray-400">Not killed: {status.missing.join(", ")}.</p>
         ) : null}
       </header>
+
+      {lineup.length > 0 ? (
+        <section className="mt-4 rounded bg-neutral-800 p-4">
+          <h2 className="font-bold">Group roles</h2>
+          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+            {(["tank", "healer", "dps"] as Role[]).map((role) => {
+              const inRole = lineup.filter((p) => roles.get(p.name.toLowerCase()) === role);
+              if (inRole.length === 0) return null;
+              return (
+                <div key={role} className="min-w-0">
+                  <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase text-gray-400">
+                    <RoleIcon role={role} size={14} />
+                    {ROLE_LABEL[role]}
+                    {inRole.length > 1 ? (role === "dps" ? "" : "s") : ""}
+                  </p>
+                  <ul className="flex flex-wrap gap-2">
+                    {inRole.map((p) => {
+                      const t = tracked.get(p.name.toLowerCase());
+                      const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
+                      const chip = (
+                        <span className="flex items-center gap-2 rounded bg-neutral-900/60 py-1 pl-1 pr-2.5 text-sm">
+                          <span className="relative inline-flex">
+                            <GameIcon
+                              src={characterAvatarUrl(t?.id ?? undefined)}
+                              name={t?.class ? classIcon(t.class) : null}
+                              label={t?.class ?? p.name}
+                              size={34}
+                              round
+                            />
+                            <RoleIcon role={role} size={17} className="absolute -left-1 -top-1" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold" style={color ? { color } : undefined}>
+                              {p.name}
+                            </span>
+                            <span className="block truncate text-xs text-gray-400">
+                              {[t?.spec, t?.class].filter(Boolean).join(" ") || "Unknown class"}
+                            </span>
+                          </span>
+                        </span>
+                      );
+                      return (
+                        <li key={p.name}>
+                          {t?.id ? (
+                            <Link href={`/character/${t.id}`} className="block hover:brightness-125">
+                              {chip}
+                            </Link>
+                          ) : (
+                            chip
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-gray-500">
+            {picked.size === lineup.length
+              ? "The roles everyone picked in game."
+              : picked.size > 0
+                ? "Roles picked in game where the addon saw them; the rest worked out from the log (healers healed far more than they hit, tanks used tanking spells and took the hits)."
+                : "Worked out from the log: healers healed far more than they hit, tanks used tanking spells and took the hits. Runs where someone in the group has the addon (1.9.27+) show the roles picked in game."}
+          </p>
+        </section>
+      ) : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         {METRICS.map((m) => (
@@ -432,7 +512,12 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                     <ul className="mt-2 grid grid-cols-1 gap-x-4 text-xs text-gray-300 sm:grid-cols-2">
                       {b.players.slice(0, 40).map((p) => (
                         <li key={p.name} className="flex justify-between tabular-nums">
-                          <span>{p.name}</span>
+                          <span className="flex min-w-0 items-center gap-1">
+                            {tracked.get(p.name.toLowerCase())?.role ? (
+                              <RoleIcon role={tracked.get(p.name.toLowerCase())!.role!} size={12} />
+                            ) : null}
+                            <span className="truncate">{p.name}</span>
+                          </span>
                           <span>
                             {formatAmount(p.damage)}
                             <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>

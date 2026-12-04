@@ -38,7 +38,12 @@ export type AddonSession = {
   drops: AddonDrop[];
   rolls: AddonRoll[];
   got: AddonGot[];
+  // From addon 1.9.27: the role each group member picked in game.
+  // n = the name the game gives (first name only), f = name-realm.
+  roles?: AddonRole[];
 };
+export type AddonRole = { n: string; f: string; r: "TANK" | "HEALER" | "DAMAGER" };
+const ROLE_NAMES = new Set(["TANK", "HEALER", "DAMAGER"]);
 
 const MAX_SESSIONS = 20;
 const LIST = 150;
@@ -123,6 +128,14 @@ export function cleanSessions(raw: unknown): AddonSession[] {
             ...(num(g.count) > 1 ? { count: num(g.count) } : {}),
           }))
           .filter((g) => g.item && g.who),
+        ...(Array.isArray(s.roles) || (s.roles && typeof s.roles === "object")
+          ? {
+              roles: list(s.roles)
+                .slice(0, 40)
+                .map((e) => ({ n: str(e.n, 60), f: str(e.f, 100), r: str(e.r, 10) as AddonRole["r"] }))
+                .filter((e) => e.n && ROLE_NAMES.has(e.r)),
+            }
+          : {}),
       };
     })
     .filter((s): s is AddonSession => !!s);
