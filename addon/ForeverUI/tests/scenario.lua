@@ -417,6 +417,23 @@ do
     check(member.fuiPartySkin and member.Texture:GetAlpha() == 0
         and member.HealthBarContainer.HealthBar._fill == unitFill and member.ManaBar._fill == unitFill,
         "party members use the matching panels and bars")
+    do
+        local badge = member.fuiPartySkin.role
+        local savedRole, savedKind, savedInside = _G.UnitGroupRolesAssigned, M.instanceKind, _G.IsInInstance
+        _G.IsInInstance = function() return M.instanceKind ~= nil, M.instanceKind or "none" end
+        _G.UnitGroupRolesAssigned = function(unit) return unit == "party1" and "HEALER" or "NONE" end
+        M.instanceKind = nil
+        M.fire("GROUP_ROSTER_UPDATE")
+        check(badge and not badge:IsShown(), "no role badge outside dungeons and raids")
+        M.instanceKind = "party"
+        M.fire("PLAYER_ENTERING_WORLD")
+        check(badge:IsShown(), "a dungeon shows the party member's role badge")
+        _G.UnitGroupRolesAssigned = function() return "NONE" end
+        M.fire("PLAYER_ROLES_ASSIGNED")
+        check(not badge:IsShown(), "no badge for a member without a role")
+        _G.UnitGroupRolesAssigned, M.instanceKind, _G.IsInInstance = savedRole, savedKind, savedInside
+        ns.UpdatePartyRoles()
+    end
     member:UpdateArt()
     check(member.HealthBarContainer.HealthBar._fill == unitFill and member.ManaBar._fill == unitFill,
         "party bars remain shaded after the native art updates")
@@ -3931,12 +3948,12 @@ do
     check(group:GetAlpha() == 1, "without HealBot the party frames stay")
     -- A member with a portrait keeps it (and its ring), clickable to target.
     member.Portrait, member.Name, member.Texture = member:CreateTexture(), member:CreateFontString(), member:CreateTexture()
-    local ring = member:CreateTexture()
-    member.fuiPartySkin = { portrait = ring }
+    local ring, role = member:CreateTexture(), member:CreateTexture()
+    member.fuiPartySkin = { portrait = ring, role = role }
     member.HealthBarContainer = CreateFrame("Frame", nil, member)
     member.ManaBar = CreateFrame("StatusBar", nil, member)
     member.GetChildren = function() return member.HealthBarContainer, member.ManaBar end
-    member.GetRegions = function() return member.Portrait, member.Name, member.Texture, ring end
+    member.GetRegions = function() return member.Portrait, member.Name, member.Texture, ring, role end
     member.GetLeft, member.GetRight, member.GetTop, member.GetBottom = function() return 10 end, function() return 130 end,
         function() return 500 end, function() return 450 end
     member.Portrait.GetLeft, member.Portrait.GetRight, member.Portrait.GetTop, member.Portrait.GetBottom = function() return 14 end,
@@ -3946,7 +3963,8 @@ do
     M.loadedAddons.HealBot = true
     ns.UpdatePartyHide()
     local ins = member.insets or {}
-    check(group:GetAlpha() == 1 and member.Portrait:GetAlpha() == 1 and ring:GetAlpha() == 1 and member:IsMouseEnabled(),
+    check(group:GetAlpha() == 1 and member.Portrait:GetAlpha() == 1 and ring:GetAlpha() == 1 and role:GetAlpha() == 1
+        and member:IsMouseEnabled(),
         "with HealBot each party member keeps a clickable portrait")
     check(member.Name:GetAlpha() == 0 and member.Texture:GetAlpha() == 0
         and member.HealthBarContainer:GetAlpha() == 0 and member.ManaBar:GetAlpha() == 0,

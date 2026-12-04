@@ -19,6 +19,7 @@
 --     rolls = { { t =, item =, id =, q =, picks = { [player] = "need"|"greed"|"de"|"pass" },
 --                 rolls = { [player] = number }, winner = name | nil, allPassed = true|nil } },
 --     got = { { t =, who =, item =, id =, q =, count = } },
+--     roles = { { n = UnitName, f = name-realm, r = "TANK"|"HEALER"|"DAMAGER" } } (1.9.27),
 --   }, ... }
 --
 -- Messages are matched with the client's own text templates (the LOOT_*
@@ -233,6 +234,49 @@ local function openSession()
     while #log > RUNS_MAX do
         table.remove(log, 1)
     end
+end
+
+-- The role each group member picked (2026-12-04, "for roles you can just
+-- track in game right, cause everyone has to pick a role when joining
+-- dungeon group"). The combat log never says, so the site otherwise has to
+-- guess from healing and damage taken. Kept per name, last role wins.
+local ROLES = { TANK = true, HEALER = true, DAMAGER = true }
+local function recordRoles()
+    if not current or type(UnitGroupRolesAssigned) ~= "function" then
+        return
+    end
+    local units = { "player" }
+    local inRaid = try(IsInRaid)
+    local count = try(GetNumGroupMembers) or 0
+    for i = 1, math.min(count, 40) do
+        units[#units + 1] = inRaid and ("raid" .. i) or (i <= 4 and ("party" .. i) or nil)
+    end
+    current.roles = current.roles or {}
+    for _, unit in ipairs(units) do
+        local role = try(UnitGroupRolesAssigned, unit)
+        local name, realm = try(UnitName, unit)
+        if type(name) == "string" and name ~= "" and ROLES[role] then
+            local full = try(GetUnitName, unit, true)
+            if type(full) ~= "string" then
+                full = (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
+            end
+            local found = false
+            for _, e in ipairs(current.roles) do
+                if e.f == full then
+                    e.r, found = role, true
+                    break
+                end
+            end
+            if not found and #current.roles < 40 then
+                table.insert(current.roles, { n = name, f = full, r = role })
+            end
+        end
+    end
+end
+
+local function openAndRecord()
+    openSession()
+    recordRoles()
 end
 
 local function touch()
@@ -482,6 +526,7 @@ local EVENTS = {
     "LOOT_OPENED", "START_LOOT_ROLL", "CHAT_MSG_LOOT",
     "PLAYER_MONEY", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "CHAT_MSG_COMBAT_FACTION_CHANGE",
     "QUEST_TURNED_IN", "ENCOUNTER_END", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED",
+    "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
 }
 for _, ev in ipairs(EVENTS) do
     pcall(frame.RegisterEvent, frame, ev)
@@ -492,7 +537,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
             lastMoney = try(GetMoney)
             lastXp, lastXpMax, lastLevel = try(UnitXP, "player"), try(UnitXPMax, "player"), try(UnitLevel, "player")
-            openSession()
+            openAndRecord()
+        elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then
+            recordRoles()
         elseif event == "PLAYER_LOGOUT" then
             if current then
                 current.durability = current.durability or {}
@@ -514,6 +561,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             onQuestTurnedIn((...))
         elseif event == "ENCOUNTER_END" then
             onEncounterEnd(...)
+            recordRoles()
         elseif event == "PLAYER_TARGET_CHANGED" then
             learn("target")
         elseif event == "UPDATE_MOUSEOVER_UNIT" then

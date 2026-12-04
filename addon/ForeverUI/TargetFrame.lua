@@ -744,7 +744,61 @@ local function applyPartyMember(frame)
             if not (InCombatLockdown and InCombatLockdown()) then alignBars(name, health, power) end
         end)
     end
-    frame.fuiPartySkin = { body = body, portrait = rim }
+    frame.fuiPartySkin = { body = body, portrait = rim, role = ns.PartyRoleBadge(frame, portrait) }
+    ns.UpdatePartyRoles()
+end
+
+-- 2026-12-04 ("re add dps, tank, healer icons on top of these for
+-- dungeons/raids"): the portraits-only party frames fade the game's own role
+-- icon with the bars, so each portrait gets its own badge on the ring's top
+-- left. Only inside a dungeon or raid, and only once the member has a role.
+local ROLE_ICONS = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+local ROLE_COORDS = {
+    TANK = { 0, 19 / 64, 22 / 64, 41 / 64 },
+    HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 },
+    DAMAGER = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 },
+}
+local roleBadges = {}
+
+function ns.PartyRoleBadge(frame, portrait)
+    local badge = frame:CreateTexture(nil, "OVERLAY", nil, 3)
+    badge:SetTexture(ROLE_ICONS)
+    badge:SetSize(18, 18)
+    badge:SetPoint("CENTER", portrait, "TOPLEFT", 3, -3)
+    badge:Hide()
+    roleBadges[#roleBadges + 1] = { frame = frame, badge = badge }
+    return badge
+end
+
+local function memberUnit(frame, index)
+    local unit = frame.unit
+    if type(unit) ~= "string" and type(frame.GetAttribute) == "function" then unit = frame:GetAttribute("unit") end
+    return type(unit) == "string" and unit or ("party" .. index)
+end
+
+function ns.UpdatePartyRoles()
+    local inside, kind = false, nil
+    if type(IsInInstance) == "function" then inside, kind = IsInInstance() end
+    local show = inside and (kind == "party" or kind == "raid")
+    local getRole = type(UnitGroupRolesAssigned) == "function" and UnitGroupRolesAssigned or nil
+    for i, entry in ipairs(roleBadges) do
+        local role
+        if show and getRole then
+            local ok, r = pcall(getRole, memberUnit(entry.frame, entry.frame.layoutIndex or i))
+            if ok and not ns.Secret(r) then role = r end
+        end
+        local coords = role and ROLE_COORDS[role]
+        if coords then
+            entry.badge:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            entry.badge:Show()
+        else
+            entry.badge:Hide()
+        end
+    end
+end
+
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ZONE_CHANGED_NEW_AREA" }) do
+    ns.On(event, function() ns.UpdatePartyRoles() end)
 end
 
 function party:Refresh()
@@ -821,6 +875,7 @@ local function portraitOnly(member, saved)
     local keep, path = { [portrait] = true }, {}
     local skin = member.fuiPartySkin
     if skin and skin.portrait then keep[skin.portrait] = true end
+    if skin and skin.role then keep[skin.role] = true end
     -- Frames between the member and its portrait stay, but their other
     -- pieces fade.
     local parent = type(portrait.GetParent) == "function" and portrait:GetParent()

@@ -1,5 +1,9 @@
 # Forever UI continuation
 
+## 2026-12-04 - Role badges on the party portraits (Claude)
+
+User: "re add dps, tank, healer icons on top of these for dungeons/raids". The portraits-only party frames (HealBot mode) faded the game's own role icon with the bars. Each party portrait now gets its own tank/healer/damage badge on the ring's top left (TargetFrame.lua: ns.PartyRoleBadge, ns.UpdatePartyRoles), from UnitGroupRolesAssigned, only inside a dungeon or raid and only when the member has a role. It is kept when the rest of the frame fades. Updates on group, role and zone changes. tests/scenario.lua: three new checks.
+
 ## 2026-12-03 - Party portraits stay with HealBot (Claude)
 
 With HealBot loaded, the game's party frames no longer vanish: each member keeps its portrait and ring, clickable to target, while the bars, name and backdrop fade and the click area shrinks to the portrait (TargetFrame.lua: portraitOnly, restoreParty). Refreshed out of combat on group changes. The option now reads "Party portraits only when HealBot is on" (same setting key, partyHideWithHealBot). CompactPartyFrame has no portraits and is still hidden whole.
