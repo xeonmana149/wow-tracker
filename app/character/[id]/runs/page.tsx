@@ -127,7 +127,7 @@ export default async function PerformancePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; zone?: string; metric?: string }>;
+  searchParams: Promise<{ tab?: string; zone?: string; metric?: string; instance?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -144,7 +144,7 @@ export default async function PerformancePage({
     .from("instance_runs")
     .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
     .order("started_at", { ascending: false })
-    .limit(500);
+    .limit(1000);
   const all = (allRows ?? []) as RunRow[];
   const me = character.name.toLowerCase();
   // The same run logged by several of us counts once, their own copy first
@@ -153,7 +153,14 @@ export default async function PerformancePage({
     (r) => r.character_id === id
   );
   const counts = { raids: mine.filter((r) => isRaid(r)).length, dungeons: mine.filter((r) => !isRaid(r)).length };
-  const runs = mine.filter((r) => isRaid(r) === (tab === "raids"));
+  const inTab = mine.filter((r) => isRaid(r) === (tab === "raids"));
+  // One place's runs (2026-12-04, ?instance= from the Instances run list on
+  // the Performance page)
+  const placeCounts = new Map<string, number>();
+  for (const r of inTab) placeCounts.set(placeName(r.instance), (placeCounts.get(placeName(r.instance)) ?? 0) + 1);
+  const places = [...placeCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const instance = sp.instance && placeCounts.has(sp.instance) ? sp.instance : null;
+  const runs = instance ? inTab.filter((r) => placeName(r.instance) === instance) : inTab;
   const dmg = characterDamage(runs, character.name);
   const dmgByRun = new Map(dmg.runs.map((d) => [d.run.id, d]));
 
@@ -191,6 +198,22 @@ export default async function PerformancePage({
       </nav>
 
       {tab === "raids" && <WclPanel name={character.name} base={base} zoneId={zoneId} metric={metric} />}
+
+      {places.length > 1 ? (
+        <div className="mt-4 flex flex-wrap gap-1 text-xs">
+          {[["", inTab.length] as [string, number], ...places].map(([pl, n]) => (
+            <Link
+              key={pl || "all"}
+              href={pl ? `${base}&instance=${encodeURIComponent(pl)}` : base}
+              className={`rounded border px-2 py-1 ${
+                (pl || null) === instance ? "border-amber-500 bg-amber-900/40 text-amber-200" : "border-neutral-600 text-gray-300 hover:bg-neutral-700"
+              }`}
+            >
+              {pl || "All places"} <span className="text-gray-500">{n}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       {runs.length === 0 ? (
         <section className="mt-4 rounded bg-neutral-800 p-4 text-sm text-gray-400">
