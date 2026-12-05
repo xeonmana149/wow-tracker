@@ -1214,12 +1214,20 @@ export async function applyImport(
   const legacyPoints = parsed.legacyPerks?.points;
   if (before.user_id && legacyPoints && legacyTrees.length > 0) {
     const total = Number(legacyPoints.spent ?? 0) + Number(legacyPoints.unspent ?? 0);
+    // Legacy points only ever grow, and an alt's old saved file (last
+    // logged in weeks ago) still holds the total from back then, so a sync
+    // only raises the account's total (2026-12-05, "why does my legacy
+    // points say 1?": two alts' Nov 23 files said 1, the account has 10)
     if (Number.isFinite(total) && total >= 0) {
-      const { error } = await supabase
-        .from("profiles")
-        .update({ legacy_points: Math.min(LEGACY_CAP, Math.floor(total)) })
-        .eq("id", before.user_id);
-      if (error) console.warn("legacy point sync failed:", error);
+      const { data: prof } = await supabase.from("profiles").select("legacy_points").eq("id", before.user_id).maybeSingle();
+      const next = Math.min(LEGACY_CAP, Math.floor(total));
+      if (next > Number(prof?.legacy_points ?? 0)) {
+        const { error } = await supabase
+          .from("profiles")
+          .update({ legacy_points: next })
+          .eq("id", before.user_id);
+        if (error) console.warn("legacy point sync failed:", error);
+      }
     }
   }
 
