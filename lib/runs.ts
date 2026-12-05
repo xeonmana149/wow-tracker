@@ -1,4 +1,5 @@
 import { hasDungeonGuide } from "./foreverDungeons";
+import { INSTANCE_BY_MAP, isWorldZone } from "./instanceMaps";
 
 // Dungeon and raid runs from the combat log - see sql/instance-runs.sql.
 // The tray app's combatlog.js builds these; /api/runs stores them and the
@@ -32,6 +33,16 @@ export function runKind(instance: string, fallback: "dungeon" | "raid"): "dungeo
 // can say "raid" for a dungeon, so this asks the place again.
 export function isRaid(r: { instance: string; kind: string }): boolean {
   return runKind(placeName(r.instance), r.kind === "raid" ? "raid" : "dungeon") === "raid";
+}
+
+// A run's dungeon by its map id (see instanceMaps.ts): the log can name a
+// dungeon after the zone outside it, and its wings by their own names.
+// `known` is the name other stored runs on that map use, for a map id not
+// in the table that came in under a world zone's name.
+export function instanceName(name: string, mapId: number | null | undefined, known?: string | null): string {
+  if (mapId != null && INSTANCE_BY_MAP[mapId]) return INSTANCE_BY_MAP[mapId];
+  if (isWorldZone(name) && known && !isWorldZone(known)) return known;
+  return PART_OF[name] ?? name;
 }
 
 // The dungeon a zone belongs to, for runs stored before that (2026-12-03)

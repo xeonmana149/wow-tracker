@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { attachGroupSessions } from "../../../lib/runAddon";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
-import { cleanRun } from "../../../lib/runs";
+import { cleanRun, instanceName } from "../../../lib/runs";
+import { isWorldZone } from "../../../lib/instanceMaps";
 
 // Dungeon and raid runs from the tray app (combatlog.js), one row each in
 // instance_runs (sql/instance-runs.sql). A run belongs to whoever logged
@@ -27,6 +28,18 @@ export async function POST(req: NextRequest) {
   const runs = (Array.isArray(body.runs) ? body.runs : []).slice(0, 10).map(cleanRun);
   const { data: characters } = await supabaseAdmin.from("characters").select("id, name").eq("user_id", userId);
   const byName = new Map((characters ?? []).map((c) => [String(c.name).toLowerCase(), c.id as string]));
+
+  // What other runs on a map are called, for a map id instanceMaps.ts
+  // doesn't list yet that came in under a world zone's name
+  const known = new Map<number, string | null>();
+  const knownName = async (mapId: number | null | undefined) => {
+    if (mapId == null || mapId === 0) return null;
+    if (!known.has(mapId)) {
+      const { data } = await supabaseAdmin.from("instance_runs").select("instance").eq("instance_id", mapId).limit(50);
+      known.set(mapId, (data ?? []).map((r) => String(r.instance)).find((n) => !isWorldZone(n)) ?? null);
+    }
+    return known.get(mapId) ?? null;
+  };
 
   const stored: string[] = [];
   const skipped: { key: string; reason: string }[] = [];
@@ -58,7 +71,7 @@ export async function POST(req: NextRequest) {
         run_key: run.key,
         user_id: userId,
         character_id: characterId,
-        instance: run.instance,
+        instance: instanceName(run.instance, run.instanceId, await knownName(run.instanceId)),
         instance_id: run.instanceId,
         difficulty: run.difficulty,
         kind: run.kind,
