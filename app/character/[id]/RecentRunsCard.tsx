@@ -1,3 +1,4 @@
+import LocalTime from "../../LocalTime";
 import Link from "next/link";
 import { formatAmount, formatDuration, type RunRow } from "../../../lib/runs";
 import { roleIn } from "../../../lib/runRole";
@@ -43,7 +44,7 @@ export default function RecentRunsCard({
                     {role ? <RoleIcon role={role} size={18} /> : null}
                     <span className="truncate font-semibold">{r.instance}</span>
                     <span className="ml-2 text-xs text-gray-500">
-                      {new Date(r.started_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      <LocalTime iso={r.started_at} opts={{ month: "short", day: "numeric" }} />
                     </span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-gray-400">

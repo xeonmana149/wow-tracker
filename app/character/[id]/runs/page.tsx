@@ -1,3 +1,4 @@
+import LocalTime from "../../../LocalTime";
 import KindTabs from "../../../runs/KindTabs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
 type Tab = "raids" | "dungeons";
 
 function when(iso: string) {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return <LocalTime iso={iso} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />;
 }
 
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {

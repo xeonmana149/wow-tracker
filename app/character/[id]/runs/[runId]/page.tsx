@@ -1,3 +1,4 @@
+import LocalTime from "../../../../LocalTime";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
@@ -370,7 +371,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         </div>
         <p className="mt-1 text-sm text-gray-400">
           {isRaid(run) ? "Raid" : "Dungeon"} ·{" "}
-          {new Date(run.started_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+          <LocalTime iso={run.started_at} opts={{ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
         </p>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[

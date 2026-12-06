@@ -1,3 +1,4 @@
+import LocalTime from "../LocalTime";
 import KindTabs from "./KindTabs";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
@@ -31,7 +32,7 @@ const MIN_ACTIVE_SECONDS = 60;
 const MIN_HPS = 25;
 
 function when(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return <LocalTime iso={iso} opts={{ month: "short", day: "numeric" }} />;
 }
 
 type Tab = "raids" | "dungeons";
@@ -462,7 +463,7 @@ export default async function PerformancePage({
                   return (
                     <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
                       <td className="whitespace-nowrap p-2 text-gray-400">
-                        {new Date(r.started_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        <LocalTime iso={r.started_at} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
                       </td>
                       <td className="p-2">
                         <Link href={runLink(r)} className="font-semibold hover:underline">
