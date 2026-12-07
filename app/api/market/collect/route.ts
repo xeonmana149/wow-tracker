@@ -12,7 +12,10 @@ import { collectHouse, marketHouses, type CollectResult } from "../../../../lib/
 // Collecting is harmless to repeat, and /api/market already does it for
 // anyone, so this stays callable without a secret unless CRON_SECRET is
 // set, in which case only Vercel's scheduler gets in.
-export const maxDuration = 60;
+// 300 s since the Vercel Pro upgrade (2026-12-07, "improve anything you
+// can improve due to us having the upgraded plan"): 60 s was the old
+// plan's ceiling, and a slow Blizzard download timed this out.
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;

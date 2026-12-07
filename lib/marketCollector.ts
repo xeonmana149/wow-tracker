@@ -140,7 +140,8 @@ async function nameSome(house: number): Promise<number> {
   try {
     const rates = await readRates(house);
     if (!rates) return 0;
-    return await topUpItemInfo(Object.keys(rates.items).map(Number), 120);
+    // 400 a check since the routes got 300 s (was 120 under the 60 s cap)
+    return await topUpItemInfo(Object.keys(rates.items).map(Number), 400);
   } catch {
     return 0;
   }

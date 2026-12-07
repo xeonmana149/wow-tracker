@@ -13,7 +13,10 @@ import { topUpItemInfo } from "../../../lib/marketItems";
 //
 //   /api/market             collect if due, then return every tracked house
 //   /api/market?collect=0   just return what's stored
-export const maxDuration = 60;
+// 300 s since the Vercel Pro upgrade (2026-12-07, "improve anything you
+// can improve due to us having the upgraded plan"): 60 s was the old
+// plan's ceiling, and a slow Blizzard download timed this out.
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const collect = req.nextUrl.searchParams.get("collect") !== "0";
@@ -32,7 +35,7 @@ export async function GET(req: NextRequest) {
   }
 
   // ?names=500 looks up that many missing item names in one go (the
-  // collector otherwise adds ~120 an hour). Only ever fills in public data.
+  // collector otherwise adds up to 400 a check). Only ever fills in public data.
   let named: number | undefined;
   const names = Number(req.nextUrl.searchParams.get("names"));
   if (names > 0) {

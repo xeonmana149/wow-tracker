@@ -7,7 +7,10 @@ import { getArmoryCollections } from "../../../../lib/armory";
 // pages (lib/armory.ts caches those for 3 hours). Characters the armory
 // doesn't know are left out. Keyed by character id.
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// 300 s since the Vercel Pro upgrade (2026-12-07, "improve anything you
+// can improve due to us having the upgraded plan"): 60 s was the old
+// plan's ceiling, and a slow Blizzard download timed this out.
+export const maxDuration = 300;
 
 const AT_ONCE = 4;
 
