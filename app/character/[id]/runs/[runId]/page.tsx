@@ -27,6 +27,8 @@ import { ROLE_LABEL, ROLE_ORDER, groupRoles, type Role } from "../../../../../li
 import { characterAvatarUrl, classIcon } from "../../../../../lib/icons";
 import GameIcon from "../../../../GameIcon";
 import RoleIcon from "../../../../runs/RoleIcon";
+import Script from "next/script";
+import { fixedSpellIcon, spellIconUrls } from "../../../../../lib/spellIcons";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
 // damage taken with per-spell detail, each boss, and every death with what
@@ -180,7 +182,17 @@ function DamageSplit({ spells }: { spells: RunSpell[] }) {
   );
 }
 
-function SpellTable({ spells, total, empty }: { spells: RunSpell[]; total: number; empty?: string }) {
+function SpellIcon({ s, icons }: { s: RunSpell; icons: Map<number, string> }) {
+  const src = (s.id ? icons.get(s.id) : undefined) ?? fixedSpellIcon(s.name);
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={16} height={16} loading="lazy" className="h-4 w-4 shrink-0 rounded-sm border border-black/60" />
+  ) : (
+    <span className="h-4 w-4 shrink-0 rounded-sm border border-neutral-700 bg-neutral-900" />
+  );
+}
+
+function SpellTable({ spells, total, empty, icons }: { spells: RunSpell[]; total: number; empty?: string; icons: Map<number, string> }) {
   if (spells.length === 0) return <p className="p-2 text-xs text-gray-500">{empty ?? "Nothing recorded."}</p>;
   return (
     <table className="w-full text-xs">
@@ -198,13 +210,23 @@ function SpellTable({ spells, total, empty }: { spells: RunSpell[]; total: numbe
         {spells.map((s) => (
           <tr key={s.name} className="border-t border-neutral-700/60">
             <td className="px-2 py-1">
-              {s.id ? (
-                <a href={`https://www.wowhead.com/classic/spell=${s.id}`} data-wowhead={`spell=${s.id}`} className="hover:underline">
-                  {s.name}
-                </a>
-              ) : (
-                s.name
-              )}
+              <span className="flex items-center gap-1.5">
+                <SpellIcon s={s} icons={icons} />
+                {s.id ? (
+                  <a
+                    href={`https://www.wowhead.com/classic/spell=${s.id}`}
+                    data-wowhead={`spell=${s.id}&domain=classic`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate hover:underline"
+                  >
+                    {s.name}
+                  </a>
+                ) : (
+                  <span className="truncate">{s.name}</span>
+                )}
+                {s.pet ? <span className="shrink-0 text-gray-500">({s.pet})</span> : null}
+              </span>
             </td>
             <td className="px-2 py-1 text-right tabular-nums">{formatAmount(s.amount)}</td>
             <td className="px-2 py-1 text-right tabular-nums">{total > 0 ? ((s.amount / total) * 100).toFixed(1) : "0"}%</td>
@@ -231,11 +253,13 @@ function MetricCard({
   group,
   tracked,
   empty,
+  icons,
 }: {
   metric: (typeof METRICS)[number];
   group: RunPlayer[];
   tracked: Map<string, Tracked>;
   empty?: string;
+  icons: Map<number, string>;
 }) {
   const rows = [...group].filter((p) => p[metric.key] > 0).sort((a, b) => b[metric.key] - a[metric.key]);
   const max = rows[0]?.[metric.key] ?? 0;
@@ -278,7 +302,7 @@ function MetricCard({
                     </p>
                   ) : null}
                   {metric.key === "damage" ? <DamageSplit spells={metric.spells(p)} /> : null}
-                  <SpellTable spells={metric.spells(p)} total={value} empty={empty} />
+                  <SpellTable spells={metric.spells(p)} total={value} empty={empty} icons={icons} />
                 </div>
               </details>
             );
@@ -425,6 +449,11 @@ export default async function RunPage({
       })
     : run.data.group;
   const pullHasSpells = !!pull?.players.some((p) => p.damageSpells || p.healingSpells || p.takenFrom);
+  // Icons for every spell either scope can show
+  const spellIds: number[] = [];
+  for (const p of [...run.data.group, ...pulls.flatMap((b) => b.players)])
+    for (const list of [p.damageSpells, p.healingSpells, p.takenFrom]) for (const sp of list ?? []) if (sp.id) spellIds.push(sp.id);
+  const icons = await spellIconUrls(spellIds);
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
 
@@ -577,6 +606,7 @@ export default async function RunPage({
             metric={m}
             group={scopeGroup}
             tracked={tracked}
+            icons={icons}
             empty={pull && !pullHasSpells ? "This run is from before spells were saved for each boss (tray 2.2.85); pick Whole run for them." : undefined}
           />
         ))}
@@ -1064,6 +1094,11 @@ export default async function RunPage({
         rolls, gold, XP and quests from each player&apos;s tracker addon 1.9.25 or newer. Drop chances count kills here
         where someone&apos;s addon was watching.
       </p>
+      {/* Wowhead's hover tooltips for the spell and item links */}
+      <Script id="wh-tooltips-config" strategy="afterInteractive">
+        {`window.whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };`}
+      </Script>
+      <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
     </main>
   );
 }

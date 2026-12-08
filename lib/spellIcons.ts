@@ -1,0 +1,53 @@
+import { wowIconUrl } from "./icons";
+
+// Icons for the spells on a run page (2026-12-08, "make it so the abilities
+// have their correct icon next to it"). The combat log gives spell ids but
+// not icons, so each id's icon name comes from Wowhead's tooltip data
+// (the same JSON its hover tooltips use), cached by Next for a month.
+// Spells Wowhead doesn't know (Forever's own, or a fetch that fails) just
+// get no icon.
+
+const MONTH = 60 * 60 * 24 * 30;
+
+// Swings and shots that the combat log names but gives no useful id
+export const FIXED_SPELL_ICONS: Record<string, string> = {
+  melee: "inv_sword_04",
+  "auto shot": "ability_whirlwind",
+  shoot: "ability_shootwand",
+  throw: "ability_throw",
+  falling: "ability_rogue_quickrecovery",
+  lava: "spell_fire_volcano",
+  drowning: "spell_shadow_demonbreath",
+  fatigue: "spell_nature_sleep",
+  fire: "spell_fire_fire",
+};
+
+async function iconFor(id: number): Promise<string | null> {
+  try {
+    const res = await fetch(`https://nether.wowhead.com/classic/tooltip/spell/${id}`, { next: { revalidate: MONTH } });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { icon?: unknown };
+    return typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon) ? j.icon.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+// id -> icon URL for every id Wowhead knows, a few requests at a time
+export async function spellIconUrls(ids: Iterable<number>, max = 200): Promise<Map<number, string>> {
+  const list = [...new Set([...ids].filter((n) => Number.isInteger(n) && n > 0))].slice(0, max);
+  const out = new Map<number, string>();
+  for (let i = 0; i < list.length; i += 16) {
+    const batch = list.slice(i, i + 16);
+    const icons = await Promise.all(batch.map(iconFor));
+    batch.forEach((id, k) => {
+      if (icons[k]) out.set(id, wowIconUrl(icons[k]!));
+    });
+  }
+  return out;
+}
+
+export function fixedSpellIcon(name: string): string | null {
+  const icon = FIXED_SPELL_ICONS[name.toLowerCase()];
+  return icon ? wowIconUrl(icon) : null;
+}

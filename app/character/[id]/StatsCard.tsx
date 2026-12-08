@@ -175,7 +175,7 @@ export default function StatsCard({
   }
 
   return (
-    <section className="mt-4 max-w-2xl rounded bg-neutral-800 p-4">
+    <section className="rounded bg-neutral-800 p-4">
       <div className="flex items-center justify-between">
         <h2 className="font-bold">Stats</h2>
         {isOwner && !editing && (

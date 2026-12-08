@@ -13,6 +13,7 @@ import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../
 import { bossRecords, dangerousBosses } from "../../lib/runRecords";
 import BossPortrait from "./BossPortrait";
 import WclBoard from "./WclBoard";
+import RowLink from "./RowLink";
 import { RAID_ZONES } from "../../lib/warcraftLogs";
 
 // Performance (2026-12-03; was Instance Runs, "rename the instance runs
@@ -461,7 +462,7 @@ export default async function PerformancePage({
                   // Top damage among our characters in the group
                   const top = r.data.group.find((p) => p.name && byName.has(p.name.toLowerCase()));
                   return (
-                    <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
+                    <RowLink key={r.id} href={runLink(r)} className="border-t border-neutral-700 hover:bg-neutral-700/40">
                       <td className="whitespace-nowrap p-2 text-gray-400">
                         <LocalTime iso={r.started_at} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
                       </td>
@@ -520,13 +521,23 @@ export default async function PerformancePage({
                       <td className="p-2 text-gray-300">
                         {top ? (
                           <>
-                            <span style={{ color: colorOf(top.name) }}>{top.name}</span> · {formatAmount(top.damage)}
+                            {(() => {
+                              const tc = byName.get(top.name.toLowerCase());
+                              return tc ? (
+                                <Link href={`/character/${tc.id}`} className="hover:underline" style={{ color: colorOf(top.name) }}>
+                                  {top.name}
+                                </Link>
+                              ) : (
+                                <span style={{ color: colorOf(top.name) }}>{top.name}</span>
+                              );
+                            })()}{" "}
+                            · {formatAmount(top.damage)}
                           </>
                         ) : (
                           "–"
                         )}
                       </td>
-                    </tr>
+                    </RowLink>
                   );
                 })}
               </tbody>

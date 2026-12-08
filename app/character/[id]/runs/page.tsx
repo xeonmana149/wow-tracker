@@ -1,6 +1,7 @@
 import LocalTime from "../../../LocalTime";
 import KindTabs from "../../../runs/KindTabs";
 import Link from "next/link";
+import RowLink from "../../../runs/RowLink";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, type RunRow } from "../../../../lib/runs";
@@ -287,7 +288,7 @@ export default async function PerformancePage({
                   const d = dmgByRun.get(r.id);
                   const role = roleIn(r, character.name, character.class);
                   return (
-                    <tr key={r.id} className="border-t border-neutral-700 hover:bg-neutral-700/40">
+                    <RowLink key={r.id} href={`/character/${r.character_id}/runs/${r.id}`} className="border-t border-neutral-700 hover:bg-neutral-700/40">
                       <td className="p-2 whitespace-nowrap text-gray-400">{when(r.started_at)}</td>
                       <td className="p-2">{role ? <RoleIcon role={role} size={20} /> : <span className="text-gray-600">–</span>}</td>
                       <td className="p-2">
@@ -313,7 +314,7 @@ export default async function PerformancePage({
                           "–"
                         )}
                       </td>
-                    </tr>
+                    </RowLink>
                   );
                 })}
               </tbody>

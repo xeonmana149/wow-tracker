@@ -85,7 +85,7 @@ export default function DungeonsCard({ stats }: { stats: StatRow[] }) {
             </p>
           )}
           {cleared.length > 0 && (
-            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm sm:grid-cols-[1fr_auto_1fr_auto]">
               {cleared.map((p) => (
                 <div key={p.place} className="contents">
                   <dt className="text-gray-400">

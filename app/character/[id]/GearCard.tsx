@@ -473,7 +473,7 @@ export default function GearCard({
   }
 
   return (
-    <section className="mt-8 max-w-2xl rounded bg-neutral-800 p-4">
+    <section className="rounded bg-neutral-800 p-4">
       <h2 className="font-bold">Equipped Gear</h2>
 
       <div className="mt-4 flex items-stretch justify-center gap-2 sm:gap-3">

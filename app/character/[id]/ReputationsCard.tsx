@@ -85,7 +85,7 @@ export default function ReputationsCard({
   return (
     <section className="rounded bg-neutral-800 p-4">
       <h2 className="font-bold">Reputation</h2>
-      <div className="mt-2 flex flex-col gap-3">
+      <div className="mt-2 gap-x-8 md:columns-2 xl:columns-3 [&>div]:mb-3">
         {[...groups.entries()]
           .filter(([, reps]) => reps.length > 0)
           .sort((a, b) => Number(a[0] === "Other") - Number(b[0] === "Other"))

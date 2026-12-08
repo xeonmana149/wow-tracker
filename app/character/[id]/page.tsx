@@ -371,84 +371,11 @@ export default async function CharacterPage({
         </details>
       </section>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="dash-col flex flex-col gap-4">
-          <section className="rounded bg-neutral-800 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold">Talents</h2>
-              <Link
-                href={`/character/${character.id}/talents`}
-                className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
-              >
-                Open planner
-              </Link>
-            </div>
-            <p className="mt-2 text-sm text-gray-400">
-              {hasSecondary ? `Primary (${character.main_spec || "not set"}): ` : ""}
-              {sum(perSlot[1])} of {talentBudget} points spent
-              {treeText(perSlot[1])}
-            </p>
-            {hasSecondary && (
-              <p className="mt-1 text-sm text-gray-400">
-                Secondary ({character.off_spec}): {sum(perSlot[2])} of {talentBudget} points spent
-                {treeText(perSlot[2])}
-              </p>
-            )}
-            {hasSecondary && (
-              <p className="mt-2 text-xs text-gray-500">
-                The stats belong to the {activeIsSecondary ? "secondary" : "primary"} spec.
-              </p>
-            )}
-          </section>
-
-          <section className="rounded bg-neutral-800 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold">Legacy</h2>
-              <Link
-                href={`/character/${character.id}/legacy`}
-                className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
-              >
-                Open planner
-              </Link>
-            </div>
-            <p className="mt-2 text-sm text-gray-400">
-              {legacySpent} of {LEGACY_CAP} points spent
-            </p>
-          </section>
-
-          <RacialsCard race={character.race} />
-
-          <ProfessionsCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            professions={professions ?? []}
-          />
-
-          {/* 2026-12-02 ("lay this page out better"): PvP and Loot moved
-              here from the middle column, which ran ~3x longer than the
-              others; Dungeons went right, under the gear. */}
-          <PvpCard
-            honor={character.honor_points ?? null}
-            rank={character.top_pvp_rank ?? null}
-            faction={character.faction ?? null}
-            pvp={(character.pvp ?? null) as PvpData}
-            stats={statisticRows ?? []}
-            armory={armoryPvp}
-          />
-
-          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
-
-          <ImportPanel
-          characterId={character.id}
-          ownerId={character.user_id}
-          professions={professions ?? []}
-          activeSpec={character.active_spec ?? 1}
-          />
-
-
-        </div>
-
-        <div className="dash-col flex flex-col gap-4">
+      {/* 2026-12-08 ("lay this page out better"): wide rows instead of three
+          narrow columns, which squeezed the stats, professions and loot
+          tables and ended at very different heights. The character sheet
+          (gear beside stats) comes first, then runs, then the planners. */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <GearCard
             key={character.id}
             items={[...(gear ?? []), ...armoryExtraSlots(armory)]}
@@ -466,25 +393,6 @@ export default async function CharacterPage({
             renderBox={box}
             renderBackground={armory?.render?.background?.url ?? null}
           />
-
-          <WishlistCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={wishlist ?? []}
-          />
-
-          <PreBisCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={prebis}
-          />
-
-          <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 5)} />
-
-          <DungeonsCard stats={statisticRows ?? []} />
-        </div>
-
-        <div className="dash-col flex flex-col gap-4 lg:col-span-2 xl:col-span-1">
           <StatsCard
             key={`stats-${character.id}`}
             characterId={character.id}
@@ -495,9 +403,101 @@ export default async function CharacterPage({
             race={character.race}
             level={character.level}
           />
+      </div>
 
-          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 10)} />
+          <DungeonsCard stats={statisticRows ?? []} />
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="flex flex-col gap-4">
+            <section className="rounded bg-neutral-800 p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold">Talents</h2>
+                <Link
+                  href={`/character/${character.id}/talents`}
+                  className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+                >
+                  Open planner
+                </Link>
+              </div>
+              <p className="mt-2 text-sm text-gray-400">
+                {hasSecondary ? `Primary (${character.main_spec || "not set"}): ` : ""}
+                {sum(perSlot[1])} of {talentBudget} points spent
+                {treeText(perSlot[1])}
+              </p>
+              {hasSecondary && (
+                <p className="mt-1 text-sm text-gray-400">
+                  Secondary ({character.off_spec}): {sum(perSlot[2])} of {talentBudget} points spent
+                  {treeText(perSlot[2])}
+                </p>
+              )}
+              {hasSecondary && (
+                <p className="mt-2 text-xs text-gray-500">
+                  The stats belong to the {activeIsSecondary ? "secondary" : "primary"} spec.
+                </p>
+              )}
+            </section>
+            <section className="rounded bg-neutral-800 p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold">Legacy</h2>
+                <Link
+                  href={`/character/${character.id}/legacy`}
+                  className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+                >
+                  Open planner
+                </Link>
+              </div>
+              <p className="mt-2 text-sm text-gray-400">
+                {legacySpent} of {LEGACY_CAP} points spent
+              </p>
+            </section>
         </div>
+          <RacialsCard race={character.race} />
+          <ProfessionsCard
+            characterId={character.id}
+            ownerId={character.user_id}
+            professions={professions ?? []}
+          />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <PvpCard
+            honor={character.honor_points ?? null}
+            rank={character.top_pvp_rank ?? null}
+            faction={character.faction ?? null}
+            pvp={(character.pvp ?? null) as PvpData}
+            stats={statisticRows ?? []}
+            armory={armoryPvp}
+          />
+          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
+      </div>
+
+      <div className="mt-4">
+          <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <WishlistCard
+            characterId={character.id}
+            ownerId={character.user_id}
+            items={wishlist ?? []}
+          />
+          <PreBisCard
+            characterId={character.id}
+            ownerId={character.user_id}
+            items={prebis}
+          />
+      </div>
+
+      <div className="mt-4 empty:hidden">
+          <ImportPanel
+          characterId={character.id}
+          ownerId={character.user_id}
+          professions={professions ?? []}
+          activeSpec={character.active_spec ?? 1}
+          />
       </div>
 
       <div className="mt-4">
