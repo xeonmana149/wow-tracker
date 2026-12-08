@@ -15,7 +15,7 @@ import { deriveStats, type GearRow, type TalentRow } from "../../../lib/derivedS
 import ProgressBars from "../../ProgressBars";
 import NextList from "../../NextList";
 import ImportPanel from "./ImportPanel";
-import { bisListsForClass, defaultBisKey } from "../../../lib/bis";
+import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
 import PreBisCard from "./PreBisCard";
@@ -489,8 +489,8 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             items={prebis}
-            lists={bisListsForClass(character.class)}
-            defaultKey={defaultBisKey(character.class, character.main_spec, perSlot[1])}
+            sets={prebuiltSetsForClass(character.class)}
+            suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
             equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
           />
       </div>

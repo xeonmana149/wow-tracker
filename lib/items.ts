@@ -24,7 +24,7 @@ import { blizzardGet } from "./blizzard";
 export const ITEM_NAMESPACE = "static-classic1x-us";
 export const ITEM_REGION = "us";
 
-export type ItemSource = "classic_api" | "auto_new" | "manual";
+export type ItemSource = "classic_api" | "auto_new" | "manual" | "wowhead";
 
 // Blizzard's classic database is a straight pull of the real game's data,
 // including a scattering of internal-only rows that were never meant to be

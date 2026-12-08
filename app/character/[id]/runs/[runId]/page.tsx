@@ -195,6 +195,7 @@ function SpellIcon({ s, icons }: { s: RunSpell; icons: Map<number, string> }) {
 function SpellTable({ spells, total, empty, icons }: { spells: RunSpell[]; total: number; empty?: string; icons: Map<number, string> }) {
   if (spells.length === 0) return <p className="p-2 text-xs text-gray-500">{empty ?? "Nothing recorded."}</p>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-xs">
       <thead className="text-left text-gray-500">
         <tr>
@@ -237,6 +238,7 @@ function SpellTable({ spells, total, empty, icons }: { spells: RunSpell[]; total
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -281,17 +283,29 @@ function MetricCard({
             const rate = metric.perSec(p);
             return (
               <details key={p.name} className="group rounded bg-neutral-900/40">
-                <summary className="relative cursor-pointer list-none overflow-hidden rounded px-2 py-1.5 text-sm">
+                <summary
+                  className="relative cursor-pointer list-none overflow-hidden rounded px-2 py-1.5 text-sm ring-amber-400/50 hover:ring-1 group-open:ring-1"
+                  title={`Show ${p.name}'s ${metric.key === "taken" ? "damage taken by source" : "spell breakdown"}`}
+                >
                   <span
                     className="absolute inset-y-0 left-0 opacity-25"
                     style={{ width: `${max > 0 ? (value / max) * 100 : 0}%`, background: color }}
                   />
                   <span className="relative flex items-center justify-between gap-2">
                     <NameCell p={p} tracked={tracked} />
-                    <span className="tabular-nums text-gray-200">
+                    <span className="ml-auto whitespace-nowrap tabular-nums text-gray-200">
                       {formatAmount(value)}
                       {rate != null ? <span className="ml-2 text-gray-400">{formatAmount(rate)} {metric.rate}</span> : null}
                       <span className="ml-2 text-gray-500">{total > 0 ? Math.round((value / total) * 100) : 0}%</span>
+                    </span>
+                    {/* 2026-12-08 ("make it more obvious you can click this"):
+                        a Spells button that turns into Hide when open */}
+                    <span className="flex shrink-0 items-center gap-1 rounded border border-amber-500/40 bg-black/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200 group-hover:border-amber-300 group-hover:text-amber-100 group-open:bg-amber-500/25">
+                      <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open:rotate-180" aria-hidden="true">
+                        <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span className="group-open:hidden">{metric.key === "taken" ? "Sources" : "Spells"}</span>
+                      <span className="hidden group-open:inline">Hide</span>
                     </span>
                   </span>
                 </summary>

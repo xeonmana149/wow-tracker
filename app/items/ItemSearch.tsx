@@ -54,6 +54,9 @@ type ItemResult = {
   icon: number | null;
   icon_name: string | null;
   verified: boolean;
+  // "wowhead" when scripts/refresh-items-wowhead.mts filled it from
+  // Wowhead's Forever data (2026-12-08)
+  source?: string | null;
   tooltip: string[] | null;
 };
 
@@ -158,7 +161,9 @@ function computeItemDisplay(
   // badge does.
   const note = item.verified
     ? "Confirmed in Forever - seen on a real character"
-    : tooltipLines.length > 0
+    : item.source === "wowhead"
+      ? "From Wowhead's Forever database - not yet seen on a character here"
+      : tooltipLines.length > 0
       ? "Unconfirmed - based on Blizzard's classic database, may differ in Forever"
       : "No data captured yet - needs manual entry";
 
@@ -389,7 +394,16 @@ function Pagination({
   );
 }
 
-function Badge({ verified }: { verified: boolean }) {
+function Badge({ verified, source }: { verified: boolean; source?: string | null }) {
+  if (!verified && source === "wowhead")
+    return (
+      <span
+        title="From Wowhead's Forever database - not yet seen on a character here"
+        className="shrink-0 rounded bg-blue-500/10 px-1 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-blue-300"
+      >
+        Forever data
+      </span>
+    );
   return verified ? (
     <span
       title="Confirmed in Forever - seen on a real character"
@@ -508,7 +522,7 @@ function ItemRow({
           <span className="text-sm font-semibold leading-tight" style={{ color: d.color }}>
             {item.name}
           </span>
-          <Badge verified={item.verified} />
+          <Badge verified={item.verified} source={item.source} />
         </div>
 
         <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xs">
@@ -584,7 +598,7 @@ function ItemRow({
             qualityColor={item.quality_color}
             lines={tooltipLinesWithCrafters}
             note={d.note}
-            noteClassName={item.verified ? "text-[#1eff00]" : "text-yellow-400"}
+            noteClassName={item.verified ? "text-[#1eff00]" : item.source === "wowhead" ? "text-blue-300" : "text-yellow-400"}
             lineColor={d.tooltipLineColor}
             characterNote={d.characterNote}
             beforeNote={derivedReagents ? <ReagentsRow reagents={derivedReagents} /> : undefined}
@@ -677,7 +691,7 @@ function ItemInspector({
         qualityColor={item.quality_color}
         lines={tooltipLinesWithCrafters}
         note={d.note}
-        noteClassName={item.verified ? "text-[#1eff00]" : "text-yellow-400"}
+        noteClassName={item.verified ? "text-[#1eff00]" : item.source === "wowhead" ? "text-blue-300" : "text-yellow-400"}
         lineColor={d.tooltipLineColor}
         characterNote={d.characterNote}
         beforeNote={derivedReagents ? <ReagentsRow reagents={derivedReagents} /> : undefined}

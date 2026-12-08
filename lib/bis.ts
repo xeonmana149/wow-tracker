@@ -1,45 +1,67 @@
-import data from "./bisLists.json";
-import type { BisSlot, BisSpec } from "./bisSlots";
-export type { BisItem, BisSlot, BisSpec } from "./bisSlots";
+import cwf from "./bisLists.json";
+import type { PrebuiltItem, PrebuiltSet } from "./bisSlots";
+export type { PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
 
-// The level-60 pre-BiS lists from classicwowforever.com (imported by
-// scripts/import-bis-lists.mjs), used as the base of each character's
-// Pre-BiS card (2026-12-08). The character's own Pre-BiS picks replace the
-// list's pick for that slot.
+// Pre-built Pre-BiS sets a character can choose on their Pre-BiS card
+// (2026-12-08, "this website is like a pre-built set you can just choose
+// if you want and I will have other pre-built sets added eventually too").
+//
+// To add another source: import its data here, turn each of its lists
+// into a PrebuiltSet (slot names as in GEAR_SLOTS, lib/bisSlots.ts) and add
+// it to SOURCES with the class it's for.
 
-type Raw = { source: string; fetched: string; specs: Record<string, { title: string; url: string; slots: BisSlot[] }> };
-const RAW = data as Raw;
-export const BIS_SOURCE = RAW.source;
+type CwfItem = { id: number; name: string; icon: string | null; note?: string };
+type CwfSlot = CwfItem & { slot: string; color: string | null; alts: CwfItem[] };
+type CwfData = { source: string; fetched: string; specs: Record<string, { title: string; url: string; slots: CwfSlot[] }> };
 
-const slug = (s: string) => s.toLowerCase().trim().replace(/\s+/g, "-");
+// classicwowforever.com's slot names -> the gear card's
+const CWF_SLOTS: Record<string, string> = {
+  Shoulder: "Shoulders",
+  Wrist: "Wrists",
+  "Main hand": "Main Hand",
+  "Off hand": "Off Hand",
+  Ranged: "Ranged / Relic",
+};
 
-// Every list for a class, e.g. "Shaman" -> Elemental, Enhancement, Restoration
-export function bisListsForClass(cls: string | null | undefined): BisSpec[] {
-  if (!cls) return [];
-  const suffix = `-${slug(cls)}`;
-  return Object.entries(RAW.specs)
-    .filter(([key]) => key.endsWith(suffix))
-    .map(([key, v]) => ({
-      key,
-      spec: key
-        .slice(0, -suffix.length)
-        .split("-")
-        .map((w) => w[0].toUpperCase() + w.slice(1))
-        .join(" "),
-      ...v,
-    }));
+const title = (s: string) =>
+  s
+    .split("-")
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
+
+// classicwowforever.com's level-60 lists (scripts/import-bis-lists.mjs)
+function cwfSets(): { cls: string; set: PrebuiltSet }[] {
+  const data = cwf as CwfData;
+  return Object.entries(data.specs).map(([key, spec]) => {
+    const cls = title(key.slice(key.lastIndexOf("-") + 1));
+    const item = (i: CwfItem, color?: string | null): PrebuiltItem => ({ id: i.id, name: i.name, icon: i.icon, ...(color ? { color } : {}), ...(i.note ? { note: i.note } : {}) });
+    return {
+      cls,
+      set: {
+        id: `cwf:${key}`,
+        name: title(key.slice(0, key.lastIndexOf("-"))),
+        source: "classicwowforever.com",
+        url: spec.url,
+        slots: spec.slots.map((s) => ({ slot: CWF_SLOTS[s.slot] ?? s.slot, pick: item(s, s.color), alts: s.alts.map((a) => item(a)) })),
+      },
+    };
+  });
 }
 
-// Which of the class's lists to start on: the main spec when it's set,
-// else the talent tree with the most points
-export function defaultBisKey(
-  cls: string | null | undefined,
-  mainSpec: string | null | undefined,
-  talentPoints: Record<string, number> = {}
-): string | null {
-  const lists = bisListsForClass(cls);
-  if (!lists.length) return null;
-  const byName = (name: string | null | undefined) => (name ? lists.find((l) => l.spec.toLowerCase() === name.toLowerCase().trim()) : undefined);
+const SOURCES = [cwfSets];
+let all: { cls: string; set: PrebuiltSet }[] | null = null;
+
+export function prebuiltSetsForClass(cls: string | null | undefined): PrebuiltSet[] {
+  if (!cls) return [];
+  all ??= SOURCES.flatMap((f) => f());
+  return all.filter((s) => s.cls.toLowerCase() === cls.toLowerCase()).map((s) => s.set);
+}
+
+// The set to suggest first: the main spec's, else the talent tree with the
+// most points
+export function suggestedSetId(sets: PrebuiltSet[], mainSpec: string | null | undefined, talentPoints: Record<string, number> = {}): string | null {
+  if (!sets.length) return null;
+  const byName = (name: string | null | undefined) => (name ? sets.find((s) => s.name.toLowerCase() === name.toLowerCase().trim()) : undefined);
   const top = Object.entries(talentPoints).sort((a, b) => b[1] - a[1])[0];
-  return (byName(mainSpec) ?? (top && top[1] > 0 ? byName(top[0]) : undefined) ?? lists[0]).key;
+  return (byName(mainSpec) ?? (top && top[1] > 0 ? byName(top[0]) : undefined) ?? sets[0]).id;
 }

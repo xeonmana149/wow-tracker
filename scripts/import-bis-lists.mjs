@@ -6,6 +6,11 @@
 //
 //   node scripts/import-bis-lists.mjs
 //
+// It then adds any list item the site's items table doesn't have yet
+// (Forever's own items, mostly), from Wowhead's Forever tooltip data, so a
+// pre-built set can be put on a character's Pre-BiS list in full. Those
+// rows are unverified, like any item the site hasn't seen in game.
+//
 // Each spec page shows a paper doll: one "armory-slot" link per slot (the
 // pick) followed by an "bdl-alts" list of the next best items.
 
@@ -89,3 +94,66 @@ for (const link of links) {
 const out = { source: `${BASE}/bis-list/`, fetched: new Date().toISOString().slice(0, 10), specs };
 fs.writeFileSync(path.join(ROOT, "lib", "bisLists.json"), JSON.stringify(out, null, 1) + "\n");
 console.log(`Wrote ${Object.keys(specs).length} specs to lib/bisLists.json`);
+
+// ---- items the database doesn't have yet ----
+const { createClient } = await import("@supabase/supabase-js");
+const env = Object.fromEntries(
+  fs
+    .readFileSync(path.join(ROOT, ".env.local"), "utf8")
+    .split(/\r?\n/)
+    .filter((l) => l.includes("=") && !l.trim().startsWith("#"))
+    .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim().replace(/^"|"$/g, "")])
+);
+const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const wanted = new Map();
+for (const spec of Object.values(specs))
+  for (const s of spec.slots) for (const i of [s, ...s.alts]) if (!wanted.has(i.id)) wanted.set(i.id, i);
+const ids = [...wanted.keys()];
+const have = new Set();
+for (let i = 0; i < ids.length; i += 200) {
+  const { data, error } = await db.from("items").select("id").in("id", ids.slice(i, i + 200));
+  if (error) throw new Error(error.message);
+  for (const r of data ?? []) have.add(r.id);
+}
+const missing = ids.filter((id) => !have.has(id));
+console.log(`${missing.length} list items missing from the items table`);
+
+const QUALITIES = ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"];
+const COLORS = { POOR: "9d9d9d", COMMON: "ffffff", UNCOMMON: "1eff00", RARE: "0070dd", EPIC: "a335ee", LEGENDARY: "ff8000" };
+const SLOT_TYPES = {
+  Head: "HEAD", Neck: "NECK", Shoulder: "SHOULDER", Back: "CLOAK", Chest: "CHEST", Wrist: "WRIST", Hands: "HAND",
+  Waist: "WAIST", Legs: "LEGS", Feet: "FEET", Finger: "FINGER", Trinket: "TRINKET", "One-Hand": "WEAPON",
+  "Two-Hand": "TWOHWEAPON", "Main Hand": "WEAPONMAINHAND", "Off Hand": "WEAPONOFFHAND", "Held In Off-hand": "HOLDABLE",
+  Ranged: "RANGED", Thrown: "THROWN", Relic: "RELIC",
+};
+const rows = [];
+for (const id of missing) {
+  try {
+    const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`, { headers: { "user-agent": UA } });
+    const j = res.ok ? await res.json() : {};
+    const name = j.name || wanted.get(id).name;
+    const quality = QUALITIES[j.quality] ?? null;
+    const tip = String(j.tooltip ?? "");
+    const slotText = (tip.match(/<td>([A-Za-z -]+)<\/td><th>/) ?? [])[1];
+    let inv = SLOT_TYPES[slotText] ?? null;
+    if (inv === "WEAPONOFFHAND" && /Shield/.test(tip)) inv = "SHIELD";
+    if (inv === "RANGED" && />Wand</.test(tip)) inv = "RANGEDRIGHT";
+    const req = Number((tip.match(/Requires Level (?:<!--rlvl-->)?(\d+)/) ?? [])[1]) || null;
+    const ilvl = Number((tip.match(/Item Level (?:<!--ilvl-->)?(\d+)/) ?? [])[1]) || null;
+    rows.push({
+      id, name, quality, quality_color: quality ? COLORS[quality] : null, inventory_type: inv,
+      level: ilvl, required_level: req, required_level_scanned: false,
+      icon_name: (j.icon || wanted.get(id).icon || null)?.toLowerCase() ?? null,
+      source: "auto_new", verified: false, hidden: false,
+    });
+  } catch (e) {
+    console.warn(`item ${id}: ${e.message}`);
+  }
+  await sleep(150);
+}
+if (rows.length) {
+  // ignoreDuplicates: never overwrite a row that appeared meanwhile
+  const { error } = await db.from("items").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
+}
+console.log(`Added ${rows.length} items`);

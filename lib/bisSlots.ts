@@ -1,21 +1,64 @@
-// Types and slot names for the pre-BiS lists (lib/bis.ts), kept apart from
-// the list data so client components can use them without bundling it.
+// Types and slot names for Pre-BiS lists and pre-built sets (lib/bis.ts),
+// kept apart from the set data so client components can use them without
+// bundling it.
 
-export type BisItem = { id: number; name: string; icon: string | null; note?: string };
-export type BisSlot = BisItem & { slot: string; color: string | null; alts: BisItem[] };
-export type BisSpec = { key: string; spec: string; title: string; url: string; slots: BisSlot[] };
-
-// The list's slot names -> the gear card's (equipped_gear.slot)
-export const BIS_GEAR_SLOTS: Record<string, string[]> = {
-  Shoulder: ["Shoulders"],
-  Wrist: ["Wrists"],
-  "Ring 1": ["Ring 1", "Ring 2"],
-  "Ring 2": ["Ring 1", "Ring 2"],
-  "Trinket 1": ["Trinket 1", "Trinket 2"],
-  "Trinket 2": ["Trinket 1", "Trinket 2"],
-  "Main hand": ["Main Hand"],
-  "Off hand": ["Off Hand"],
-  Ranged: ["Ranged / Relic"],
+export type PrebuiltItem = { id: number; name: string; icon: string | null; color?: string | null; note?: string };
+// One slot of a pre-built set: the pick, then the next best in order
+export type PrebuiltSlot = { slot: string; pick: PrebuiltItem; alts: PrebuiltItem[] };
+export type PrebuiltSet = {
+  id: string; // unique across sources, e.g. "cwf:enhancement-shaman"
+  name: string; // "Enhancement"
+  source: string; // "classicwowforever.com"
+  url: string | null;
+  slots: PrebuiltSlot[];
 };
-export const gearSlotsFor = (bisSlot: string) => BIS_GEAR_SLOTS[bisSlot] ?? [bisSlot];
 
+// The gear card's slots (equipped_gear.slot and character_prebis.slot), in
+// the order the Pre-BiS card lists them
+export const GEAR_SLOTS = [
+  "Head",
+  "Neck",
+  "Shoulders",
+  "Back",
+  "Chest",
+  "Wrists",
+  "Hands",
+  "Waist",
+  "Legs",
+  "Feet",
+  "Ring 1",
+  "Ring 2",
+  "Trinket 1",
+  "Trinket 2",
+  "Main Hand",
+  "Off Hand",
+  "Ranged / Relic",
+] as const;
+
+// Rings and trinkets can be worn in either of their two slots
+export function sameKindSlots(slot: string): string[] {
+  if (slot.startsWith("Ring")) return ["Ring 1", "Ring 2"];
+  if (slot.startsWith("Trinket")) return ["Trinket 1", "Trinket 2"];
+  return [slot];
+}
+
+// items.inventory_type values that fit each slot (for the item search)
+export const SLOT_INVENTORY: Record<string, string[]> = {
+  Head: ["HEAD"],
+  Neck: ["NECK"],
+  Shoulders: ["SHOULDER"],
+  Back: ["CLOAK"],
+  Chest: ["CHEST", "ROBE"],
+  Wrists: ["WRIST"],
+  Hands: ["HAND"],
+  Waist: ["WAIST"],
+  Legs: ["LEGS"],
+  Feet: ["FEET"],
+  "Ring 1": ["FINGER"],
+  "Ring 2": ["FINGER"],
+  "Trinket 1": ["TRINKET"],
+  "Trinket 2": ["TRINKET"],
+  "Main Hand": ["WEAPON", "TWOHWEAPON", "WEAPONMAINHAND"],
+  "Off Hand": ["WEAPON", "WEAPONOFFHAND", "SHIELD", "HOLDABLE"],
+  "Ranged / Relic": ["RANGED", "RANGEDRIGHT", "THROWN", "RELIC"],
+};
