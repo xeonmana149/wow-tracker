@@ -1,0 +1,2040 @@
+{
+ "source": "Wowhead",
+ "fetched": "2026-12-08",
+ "sets": {
+  "retribution-paladin-6set": {
+   "cls": "Paladin",
+   "name": "Retribution (6-set Soulforge)",
+   "url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/bis-gear",
+   "slots": [
+    {
+     "slot": "Head",
+     "pick": {
+      "id": 12640,
+      "name": "Lionheart Helm",
+      "icon": "inv_helmet_36",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 250599,
+       "name": "Stalwart Helm",
+       "icon": "inv_helmet_22",
+       "note": "Near BiS"
+      },
+      {
+       "id": 226976,
+       "name": "Soulforge Greathelm",
+       "icon": "inv_helmet_08",
+       "note": "Great - Set"
+      },
+      {
+       "id": 252605,
+       "name": "Black Dragonscale Helm",
+       "icon": "inv_helmet_09",
+       "note": "Great"
+      },
+      {
+       "id": 13404,
+       "name": "Mask of the Unforgiven",
+       "icon": "inv_misc_bandana_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 252604,
+       "name": "Blue Dragonscale Helm",
+       "icon": "inv_helmet_09",
+       "note": "Great"
+      },
+      {
+       "id": 284086,
+       "name": "Scarlet Executioner's Guise",
+       "icon": "inv_helmet_41",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22411,
+       "name": "Helm of the Executioner",
+       "icon": "inv_helmet_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 12587,
+       "name": "Eye of Rend",
+       "icon": "inv_helmet_46",
+       "note": "Good"
+      },
+      {
+       "id": 279253,
+       "name": "Outlaw's Collar",
+       "icon": "inv_misc_bandana_03",
+       "note": "Good"
+      },
+      {
+       "id": 22267,
+       "name": "Spellweaver's Turban",
+       "icon": "inv_helmet_62",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Neck",
+     "pick": {
+      "id": 15411,
+      "name": "Mark of Fordring",
+      "icon": "inv_jewelry_talisman_07",
+      "note": "Near BiS"
+     },
+     "alts": [
+      {
+       "id": 22403,
+       "name": "Nacreous Shell Necklace",
+       "icon": "inv_jewelry_necklace_10",
+       "note": "BiS"
+      },
+      {
+       "id": 19491,
+       "name": "Amulet of the Darkmoon",
+       "icon": "inv_jewelry_necklace_14",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22150,
+       "name": "Beads of Ogre Might",
+       "icon": "inv_jewelry_amulet_05",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 14558,
+       "name": "Lady Maye's Pendant",
+       "icon": "inv_jewelry_necklace_08",
+       "note": "Great"
+      },
+      {
+       "id": 12929,
+       "name": "Emberfury Talisman",
+       "icon": "inv_jewelry_necklace_05",
+       "note": "Great"
+      },
+      {
+       "id": 18317,
+       "name": "Tempest Talisman",
+       "icon": "inv_jewelry_necklace_03",
+       "note": "Good"
+      },
+      {
+       "id": 23125,
+       "name": "Chains of the Lich",
+       "icon": "inv_belt_18",
+       "note": "Good"
+      },
+      {
+       "id": 12103,
+       "name": "Star of Mystaria",
+       "icon": "inv_jewelry_talisman_08",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Shoulders",
+     "pick": {
+      "id": 226969,
+      "name": "Soulforge Spaulders",
+      "icon": "inv_shoulder_10",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 20184,
+       "name": "Defiler's Lamellar Spaulders",
+       "icon": "inv_shoulder_01",
+       "note": "Great"
+      },
+      {
+       "id": 20058,
+       "name": "Highlander's Lamellar Spaulders",
+       "icon": "inv_shoulder_01",
+       "note": "Great"
+      },
+      {
+       "id": 271955,
+       "name": "Theramore Pauldrons",
+       "icon": "inv_shoulder_06",
+       "note": "Great"
+      },
+      {
+       "id": 272106,
+       "name": "Darkspear Epaulets",
+       "icon": "inv_shoulder_12",
+       "note": "Great"
+      },
+      {
+       "id": 12927,
+       "name": "Truestrike Shoulders",
+       "icon": "inv_shoulder_10",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 16729,
+       "name": "Lightforge Spaulders",
+       "icon": "inv_shoulder_10",
+       "note": "Great"
+      },
+      {
+       "id": 12082,
+       "name": "Wyrmhide Spaulders",
+       "icon": "inv_shoulder_16",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 275737,
+       "name": "Hermit's Pauldron",
+       "icon": "inv_shoulder_11",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 13374,
+       "name": "Soulstealer Mantle",
+       "icon": "inv_shoulder_02",
+       "note": "Good"
+      },
+      {
+       "id": 14503,
+       "name": "Death's Clutch",
+       "icon": "inv_shoulder_25",
+       "note": "Good"
+      },
+      {
+       "id": 277117,
+       "name": "Savage Gladiator Shoulders",
+       "icon": "inv_shoulder_02",
+       "note": "Good"
+      },
+      {
+       "id": 287022,
+       "name": "Spaulders of Containment",
+       "icon": "inv_shoulder_22",
+       "note": "Good"
+      },
+      {
+       "id": 19050,
+       "name": "Mantle of the Timbermaw",
+       "icon": "inv_shoulder_19",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Back",
+     "pick": {
+      "id": 272411,
+      "name": "Arcanoweave Cloak",
+      "icon": "inv_misc_cape_05",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272414,
+       "name": "Howler's Furs",
+       "icon": "inv_misc_cape_10",
+       "note": "Near BiS"
+      },
+      {
+       "id": 272415,
+       "name": "Stalwart Cloak",
+       "icon": "inv_misc_cape_16",
+       "note": "Great"
+      },
+      {
+       "id": 18496,
+       "name": "Heliotrope Cloak",
+       "icon": "inv_misc_cape_02",
+       "note": "Great"
+      },
+      {
+       "id": 284866,
+       "name": "Windserpent Scaled Cloak",
+       "icon": "inv_misc_cape_17",
+       "note": "Great"
+      },
+      {
+       "id": 13340,
+       "name": "Cape of the Black Baron",
+       "icon": "inv_misc_cape_20",
+       "note": "Great"
+      },
+      {
+       "id": 286994,
+       "name": "Tattered Kirin Tor Cloak",
+       "icon": "inv_misc_cape_05",
+       "note": "Good"
+      },
+      {
+       "id": 18734,
+       "name": "Pale Moon Cloak",
+       "icon": "inv_misc_cape_11",
+       "note": "Good"
+      },
+      {
+       "id": 22337,
+       "name": "Shroud of Domination",
+       "icon": "inv_misc_cape_19",
+       "note": "Good"
+      },
+      {
+       "id": 20068,
+       "name": "Deathguard's Cloak",
+       "icon": "inv_misc_cape_02",
+       "note": "Good"
+      },
+      {
+       "id": 20073,
+       "name": "Cloak of the Honor Guard",
+       "icon": "inv_misc_cape_02",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Chest",
+     "pick": {
+      "id": 226973,
+      "name": "Soulforge Breastplate",
+      "icon": "inv_chest_plate03",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 252484,
+       "name": "Timbermaw Tunic",
+       "icon": "inv_chest_fur",
+       "note": "BiS"
+      },
+      {
+       "id": 252483,
+       "name": "Dawn Armor",
+       "icon": "inv_chest_leather_08",
+       "note": "Near BiS"
+      },
+      {
+       "id": 280057,
+       "name": "Robes of Dark Summons",
+       "icon": "inv_chest_cloth_25",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 280084,
+       "name": "Furbolg Rib Protector",
+       "icon": "inv_chest_leather_06",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 11726,
+       "name": "Savage Gladiator Chain",
+       "icon": "inv_chest_chain_15",
+       "note": "Great"
+      },
+      {
+       "id": 18530,
+       "name": "Ogre Forged Hauberk",
+       "icon": "inv_chest_chain_12",
+       "note": "Great"
+      },
+      {
+       "id": 13944,
+       "name": "Tombstone Breastplate",
+       "icon": "inv_chest_chain_17",
+       "note": "Great"
+      },
+      {
+       "id": 282027,
+       "name": "Scales of the Devourer",
+       "icon": "inv_chest_chain_06",
+       "note": "Good"
+      },
+      {
+       "id": 13168,
+       "name": "Plate of the Shaman King",
+       "icon": "inv_chest_plate13",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Wrists",
+     "pick": {
+      "id": 226970,
+      "name": "Soulforge Bracers",
+      "icon": "inv_bracer_14",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 19578,
+       "name": "Berserker Bracers",
+       "icon": "inv_bracer_06",
+       "note": "Great"
+      },
+      {
+       "id": 19587,
+       "name": "Forest Stalker's Bracers",
+       "icon": "inv_bracer_12",
+       "note": "Great"
+      },
+      {
+       "id": 19595,
+       "name": "Dryad's Wrist Bindings",
+       "icon": "inv_bracer_13",
+       "note": "Great"
+      },
+      {
+       "id": 13400,
+       "name": "Vambraces of the Sadist",
+       "icon": "inv_bracer_17",
+       "note": "Great"
+      },
+      {
+       "id": 280061,
+       "name": "Spike Crested Bracers",
+       "icon": "inv_bracer_08",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 280010,
+       "name": "Gargantuan Wristguards",
+       "icon": "inv_bracer_14",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12966,
+       "name": "Blackmist Armguards",
+       "icon": "inv_bracer_07",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12936,
+       "name": "Battleborn Armbraces",
+       "icon": "inv_bracer_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 13211,
+       "name": "Slashclaw Bracers",
+       "icon": "inv_bracer_07",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Hands",
+     "pick": {
+      "id": 226975,
+      "name": "Soulforge Gauntlets",
+      "icon": "inv_gauntlets_19",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 271940,
+       "name": "Theramore Gauntlets",
+       "icon": "inv_gauntlets_29",
+       "note": "Near BiS"
+      },
+      {
+       "id": 280028,
+       "name": "Heartflame Gauntlets",
+       "icon": "inv_gauntlets_30",
+       "note": "Near BiS"
+      },
+      {
+       "id": 18367,
+       "name": "Gordok's Gauntlets",
+       "icon": "inv_gauntlets_09",
+       "note": "Great"
+      },
+      {
+       "id": 12632,
+       "name": "Storm Gauntlets",
+       "icon": "inv_gauntlets_30",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 14615,
+       "name": "Bloodmail Gauntlets",
+       "icon": "inv_gauntlets_26",
+       "note": "Great"
+      },
+      {
+       "id": 15063,
+       "name": "Devilsaur Gauntlets",
+       "icon": "inv_gauntlets_26",
+       "note": "Good"
+      },
+      {
+       "id": 21278,
+       "name": "Stormshroud Gloves",
+       "icon": "inv_gauntlets_05",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18722,
+       "name": "Death Grips",
+       "icon": "inv_gauntlets_13",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Waist",
+     "pick": {
+      "id": 226971,
+      "name": "Soulforge Belt",
+      "icon": "inv_belt_11",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 18405,
+       "name": "Belt of the Archmage",
+       "icon": "inv_belt_31",
+       "note": "Near BiS"
+      },
+      {
+       "id": 272404,
+       "name": "Vindicator's Belt",
+       "icon": "inv_belt_07",
+       "note": "Near BiS"
+      },
+      {
+       "id": 20042,
+       "name": "Highlander's Lamellar Girdle",
+       "icon": "inv_belt_14",
+       "note": "Great"
+      },
+      {
+       "id": 20177,
+       "name": "Defiler's Lamellar Girdle",
+       "icon": "inv_belt_14",
+       "note": "Great"
+      },
+      {
+       "id": 19044,
+       "name": "Might of the Timbermaw",
+       "icon": "inv_belt_09",
+       "note": "Great"
+      },
+      {
+       "id": 13959,
+       "name": "Omokk's Girth Restrainer",
+       "icon": "inv_belt_13",
+       "note": "Great"
+      },
+      {
+       "id": 18393,
+       "name": "Warpwood Binding",
+       "icon": "inv_belt_34",
+       "note": "Great"
+      },
+      {
+       "id": 287032,
+       "name": "Den Champion's Binding",
+       "icon": "inv_belt_26",
+       "note": "Good"
+      },
+      {
+       "id": 22232,
+       "name": "Marksman's Girdle",
+       "icon": "inv_belt_18",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 16723,
+       "name": "Lightforge Belt",
+       "icon": "inv_belt_11",
+       "note": "Good"
+      },
+      {
+       "id": 13142,
+       "name": "Brigam Girdle",
+       "icon": "inv_belt_33",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Legs",
+     "pick": {
+      "id": 252606,
+      "name": "Pristine Scorpid Leggings",
+      "icon": "inv_pants_mail_36",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 252486,
+       "name": "Ironfeather Leggings",
+       "icon": "inv_pants_leather_26",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22753,
+       "name": "Sentinel's Lamellar Legguards",
+       "icon": "inv_pants_plate_15",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22651,
+       "name": "Outrider's Plate Legguards",
+       "icon": "inv_pants_plate_20",
+       "note": "Great"
+      },
+      {
+       "id": 13498,
+       "name": "Handcrafted Mastersmith Leggings",
+       "icon": "inv_pants_04",
+       "note": "Great"
+      },
+      {
+       "id": 14554,
+       "name": "Cloudkeeper Legplates",
+       "icon": "inv_pants_04",
+       "note": "Great"
+      },
+      {
+       "id": 15065,
+       "name": "Warbear Woolies",
+       "icon": "inv_pants_wolf",
+       "note": "Good"
+      },
+      {
+       "id": 15062,
+       "name": "Devilsaur Leggings",
+       "icon": "inv_pants_wolf",
+       "note": "Good - Set"
+      },
+      {
+       "id": 12963,
+       "name": "Blademaster Leggings",
+       "icon": "inv_pants_06",
+       "note": "Okay"
+      },
+      {
+       "id": 18736,
+       "name": "Plaguehound Leggings",
+       "icon": "inv_pants_12",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Feet",
+     "pick": {
+      "id": 226974,
+      "name": "Soulforge Warboots",
+      "icon": "inv_boots_plate_03",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 287033,
+       "name": "Furbolg Berserker's Boots",
+       "icon": "inv_boots_chain_08",
+       "note": "Near BiS"
+      },
+      {
+       "id": 14616,
+       "name": "Bloodmail Boots",
+       "icon": "inv_boots_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 20049,
+       "name": "Highlander's Lamellar Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great"
+      },
+      {
+       "id": 20181,
+       "name": "Defiler's Lamellar Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great"
+      },
+      {
+       "id": 13967,
+       "name": "Windreaver Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 18692,
+       "name": "Death Knight Sabatons",
+       "icon": "inv_boots_plate_08",
+       "note": "Good"
+      },
+      {
+       "id": 260185,
+       "name": "Hippogryph Hide Boots",
+       "icon": "inv_boots_chain_04",
+       "note": "Good"
+      },
+      {
+       "id": 22231,
+       "name": "Kayser's Boots of Precision",
+       "icon": "inv_boots_cloth_02",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Ring 1",
+     "pick": {
+      "id": 19325,
+      "name": "Don Julio's Band",
+      "icon": "inv_jewelry_ring_35",
+      "note": "BiS - Hit"
+     },
+     "alts": [
+      {
+       "id": 20682,
+       "name": "Elemental Focus Band",
+       "icon": "inv_jewelry_ring_23",
+       "note": "Great"
+      },
+      {
+       "id": 22339,
+       "name": "Rune Band of Wizardry",
+       "icon": "inv_jewelry_ring_35",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22433,
+       "name": "Don Mauricio's Band of Domination",
+       "icon": "inv_jewelry_ring_16",
+       "note": "Great"
+      },
+      {
+       "id": 272408,
+       "name": "Cutthroat's Signet",
+       "icon": "inv_jewelry_ring_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 17713,
+       "name": "Blackstone Ring",
+       "icon": "inv_jewelry_ring_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18500,
+       "name": "Tarnished Elven Ring",
+       "icon": "inv_jewelry_ring_13",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12548,
+       "name": "Magni's Will",
+       "icon": "inv_jewelry_ring_05",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Ring 2",
+     "pick": {
+      "id": 272406,
+      "name": "Channeler's Ring",
+      "icon": "inv_jewelry_ring_24",
+      "note": "BiS - Hit"
+     },
+     "alts": [
+      {
+       "id": 20682,
+       "name": "Elemental Focus Band",
+       "icon": "inv_jewelry_ring_23",
+       "note": "Great"
+      },
+      {
+       "id": 22339,
+       "name": "Rune Band of Wizardry",
+       "icon": "inv_jewelry_ring_35",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22433,
+       "name": "Don Mauricio's Band of Domination",
+       "icon": "inv_jewelry_ring_16",
+       "note": "Great"
+      },
+      {
+       "id": 272408,
+       "name": "Cutthroat's Signet",
+       "icon": "inv_jewelry_ring_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 17713,
+       "name": "Blackstone Ring",
+       "icon": "inv_jewelry_ring_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18500,
+       "name": "Tarnished Elven Ring",
+       "icon": "inv_jewelry_ring_13",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12548,
+       "name": "Magni's Will",
+       "icon": "inv_jewelry_ring_05",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Trinket 1",
+     "pick": {
+      "id": 13965,
+      "name": "Blackhand's Breadth",
+      "icon": "inv_misc_armorkit_09",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272437,
+       "name": "Adaptive Combat Assistant",
+       "icon": "inv_engineering_90_lightningbox",
+       "note": "BiS"
+      },
+      {
+       "id": 19289,
+       "name": "Darkmoon Card: Maelstrom",
+       "icon": "inv_misc_ticket_tarot_maelstrom_01",
+       "note": "BiS"
+      },
+      {
+       "id": 11815,
+       "name": "Hand of Justice",
+       "icon": "inv_jewelry_talisman_01",
+       "note": "BiS"
+      },
+      {
+       "id": 260205,
+       "name": "Highborne Research Tablet",
+       "icon": "inv_misc_stonetablet_10",
+       "note": "Great"
+      },
+      {
+       "id": 13213,
+       "name": "Smolderweb's Eye",
+       "icon": "inv_misc_gem_pearl_01",
+       "note": "Good"
+      },
+      {
+       "id": 19120,
+       "name": "Rune of the Guard Captain",
+       "icon": "inv_misc_rune_07",
+       "note": "Okay"
+      },
+      {
+       "id": 270225,
+       "name": "Jewel of the Guard Captain",
+       "icon": "inv_qiraj_jewelglyphed",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Trinket 2",
+     "pick": {
+      "id": 22321,
+      "name": "Heart of Wyrmthalak",
+      "icon": "inv_misc_gem_bloodstone_01",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272437,
+       "name": "Adaptive Combat Assistant",
+       "icon": "inv_engineering_90_lightningbox",
+       "note": "BiS"
+      },
+      {
+       "id": 19289,
+       "name": "Darkmoon Card: Maelstrom",
+       "icon": "inv_misc_ticket_tarot_maelstrom_01",
+       "note": "BiS"
+      },
+      {
+       "id": 11815,
+       "name": "Hand of Justice",
+       "icon": "inv_jewelry_talisman_01",
+       "note": "BiS"
+      },
+      {
+       "id": 260205,
+       "name": "Highborne Research Tablet",
+       "icon": "inv_misc_stonetablet_10",
+       "note": "Great"
+      },
+      {
+       "id": 13213,
+       "name": "Smolderweb's Eye",
+       "icon": "inv_misc_gem_pearl_01",
+       "note": "Good"
+      },
+      {
+       "id": 19120,
+       "name": "Rune of the Guard Captain",
+       "icon": "inv_misc_rune_07",
+       "note": "Okay"
+      },
+      {
+       "id": 270225,
+       "name": "Jewel of the Guard Captain",
+       "icon": "inv_qiraj_jewelglyphed",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Main Hand",
+     "pick": {
+      "id": 647,
+      "name": "Destiny",
+      "icon": "inv_sword_19",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 9418,
+       "name": "Stoneslayer",
+       "icon": "inv_sword_47",
+       "note": "BiS - Type"
+      },
+      {
+       "id": 12592,
+       "name": "Blackblade of Shahram",
+       "icon": "inv_sword_29",
+       "note": "Near BiS"
+      },
+      {
+       "id": 13285,
+       "name": "The Blackrock Slicer",
+       "icon": "inv_weapon_halberd_11",
+       "note": "Great"
+      },
+      {
+       "id": 12583,
+       "name": "Blackhand Doomsaw",
+       "icon": "inv_weapon_halberd_04",
+       "note": "Great"
+      },
+      {
+       "id": 13348,
+       "name": "Demonshear",
+       "icon": "inv_sword_14",
+       "note": "Great"
+      },
+      {
+       "id": 13393,
+       "name": "Malown's Slam",
+       "icon": "inv_mace_01",
+       "note": "Great"
+      },
+      {
+       "id": 2915,
+       "name": "Taran Icebreaker",
+       "icon": "inv_hammer_02",
+       "note": "Great"
+      },
+      {
+       "id": 19323,
+       "name": "The Unstoppable Force",
+       "icon": "inv_hammer_13",
+       "note": "Great"
+      },
+      {
+       "id": 280056,
+       "name": "Flameslash Crescent",
+       "icon": "inv_weapon_halberd_10",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 1263,
+       "name": "Brain Hacker",
+       "icon": "inv_weapon_halberd_10",
+       "note": "Good"
+      },
+      {
+       "id": 12790,
+       "name": "Arcanite Champion",
+       "icon": "inv_sword_39",
+       "note": "Good"
+      },
+      {
+       "id": 12784,
+       "name": "Arcanite Reaper",
+       "icon": "inv_axe_09",
+       "note": "Good"
+      },
+      {
+       "id": 12796,
+       "name": "Hammer of the Titans",
+       "icon": "inv_hammer_09",
+       "note": "Good"
+      },
+      {
+       "id": 250617,
+       "name": "Stormcarver",
+       "icon": "inv_axe_04",
+       "note": "Good"
+      },
+      {
+       "id": 9449,
+       "name": "Manual Crowd Pummeler",
+       "icon": "inv_mace_14",
+       "note": "Optional"
+      }
+     ]
+    },
+    {
+     "slot": "Ranged / Relic",
+     "pick": {
+      "id": 23203,
+      "name": "Libram of Fervor",
+      "icon": "inv_relics_libramoftruth",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272435,
+       "name": "Libram of Law",
+       "icon": "inv_misc_book_04",
+       "note": "Great"
+      }
+     ]
+    }
+   ]
+  },
+  "retribution-paladin-4set": {
+   "cls": "Paladin",
+   "name": "Retribution (4-set Soulforge)",
+   "url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/bis-gear",
+   "slots": [
+    {
+     "slot": "Head",
+     "pick": {
+      "id": 12640,
+      "name": "Lionheart Helm",
+      "icon": "inv_helmet_36",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 250599,
+       "name": "Stalwart Helm",
+       "icon": "inv_helmet_22",
+       "note": "Near BiS"
+      },
+      {
+       "id": 226976,
+       "name": "Soulforge Greathelm",
+       "icon": "inv_helmet_08",
+       "note": "Great - Set"
+      },
+      {
+       "id": 252605,
+       "name": "Black Dragonscale Helm",
+       "icon": "inv_helmet_09",
+       "note": "Great"
+      },
+      {
+       "id": 13404,
+       "name": "Mask of the Unforgiven",
+       "icon": "inv_misc_bandana_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 252604,
+       "name": "Blue Dragonscale Helm",
+       "icon": "inv_helmet_09",
+       "note": "Great"
+      },
+      {
+       "id": 284086,
+       "name": "Scarlet Executioner's Guise",
+       "icon": "inv_helmet_41",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22411,
+       "name": "Helm of the Executioner",
+       "icon": "inv_helmet_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 12587,
+       "name": "Eye of Rend",
+       "icon": "inv_helmet_46",
+       "note": "Good"
+      },
+      {
+       "id": 279253,
+       "name": "Outlaw's Collar",
+       "icon": "inv_misc_bandana_03",
+       "note": "Good"
+      },
+      {
+       "id": 22267,
+       "name": "Spellweaver's Turban",
+       "icon": "inv_helmet_62",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Neck",
+     "pick": {
+      "id": 15411,
+      "name": "Mark of Fordring",
+      "icon": "inv_jewelry_talisman_07",
+      "note": "Near BiS"
+     },
+     "alts": [
+      {
+       "id": 22403,
+       "name": "Nacreous Shell Necklace",
+       "icon": "inv_jewelry_necklace_10",
+       "note": "BiS"
+      },
+      {
+       "id": 19491,
+       "name": "Amulet of the Darkmoon",
+       "icon": "inv_jewelry_necklace_14",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22150,
+       "name": "Beads of Ogre Might",
+       "icon": "inv_jewelry_amulet_05",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 14558,
+       "name": "Lady Maye's Pendant",
+       "icon": "inv_jewelry_necklace_08",
+       "note": "Great"
+      },
+      {
+       "id": 12929,
+       "name": "Emberfury Talisman",
+       "icon": "inv_jewelry_necklace_05",
+       "note": "Great"
+      },
+      {
+       "id": 18317,
+       "name": "Tempest Talisman",
+       "icon": "inv_jewelry_necklace_03",
+       "note": "Good"
+      },
+      {
+       "id": 23125,
+       "name": "Chains of the Lich",
+       "icon": "inv_belt_18",
+       "note": "Good"
+      },
+      {
+       "id": 12103,
+       "name": "Star of Mystaria",
+       "icon": "inv_jewelry_talisman_08",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Shoulders",
+     "pick": {
+      "id": 226969,
+      "name": "Soulforge Spaulders",
+      "icon": "inv_shoulder_10",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 20184,
+       "name": "Defiler's Lamellar Spaulders",
+       "icon": "inv_shoulder_01",
+       "note": "Great"
+      },
+      {
+       "id": 20058,
+       "name": "Highlander's Lamellar Spaulders",
+       "icon": "inv_shoulder_01",
+       "note": "Great"
+      },
+      {
+       "id": 271955,
+       "name": "Theramore Pauldrons",
+       "icon": "inv_shoulder_06",
+       "note": "Great"
+      },
+      {
+       "id": 272106,
+       "name": "Darkspear Epaulets",
+       "icon": "inv_shoulder_12",
+       "note": "Great"
+      },
+      {
+       "id": 12927,
+       "name": "Truestrike Shoulders",
+       "icon": "inv_shoulder_10",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 16729,
+       "name": "Lightforge Spaulders",
+       "icon": "inv_shoulder_10",
+       "note": "Great"
+      },
+      {
+       "id": 12082,
+       "name": "Wyrmhide Spaulders",
+       "icon": "inv_shoulder_16",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 275737,
+       "name": "Hermit's Pauldron",
+       "icon": "inv_shoulder_11",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 13374,
+       "name": "Soulstealer Mantle",
+       "icon": "inv_shoulder_02",
+       "note": "Good"
+      },
+      {
+       "id": 14503,
+       "name": "Death's Clutch",
+       "icon": "inv_shoulder_25",
+       "note": "Good"
+      },
+      {
+       "id": 277117,
+       "name": "Savage Gladiator Shoulders",
+       "icon": "inv_shoulder_02",
+       "note": "Good"
+      },
+      {
+       "id": 287022,
+       "name": "Spaulders of Containment",
+       "icon": "inv_shoulder_22",
+       "note": "Good"
+      },
+      {
+       "id": 19050,
+       "name": "Mantle of the Timbermaw",
+       "icon": "inv_shoulder_19",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Back",
+     "pick": {
+      "id": 272411,
+      "name": "Arcanoweave Cloak",
+      "icon": "inv_misc_cape_05",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272414,
+       "name": "Howler's Furs",
+       "icon": "inv_misc_cape_10",
+       "note": "Near BiS"
+      },
+      {
+       "id": 272415,
+       "name": "Stalwart Cloak",
+       "icon": "inv_misc_cape_16",
+       "note": "Great"
+      },
+      {
+       "id": 18496,
+       "name": "Heliotrope Cloak",
+       "icon": "inv_misc_cape_02",
+       "note": "Great"
+      },
+      {
+       "id": 284866,
+       "name": "Windserpent Scaled Cloak",
+       "icon": "inv_misc_cape_17",
+       "note": "Great"
+      },
+      {
+       "id": 13340,
+       "name": "Cape of the Black Baron",
+       "icon": "inv_misc_cape_20",
+       "note": "Great"
+      },
+      {
+       "id": 286994,
+       "name": "Tattered Kirin Tor Cloak",
+       "icon": "inv_misc_cape_05",
+       "note": "Good"
+      },
+      {
+       "id": 18734,
+       "name": "Pale Moon Cloak",
+       "icon": "inv_misc_cape_11",
+       "note": "Good"
+      },
+      {
+       "id": 22337,
+       "name": "Shroud of Domination",
+       "icon": "inv_misc_cape_19",
+       "note": "Good"
+      },
+      {
+       "id": 20068,
+       "name": "Deathguard's Cloak",
+       "icon": "inv_misc_cape_02",
+       "note": "Good"
+      },
+      {
+       "id": 20073,
+       "name": "Cloak of the Honor Guard",
+       "icon": "inv_misc_cape_02",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Chest",
+     "pick": {
+      "id": 252484,
+      "name": "Timbermaw Tunic",
+      "icon": "inv_chest_fur",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 226973,
+       "name": "Soulforge Breastplate",
+       "icon": "inv_chest_plate03",
+       "note": "BiS - Set"
+      },
+      {
+       "id": 252483,
+       "name": "Dawn Armor",
+       "icon": "inv_chest_leather_08",
+       "note": "Near BiS"
+      },
+      {
+       "id": 280057,
+       "name": "Robes of Dark Summons",
+       "icon": "inv_chest_cloth_25",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 280084,
+       "name": "Furbolg Rib Protector",
+       "icon": "inv_chest_leather_06",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 11726,
+       "name": "Savage Gladiator Chain",
+       "icon": "inv_chest_chain_15",
+       "note": "Great"
+      },
+      {
+       "id": 18530,
+       "name": "Ogre Forged Hauberk",
+       "icon": "inv_chest_chain_12",
+       "note": "Great"
+      },
+      {
+       "id": 13944,
+       "name": "Tombstone Breastplate",
+       "icon": "inv_chest_chain_17",
+       "note": "Great"
+      },
+      {
+       "id": 282027,
+       "name": "Scales of the Devourer",
+       "icon": "inv_chest_chain_06",
+       "note": "Good"
+      },
+      {
+       "id": 13168,
+       "name": "Plate of the Shaman King",
+       "icon": "inv_chest_plate13",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Wrists",
+     "pick": {
+      "id": 226970,
+      "name": "Soulforge Bracers",
+      "icon": "inv_bracer_14",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 19578,
+       "name": "Berserker Bracers",
+       "icon": "inv_bracer_06",
+       "note": "Great"
+      },
+      {
+       "id": 19587,
+       "name": "Forest Stalker's Bracers",
+       "icon": "inv_bracer_12",
+       "note": "Great"
+      },
+      {
+       "id": 19595,
+       "name": "Dryad's Wrist Bindings",
+       "icon": "inv_bracer_13",
+       "note": "Great"
+      },
+      {
+       "id": 13400,
+       "name": "Vambraces of the Sadist",
+       "icon": "inv_bracer_17",
+       "note": "Great"
+      },
+      {
+       "id": 280061,
+       "name": "Spike Crested Bracers",
+       "icon": "inv_bracer_08",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 280010,
+       "name": "Gargantuan Wristguards",
+       "icon": "inv_bracer_14",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12966,
+       "name": "Blackmist Armguards",
+       "icon": "inv_bracer_07",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12936,
+       "name": "Battleborn Armbraces",
+       "icon": "inv_bracer_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 13211,
+       "name": "Slashclaw Bracers",
+       "icon": "inv_bracer_07",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Hands",
+     "pick": {
+      "id": 226975,
+      "name": "Soulforge Gauntlets",
+      "icon": "inv_gauntlets_19",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 271940,
+       "name": "Theramore Gauntlets",
+       "icon": "inv_gauntlets_29",
+       "note": "Near BiS"
+      },
+      {
+       "id": 280028,
+       "name": "Heartflame Gauntlets",
+       "icon": "inv_gauntlets_30",
+       "note": "Near BiS"
+      },
+      {
+       "id": 18367,
+       "name": "Gordok's Gauntlets",
+       "icon": "inv_gauntlets_09",
+       "note": "Great"
+      },
+      {
+       "id": 12632,
+       "name": "Storm Gauntlets",
+       "icon": "inv_gauntlets_30",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 14615,
+       "name": "Bloodmail Gauntlets",
+       "icon": "inv_gauntlets_26",
+       "note": "Great"
+      },
+      {
+       "id": 15063,
+       "name": "Devilsaur Gauntlets",
+       "icon": "inv_gauntlets_26",
+       "note": "Good"
+      },
+      {
+       "id": 21278,
+       "name": "Stormshroud Gloves",
+       "icon": "inv_gauntlets_05",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18722,
+       "name": "Death Grips",
+       "icon": "inv_gauntlets_13",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Waist",
+     "pick": {
+      "id": 226971,
+      "name": "Soulforge Belt",
+      "icon": "inv_belt_11",
+      "note": "BiS - Set"
+     },
+     "alts": [
+      {
+       "id": 18405,
+       "name": "Belt of the Archmage",
+       "icon": "inv_belt_31",
+       "note": "Near BiS"
+      },
+      {
+       "id": 272404,
+       "name": "Vindicator's Belt",
+       "icon": "inv_belt_07",
+       "note": "Near BiS"
+      },
+      {
+       "id": 20042,
+       "name": "Highlander's Lamellar Girdle",
+       "icon": "inv_belt_14",
+       "note": "Great"
+      },
+      {
+       "id": 20177,
+       "name": "Defiler's Lamellar Girdle",
+       "icon": "inv_belt_14",
+       "note": "Great"
+      },
+      {
+       "id": 19044,
+       "name": "Might of the Timbermaw",
+       "icon": "inv_belt_09",
+       "note": "Great"
+      },
+      {
+       "id": 13959,
+       "name": "Omokk's Girth Restrainer",
+       "icon": "inv_belt_13",
+       "note": "Great"
+      },
+      {
+       "id": 18393,
+       "name": "Warpwood Binding",
+       "icon": "inv_belt_34",
+       "note": "Great"
+      },
+      {
+       "id": 287032,
+       "name": "Den Champion's Binding",
+       "icon": "inv_belt_26",
+       "note": "Good"
+      },
+      {
+       "id": 22232,
+       "name": "Marksman's Girdle",
+       "icon": "inv_belt_18",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 16723,
+       "name": "Lightforge Belt",
+       "icon": "inv_belt_11",
+       "note": "Good"
+      },
+      {
+       "id": 13142,
+       "name": "Brigam Girdle",
+       "icon": "inv_belt_33",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Legs",
+     "pick": {
+      "id": 252606,
+      "name": "Pristine Scorpid Leggings",
+      "icon": "inv_pants_mail_36",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 252486,
+       "name": "Ironfeather Leggings",
+       "icon": "inv_pants_leather_26",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22753,
+       "name": "Sentinel's Lamellar Legguards",
+       "icon": "inv_pants_plate_15",
+       "note": "Near BiS"
+      },
+      {
+       "id": 22651,
+       "name": "Outrider's Plate Legguards",
+       "icon": "inv_pants_plate_20",
+       "note": "Great"
+      },
+      {
+       "id": 13498,
+       "name": "Handcrafted Mastersmith Leggings",
+       "icon": "inv_pants_04",
+       "note": "Great"
+      },
+      {
+       "id": 14554,
+       "name": "Cloudkeeper Legplates",
+       "icon": "inv_pants_04",
+       "note": "Great"
+      },
+      {
+       "id": 15065,
+       "name": "Warbear Woolies",
+       "icon": "inv_pants_wolf",
+       "note": "Good"
+      },
+      {
+       "id": 15062,
+       "name": "Devilsaur Leggings",
+       "icon": "inv_pants_wolf",
+       "note": "Good - Set"
+      },
+      {
+       "id": 12963,
+       "name": "Blademaster Leggings",
+       "icon": "inv_pants_06",
+       "note": "Okay"
+      },
+      {
+       "id": 18736,
+       "name": "Plaguehound Leggings",
+       "icon": "inv_pants_12",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Feet",
+     "pick": {
+      "id": 287033,
+      "name": "Furbolg Berserker's Boots",
+      "icon": "inv_boots_chain_08",
+      "note": "Near BiS"
+     },
+     "alts": [
+      {
+       "id": 226974,
+       "name": "Soulforge Warboots",
+       "icon": "inv_boots_plate_03",
+       "note": "BiS"
+      },
+      {
+       "id": 14616,
+       "name": "Bloodmail Boots",
+       "icon": "inv_boots_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 20049,
+       "name": "Highlander's Lamellar Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great"
+      },
+      {
+       "id": 20181,
+       "name": "Defiler's Lamellar Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great"
+      },
+      {
+       "id": 13967,
+       "name": "Windreaver Greaves",
+       "icon": "inv_boots_plate_04",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 18692,
+       "name": "Death Knight Sabatons",
+       "icon": "inv_boots_plate_08",
+       "note": "Good"
+      },
+      {
+       "id": 260185,
+       "name": "Hippogryph Hide Boots",
+       "icon": "inv_boots_chain_04",
+       "note": "Good"
+      },
+      {
+       "id": 22231,
+       "name": "Kayser's Boots of Precision",
+       "icon": "inv_boots_cloth_02",
+       "note": "Good - Hit"
+      }
+     ]
+    },
+    {
+     "slot": "Ring 1",
+     "pick": {
+      "id": 19325,
+      "name": "Don Julio's Band",
+      "icon": "inv_jewelry_ring_35",
+      "note": "BiS - Hit"
+     },
+     "alts": [
+      {
+       "id": 20682,
+       "name": "Elemental Focus Band",
+       "icon": "inv_jewelry_ring_23",
+       "note": "Great"
+      },
+      {
+       "id": 22339,
+       "name": "Rune Band of Wizardry",
+       "icon": "inv_jewelry_ring_35",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22433,
+       "name": "Don Mauricio's Band of Domination",
+       "icon": "inv_jewelry_ring_16",
+       "note": "Great"
+      },
+      {
+       "id": 272408,
+       "name": "Cutthroat's Signet",
+       "icon": "inv_jewelry_ring_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 17713,
+       "name": "Blackstone Ring",
+       "icon": "inv_jewelry_ring_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18500,
+       "name": "Tarnished Elven Ring",
+       "icon": "inv_jewelry_ring_13",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12548,
+       "name": "Magni's Will",
+       "icon": "inv_jewelry_ring_05",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Ring 2",
+     "pick": {
+      "id": 272406,
+      "name": "Channeler's Ring",
+      "icon": "inv_jewelry_ring_24",
+      "note": "BiS - Hit"
+     },
+     "alts": [
+      {
+       "id": 20682,
+       "name": "Elemental Focus Band",
+       "icon": "inv_jewelry_ring_23",
+       "note": "Great"
+      },
+      {
+       "id": 22339,
+       "name": "Rune Band of Wizardry",
+       "icon": "inv_jewelry_ring_35",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 22433,
+       "name": "Don Mauricio's Band of Domination",
+       "icon": "inv_jewelry_ring_16",
+       "note": "Great"
+      },
+      {
+       "id": 272408,
+       "name": "Cutthroat's Signet",
+       "icon": "inv_jewelry_ring_01",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 17713,
+       "name": "Blackstone Ring",
+       "icon": "inv_jewelry_ring_17",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 18500,
+       "name": "Tarnished Elven Ring",
+       "icon": "inv_jewelry_ring_13",
+       "note": "Good - Hit"
+      },
+      {
+       "id": 12548,
+       "name": "Magni's Will",
+       "icon": "inv_jewelry_ring_05",
+       "note": "Good"
+      }
+     ]
+    },
+    {
+     "slot": "Trinket 1",
+     "pick": {
+      "id": 13965,
+      "name": "Blackhand's Breadth",
+      "icon": "inv_misc_armorkit_09",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272437,
+       "name": "Adaptive Combat Assistant",
+       "icon": "inv_engineering_90_lightningbox",
+       "note": "BiS"
+      },
+      {
+       "id": 19289,
+       "name": "Darkmoon Card: Maelstrom",
+       "icon": "inv_misc_ticket_tarot_maelstrom_01",
+       "note": "BiS"
+      },
+      {
+       "id": 11815,
+       "name": "Hand of Justice",
+       "icon": "inv_jewelry_talisman_01",
+       "note": "BiS"
+      },
+      {
+       "id": 260205,
+       "name": "Highborne Research Tablet",
+       "icon": "inv_misc_stonetablet_10",
+       "note": "Great"
+      },
+      {
+       "id": 13213,
+       "name": "Smolderweb's Eye",
+       "icon": "inv_misc_gem_pearl_01",
+       "note": "Good"
+      },
+      {
+       "id": 19120,
+       "name": "Rune of the Guard Captain",
+       "icon": "inv_misc_rune_07",
+       "note": "Okay"
+      },
+      {
+       "id": 270225,
+       "name": "Jewel of the Guard Captain",
+       "icon": "inv_qiraj_jewelglyphed",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Trinket 2",
+     "pick": {
+      "id": 22321,
+      "name": "Heart of Wyrmthalak",
+      "icon": "inv_misc_gem_bloodstone_01",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272437,
+       "name": "Adaptive Combat Assistant",
+       "icon": "inv_engineering_90_lightningbox",
+       "note": "BiS"
+      },
+      {
+       "id": 19289,
+       "name": "Darkmoon Card: Maelstrom",
+       "icon": "inv_misc_ticket_tarot_maelstrom_01",
+       "note": "BiS"
+      },
+      {
+       "id": 11815,
+       "name": "Hand of Justice",
+       "icon": "inv_jewelry_talisman_01",
+       "note": "BiS"
+      },
+      {
+       "id": 260205,
+       "name": "Highborne Research Tablet",
+       "icon": "inv_misc_stonetablet_10",
+       "note": "Great"
+      },
+      {
+       "id": 13213,
+       "name": "Smolderweb's Eye",
+       "icon": "inv_misc_gem_pearl_01",
+       "note": "Good"
+      },
+      {
+       "id": 19120,
+       "name": "Rune of the Guard Captain",
+       "icon": "inv_misc_rune_07",
+       "note": "Okay"
+      },
+      {
+       "id": 270225,
+       "name": "Jewel of the Guard Captain",
+       "icon": "inv_qiraj_jewelglyphed",
+       "note": "Okay"
+      }
+     ]
+    },
+    {
+     "slot": "Main Hand",
+     "pick": {
+      "id": 647,
+      "name": "Destiny",
+      "icon": "inv_sword_19",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 9418,
+       "name": "Stoneslayer",
+       "icon": "inv_sword_47",
+       "note": "BiS - Type"
+      },
+      {
+       "id": 12592,
+       "name": "Blackblade of Shahram",
+       "icon": "inv_sword_29",
+       "note": "Near BiS"
+      },
+      {
+       "id": 13285,
+       "name": "The Blackrock Slicer",
+       "icon": "inv_weapon_halberd_11",
+       "note": "Great"
+      },
+      {
+       "id": 12583,
+       "name": "Blackhand Doomsaw",
+       "icon": "inv_weapon_halberd_04",
+       "note": "Great"
+      },
+      {
+       "id": 13348,
+       "name": "Demonshear",
+       "icon": "inv_sword_14",
+       "note": "Great"
+      },
+      {
+       "id": 13393,
+       "name": "Malown's Slam",
+       "icon": "inv_mace_01",
+       "note": "Great"
+      },
+      {
+       "id": 2915,
+       "name": "Taran Icebreaker",
+       "icon": "inv_hammer_02",
+       "note": "Great"
+      },
+      {
+       "id": 19323,
+       "name": "The Unstoppable Force",
+       "icon": "inv_hammer_13",
+       "note": "Great"
+      },
+      {
+       "id": 280056,
+       "name": "Flameslash Crescent",
+       "icon": "inv_weapon_halberd_10",
+       "note": "Great - Hit"
+      },
+      {
+       "id": 1263,
+       "name": "Brain Hacker",
+       "icon": "inv_weapon_halberd_10",
+       "note": "Good"
+      },
+      {
+       "id": 12790,
+       "name": "Arcanite Champion",
+       "icon": "inv_sword_39",
+       "note": "Good"
+      },
+      {
+       "id": 12784,
+       "name": "Arcanite Reaper",
+       "icon": "inv_axe_09",
+       "note": "Good"
+      },
+      {
+       "id": 12796,
+       "name": "Hammer of the Titans",
+       "icon": "inv_hammer_09",
+       "note": "Good"
+      },
+      {
+       "id": 250617,
+       "name": "Stormcarver",
+       "icon": "inv_axe_04",
+       "note": "Good"
+      },
+      {
+       "id": 9449,
+       "name": "Manual Crowd Pummeler",
+       "icon": "inv_mace_14",
+       "note": "Optional"
+      }
+     ]
+    },
+    {
+     "slot": "Ranged / Relic",
+     "pick": {
+      "id": 23203,
+      "name": "Libram of Fervor",
+      "icon": "inv_relics_libramoftruth",
+      "note": "BiS"
+     },
+     "alts": [
+      {
+       "id": 272435,
+       "name": "Libram of Law",
+       "icon": "inv_misc_book_04",
+       "note": "Great"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

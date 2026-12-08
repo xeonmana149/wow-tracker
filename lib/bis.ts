@@ -1,4 +1,5 @@
 import cwf from "./bisLists.json";
+import wowhead from "./data/wowhead-bis.json";
 import type { PrebuiltItem, PrebuiltSet } from "./bisSlots";
 import { wowheadGuides } from "./wowheadGuides";
 export type { PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
@@ -50,7 +51,16 @@ function cwfSets(): { cls: string; set: PrebuiltSet }[] {
   });
 }
 
-const SOURCES = [cwfSets];
+// Wowhead's Forever BiS guides' gear-planner sets (scripts/import-wowhead-bis.mjs)
+type WhData = { source: string; sets: Record<string, { cls: string; name: string; url: string; slots: { slot: string; pick: PrebuiltItem; alts: PrebuiltItem[] }[] }> };
+function wowheadSets(): { cls: string; set: PrebuiltSet }[] {
+  return Object.entries((wowhead as WhData).sets).map(([key, s]) => ({
+    cls: s.cls,
+    set: { id: `wh:${key}`, name: s.name, source: "Wowhead", url: s.url, slots: s.slots },
+  }));
+}
+
+const SOURCES = [cwfSets, wowheadSets];
 let all: { cls: string; set: PrebuiltSet }[] | null = null;
 
 export function prebuiltSetsForClass(cls: string | null | undefined): PrebuiltSet[] {
