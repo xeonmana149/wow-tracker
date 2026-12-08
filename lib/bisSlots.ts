@@ -79,6 +79,7 @@ export type PrebisSource = {
   forever?: boolean;
 };
 export type PrebisInfo = {
+  quality: string | null; // "#a335ee", from the items table
   ilvl: number | null;
   req: number | null;
   binding: string | null;

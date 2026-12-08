@@ -8,7 +8,7 @@ import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
 // buyable"): GET ?ids=1,2,3[&faction=Horde]
 //
 // -> { house: "Horde auction house" | null, items: { [id]: {
-//      ilvl, req, binding, sources, more, place,
+//      quality, ilvl, req, binding, sources, more, place,
 //      ah: { price, listed, sold } | null } } }
 //
 // ah.price is what one costs right now (market price, or the cheapest
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const house = houses.find((h) => faction && houseName(h).toLowerCase().startsWith(faction.toLowerCase())) ?? houses[0] ?? null;
 
   const [{ data: rows }, site] = await Promise.all([
-    supabaseAdmin.from("items").select("id, level, required_level, binding").in("id", ids),
+    supabaseAdmin.from("items").select("id, level, required_level, binding, quality_color").in("id", ids),
     house ? readSite(house).catch(() => null) : Promise.resolve(null),
   ]);
   const row = new Map((rows ?? []).map((r) => [r.id as number, r]));
@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
     const s = site?.items[id];
     const [, , avgSold, min, listed] = s?.r ?? [0, -1, 0, 0, 0];
     items[id] = {
+      quality: r?.quality_color ? `#${r.quality_color}` : null,
       ilvl: r?.level ?? null,
       req: r?.required_level ?? null,
       binding: r?.binding ?? null,

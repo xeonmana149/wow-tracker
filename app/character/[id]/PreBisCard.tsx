@@ -375,6 +375,7 @@ function SlotPicker({
             shown.map((i) => (
               <li key={i.id}>
                 <PickButton
+                  itemId={i.id}
                   disabled={busy || i.id === current}
                   onClick={() => onPick(i.id)}
                   icon={iconUrlForFileId(i.icon) ?? (i.icon_name ? wowIconUrl(i.icon_name) : null)}
@@ -400,14 +401,17 @@ function SlotPicker({
           {suggestion.map((i, n) => (
             <li key={`${i.id}-${n}`}>
               <PickButton
+                itemId={i.id}
                 disabled={busy || i.id === current}
                 onClick={() => onPick(i.id)}
                 icon={i.icon ? wowIconUrl(i.icon) : null}
                 name={i.name}
-                color={i.color ?? null}
+                // the items table's quality (the set's own colour until it loads)
+                color={info[i.id]?.quality ?? i.color ?? null}
                 prefix={n === 0 ? "Pick" : `#${n + 1}`}
                 extra={
                   <>
+                    {info[i.id]?.ilvl ? <span className="text-gray-400">iLvl {info[i.id].ilvl}</span> : null}
                     {i.note ? <span className="text-gray-500">{i.note}</span> : null}
                     {info[i.id] ? <span className="max-w-48 truncate text-gray-400">{sourceSummary(info[i.id], faction)}</span> : null}
                     {info[i.id]?.ah?.price ? <Price copper={info[i.id].ah!.price} /> : null}
@@ -423,7 +427,10 @@ function SlotPicker({
   );
 }
 
+// An item to pick: its Wowhead tooltip on hover, and a link to its page on
+// the site (sources, auction house prices)
 function PickButton({
+  itemId,
   disabled,
   onClick,
   icon,
@@ -432,6 +439,7 @@ function PickButton({
   prefix,
   extra,
 }: {
+  itemId: number;
   disabled: boolean;
   onClick: () => void;
   icon: string | null;
@@ -441,18 +449,31 @@ function PickButton({
   extra?: React.ReactNode;
 }) {
   return (
-    <button
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-neutral-800 disabled:cursor-default disabled:opacity-60"
-    >
-      {prefix ? <span className="w-7 shrink-0 text-gray-500">{prefix}</span> : null}
-      <Icon src={icon} size={18} />
-      <span className="truncate" style={{ color: color ?? undefined }}>
-        {name}
-      </span>
-      <span className="ml-auto flex shrink-0 gap-2 text-[10px]">{extra}</span>
-    </button>
+    <span className="flex items-center rounded hover:bg-neutral-800">
+      {/* A Wowhead link, since its script only gives links tooltips; a click
+          picks the item instead of opening Wowhead */}
+      <a
+        href={wowheadItem(itemId)}
+        data-wowhead={`item=${itemId}&domain=forever`}
+        role="button"
+        aria-disabled={disabled}
+        onClick={(e) => {
+          e.preventDefault();
+          if (!disabled) onClick();
+        }}
+        className={`flex min-w-0 flex-1 items-center gap-2 px-1 py-0.5 text-left text-xs ${disabled ? "cursor-default opacity-60" : "cursor-pointer"}`}
+      >
+        {prefix ? <span className="w-7 shrink-0 text-gray-500">{prefix}</span> : null}
+        <Icon src={icon} size={18} />
+        <span className="truncate" style={{ color: color ?? undefined }}>
+          {name}
+        </span>
+        <span className="ml-auto flex shrink-0 gap-2 text-[10px]">{extra}</span>
+      </a>
+      <a href={`/auction/item/${itemId}`} target="_blank" rel="noreferrer" title="Item page: sources and auction house prices" className="shrink-0 px-1 text-[10px] text-gray-500 hover:text-gray-200">
+        ↗
+      </a>
+    </span>
   );
 }
 
