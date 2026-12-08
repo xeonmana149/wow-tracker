@@ -48,6 +48,12 @@ const env = Object.fromEntries(
 );
 const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
+// --add-bis: adds the items of lib/data/wowhead-bis.json the table hasn't
+// got (2026-12-08: picking a Wowhead pre-built set failed on
+// character_prebis_item_id_fkey for Forever's new items), filled from
+// their Wowhead Forever tooltips like a refresh
+const addBis = args.includes("--add-bis");
+
 if (args.includes("--mark-source")) {
   const done = JSON.parse(fs.readFileSync(path.join(process.cwd(), "output", "wowhead-item-refresh.json"), "utf8")) as { updated?: number[] };
   const ids = done.updated ?? [];
@@ -168,6 +174,41 @@ function diff(row: Row, u: Record<string, unknown>): string[] {
     out.push(`damage ${row.damage_min}-${row.damage_max} -> ${u.damage_min}-${u.damage_max}`);
   if (JSON.stringify(u.spell_lines ?? []) !== JSON.stringify(row.spell_lines ?? [])) out.push("effects");
   return out;
+}
+
+if (addBis) {
+  const bis = JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "data", "wowhead-bis.json"), "utf8")) as {
+    sets: Record<string, { slots: { pick: { id: number }; alts: { id: number }[] }[] }>;
+  };
+  const ids = [...new Set(Object.values(bis.sets).flatMap((s) => s.slots.flatMap((sl) => [sl.pick.id, ...sl.alts.map((a) => a.id)])))];
+  const have = new Set<number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("items").select("id").in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) have.add(r.id);
+  }
+  const missing = ids.filter((id) => !have.has(id));
+  console.log(`${ids.length} set items, ${missing.length} not in the table${dryRun ? " (dry run)" : ""}`);
+  const failed: string[] = [];
+  for (const id of missing) {
+    const wh = await wowhead(id);
+    if (!wh) {
+      failed.push(`${id}: not on Wowhead`);
+      continue;
+    }
+    const empty = { id, name: wh.name!, quality: null, level: null, required_level: null, armor: null, stats: null, spell_lines: null, binding: null, inventory_type: null, icon_name: null, icon: null, damage_min: null, damage_max: null } as Row;
+    const row: Record<string, unknown> = { id, ...updateFor(empty, wh), source: "wowhead", verified: false };
+    if (dryRun) {
+      console.log(`would add ${id} ${wh.name} (${row.inventory_type ?? "?"}, ilvl ${row.level ?? "?"})`);
+      continue;
+    }
+    const { error } = await db.from("items").insert(row);
+    if (error) failed.push(`${id} ${wh.name}: ${error.message}`);
+    else console.log(`added ${id} ${wh.name}`);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  if (failed.length) console.log(`Not added:\n  ${failed.join("\n  ")}`);
+  process.exit(failed.length ? 1 : 0);
 }
 
 // Everything visible that no addon has scanned, in id order

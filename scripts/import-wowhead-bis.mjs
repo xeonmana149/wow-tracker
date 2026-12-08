@@ -1,94 +1,198 @@
-// Wowhead's WoW Forever pre-raid BiS sets (2026-12-08, "make a pre-built bis
-// from wowhead ret paladin for wow forever") -> lib/data/wowhead-bis.json.
+// Wowhead's WoW Forever pre-raid BiS sets for every spec (2026-12-08, "make a
+// pre-built bis from wowhead ret paladin for wow forever", then "do it for all
+// specs") -> lib/data/wowhead-bis.json.
 //
-// Wowhead blocks scripted page fetches, so the lists below were read by hand
-// from the guide (its slot ranking tables, and the items of its "Open in Gear
-// Planner" sets) and are kept here. This script only adds each item's icon
-// from Wowhead's Forever tooltip data. To add a spec: copy its guide's tables
-// into SPECS, then run `node scripts/import-wowhead-bis.mjs`.
+// Wowhead blocks scripted page fetches, so each guide was read in a browser
+// into scripts/data/wowhead-bis-guides.json: the page's tabs, gear-planner
+// links and tables in order, and the items of every linked gear-planner set.
+// This script turns that into pre-built sets:
+//   - each gear-planner set of a guide is a set, named by the guide's tabs
+//     ("6-set Soulforge", "Budget", ...); a guide without one gets a set made
+//     of the top pick of each of its ranking tables
+//   - each slot's alternatives are that slot's ranking table, ranks as notes
+// and adds every item's name and icon from Wowhead's Forever tooltip data
+// (cached in output/wowhead-item-cache.json).
+//
+//   node scripts/import-wowhead-bis.mjs
+// then add any item the site hasn't got:
+//   npx tsx scripts/refresh-items-wowhead.mts --add-bis
 
-import { writeFileSync } from "node:fs";
+import fs from "node:fs";
 
-// Each slot's table in the guide's order: [rank, id, name] (an item with an
-// Alliance and a Horde version is two rows with the same rank)
-const RET_TABLES = {
-  Head: [["BiS", 12640, "Lionheart Helm"], ["Near BiS", 250599, "Stalwart Helm"], ["Great - Set", 226976, "Soulforge Greathelm"], ["Great", 252605, "Black Dragonscale Helm"], ["Great - Hit", 13404, "Mask of the Unforgiven"], ["Great", 252604, "Blue Dragonscale Helm"], ["Great - Hit", 284086, "Scarlet Executioner's Guise"], ["Great - Hit", 22411, "Helm of the Executioner"], ["Good", 12587, "Eye of Rend"], ["Good", 279253, "Outlaw's Collar"], ["Good", 22267, "Spellweaver's Turban"]],
-  Neck: [["BiS", 22403, "Nacreous Shell Necklace"], ["Near BiS", 15411, "Mark of Fordring"], ["Near BiS", 19491, "Amulet of the Darkmoon"], ["Great - Hit", 22150, "Beads of Ogre Might"], ["Great", 14558, "Lady Maye's Pendant"], ["Great", 12929, "Emberfury Talisman"], ["Good", 18317, "Tempest Talisman"], ["Good", 23125, "Chains of the Lich"], ["Good - Hit", 12103, "Star of Mystaria"]],
-  Shoulders: [["BiS - Set", 226969, "Soulforge Spaulders"], ["Great", 20184, "Defiler's Lamellar Spaulders"], ["Great", 20058, "Highlander's Lamellar Spaulders"], ["Great", 271955, "Theramore Pauldrons"], ["Great", 272106, "Darkspear Epaulets"], ["Great - Hit", 12927, "Truestrike Shoulders"], ["Great", 16729, "Lightforge Spaulders"], ["Great - Hit", 12082, "Wyrmhide Spaulders"], ["Great - Hit", 275737, "Hermit's Pauldron"], ["Good", 13374, "Soulstealer Mantle"], ["Good", 14503, "Death's Clutch"], ["Good", 277117, "Savage Gladiator Shoulders"], ["Good", 287022, "Spaulders of Containment"], ["Good", 19050, "Mantle of the Timbermaw"]],
-  Back: [["BiS", 272411, "Arcanoweave Cloak"], ["Near BiS", 272414, "Howler's Furs"], ["Great", 272415, "Stalwart Cloak"], ["Great", 18496, "Heliotrope Cloak"], ["Great", 284866, "Windserpent Scaled Cloak"], ["Great", 13340, "Cape of the Black Baron"], ["Good", 286994, "Tattered Kirin Tor Cloak"], ["Good", 18734, "Pale Moon Cloak"], ["Good", 22337, "Shroud of Domination"], ["Good", 20068, "Deathguard's Cloak"], ["Good", 20073, "Cloak of the Honor Guard"]],
-  Chest: [["BiS", 252484, "Timbermaw Tunic"], ["BiS - Set", 226973, "Soulforge Breastplate"], ["Near BiS", 252483, "Dawn Armor"], ["Great - Hit", 280057, "Robes of Dark Summons"], ["Great - Hit", 280084, "Furbolg Rib Protector"], ["Great", 11726, "Savage Gladiator Chain"], ["Great", 18530, "Ogre Forged Hauberk"], ["Great", 13944, "Tombstone Breastplate"], ["Good", 282027, "Scales of the Devourer"], ["Good", 13168, "Plate of the Shaman King"]],
-  Wrists: [["BiS - Set", 226970, "Soulforge Bracers"], ["Great", 19578, "Berserker Bracers"], ["Great", 19587, "Forest Stalker's Bracers"], ["Great", 19595, "Dryad's Wrist Bindings"], ["Great", 13400, "Vambraces of the Sadist"], ["Great - Hit", 280061, "Spike Crested Bracers"], ["Good - Hit", 280010, "Gargantuan Wristguards"], ["Good - Hit", 12966, "Blackmist Armguards"], ["Good - Hit", 12936, "Battleborn Armbraces"], ["Good - Hit", 13211, "Slashclaw Bracers"]],
-  Hands: [["BiS - Set", 226975, "Soulforge Gauntlets"], ["Near BiS", 271940, "Theramore Gauntlets"], ["Near BiS", 280028, "Heartflame Gauntlets"], ["Great", 18367, "Gordok's Gauntlets"], ["Great - Hit", 12632, "Storm Gauntlets"], ["Great", 14615, "Bloodmail Gauntlets"], ["Good", 15063, "Devilsaur Gauntlets"], ["Good - Hit", 21278, "Stormshroud Gloves"], ["Good - Hit", 18722, "Death Grips"]],
-  Waist: [["BiS - Set", 226971, "Soulforge Belt"], ["Near BiS", 18405, "Belt of the Archmage"], ["Near BiS", 272404, "Vindicator's Belt"], ["Great", 20042, "Highlander's Lamellar Girdle"], ["Great", 20177, "Defiler's Lamellar Girdle"], ["Great", 19044, "Might of the Timbermaw"], ["Great", 13959, "Omokk's Girth Restrainer"], ["Great", 18393, "Warpwood Binding"], ["Good", 287032, "Den Champion's Binding"], ["Good - Hit", 22232, "Marksman's Girdle"], ["Good", 16723, "Lightforge Belt"], ["Good - Hit", 13142, "Brigam Girdle"]],
-  Legs: [["BiS", 252606, "Pristine Scorpid Leggings"], ["Near BiS", 252486, "Ironfeather Leggings"], ["Near BiS", 22753, "Sentinel's Lamellar Legguards"], ["Great", 22651, "Outrider's Plate Legguards"], ["Great", 13498, "Handcrafted Mastersmith Leggings"], ["Great", 14554, "Cloudkeeper Legplates"], ["Good", 15065, "Warbear Woolies"], ["Good - Set", 15062, "Devilsaur Leggings"], ["Okay", 12963, "Blademaster Leggings"], ["Okay", 18736, "Plaguehound Leggings"]],
-  Feet: [["BiS", 226974, "Soulforge Warboots"], ["Near BiS", 287033, "Furbolg Berserker's Boots"], ["Great - Hit", 14616, "Bloodmail Boots"], ["Great", 20049, "Highlander's Lamellar Greaves"], ["Great", 20181, "Defiler's Lamellar Greaves"], ["Great - Hit", 13967, "Windreaver Greaves"], ["Good", 18692, "Death Knight Sabatons"], ["Good", 260185, "Hippogryph Hide Boots"], ["Good - Hit", 22231, "Kayser's Boots of Precision"]],
-  Ring: [["BiS - Hit", 19325, "Don Julio's Band"], ["BiS - Hit", 272406, "Channeler's Ring"], ["Great", 20682, "Elemental Focus Band"], ["Great - Hit", 22339, "Rune Band of Wizardry"], ["Great", 22433, "Don Mauricio's Band of Domination"], ["Great - Hit", 272408, "Cutthroat's Signet"], ["Good - Hit", 17713, "Blackstone Ring"], ["Good - Hit", 18500, "Tarnished Elven Ring"], ["Good", 12548, "Magni's Will"]],
-  Trinket: [["BiS", 22321, "Heart of Wyrmthalak"], ["BiS", 13965, "Blackhand's Breadth"], ["BiS", 272437, "Adaptive Combat Assistant"], ["BiS", 19289, "Darkmoon Card: Maelstrom"], ["BiS", 11815, "Hand of Justice"], ["Great", 260205, "Highborne Research Tablet"], ["Good", 13213, "Smolderweb's Eye"], ["Okay", 19120, "Rune of the Guard Captain"], ["Okay", 270225, "Jewel of the Guard Captain"]],
-  "Main Hand": [["BiS", 647, "Destiny"], ["BiS - Type", 9418, "Stoneslayer"], ["Near BiS", 12592, "Blackblade of Shahram"], ["Great", 13285, "The Blackrock Slicer"], ["Great", 12583, "Blackhand Doomsaw"], ["Great", 13348, "Demonshear"], ["Great", 13393, "Malown's Slam"], ["Great", 2915, "Taran Icebreaker"], ["Great", 19323, "The Unstoppable Force"], ["Great - Hit", 280056, "Flameslash Crescent"], ["Good", 1263, "Brain Hacker"], ["Good", 12790, "Arcanite Champion"], ["Good", 12784, "Arcanite Reaper"], ["Good", 12796, "Hammer of the Titans"], ["Good", 250617, "Stormcarver"], ["Optional", 9449, "Manual Crowd Pummeler"]],
-  "Ranged / Relic": [["BiS", 23203, "Libram of Fervor"], ["Great", 272435, "Libram of Law"]],
-};
+const src = JSON.parse(fs.readFileSync(new URL("./data/wowhead-bis-guides.json", import.meta.url), "utf8"));
 
-// The guide's two "Open in Gear Planner" sets: the item picked for each slot
-const RET_SHARED = { Head: 12640, Neck: 15411, Shoulders: 226969, Back: 272411, Wrists: 226970, Hands: 226975, Waist: 226971, Legs: 252606, "Ring 1": 19325, "Ring 2": 272406, "Trinket 1": 13965, "Trinket 2": 22321, "Main Hand": 647, "Ranged / Relic": 23203 };
+// The gear card's slots (GEAR_SLOTS, lib/bisSlots.ts)
+const ORDER = ["Head", "Neck", "Shoulders", "Back", "Chest", "Wrists", "Hands", "Waist", "Legs", "Feet", "Ring 1", "Ring 2", "Trinket 1", "Trinket 2", "Main Hand", "Off Hand", "Ranged / Relic"];
+// Gear planner slot ids
+const PLANNER = { 1: "Head", 2: "Neck", 3: "Shoulders", 5: "Chest", 6: "Waist", 7: "Legs", 8: "Feet", 9: "Wrists", 10: "Hands", 11: "Ring 1", 12: "Ring 2", 13: "Trinket 1", 14: "Trinket 2", 15: "Back", 16: "Main Hand", 17: "Off Hand", 18: "Ranged / Relic" };
+// The slot names of the guides' own set tables
+const TABLE_SLOT = { Wrist: "Wrists", Ranged: "Ranged / Relic" };
+// A ranking table's heading -> the kind of slot it ranks
+function kindOf(heading) {
+  const h = heading.toLowerCase();
+  if (/head/.test(h)) return "Head";
+  if (/neck/.test(h)) return "Neck";
+  if (/shoulder/.test(h)) return "Shoulders";
+  if (/back|cloak/.test(h)) return "Back";
+  if (/chest/.test(h)) return "Chest";
+  if (/wrist/.test(h)) return "Wrists";
+  if (/hand armor|gloves/.test(h)) return "Hands";
+  if (/waist|belt/.test(h)) return "Waist";
+  if (/leg/.test(h)) return "Legs";
+  if (/feet|boots/.test(h)) return "Feet";
+  if (/ring/.test(h)) return "Ring";
+  if (/trinket/.test(h)) return "Trinket";
+  if (/off-?\s?hand|offhand|shield/.test(h)) return "Off Hand";
+  if (/two-handed/.test(h)) return "Two-Hand";
+  if (/one-handed|main-hand|weapons?$/.test(h) && !/ranged/.test(h)) return "Main Hand";
+  if (/ranged|wand|idol|libram|relic|totem/.test(h)) return "Ranged / Relic";
+  return null;
+}
+const kindOfSlot = (slot) => slot.replace(/ [12]$/, "");
+const SPEC_CLASS = (key) => key.split("-").find((w) => ["druid", "hunter", "mage", "paladin", "priest", "rogue", "shaman", "warlock", "warrior"].includes(w));
+const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+function specName(key) {
+  if (key === "feral-druid-dps") return "Feral DPS";
+  if (key === "feral-druid-tank") return "Feral Tank";
+  return title(key.slice(0, key.lastIndexOf("-")).replace(/-/g, " "));
+}
+const GENERIC_TABS = /^(gear|talents|legacy|enchants|general dps|target or zone specific dps)$/i;
 
-const RET_URL = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/bis-gear";
-const SPECS = {
-  "retribution-paladin-6set": {
-    cls: "Paladin",
-    name: "Retribution (6-set Soulforge)",
-    url: RET_URL,
-    tables: RET_TABLES,
-    picks: { ...RET_SHARED, Chest: 226973, Feet: 226974 },
-  },
-  "retribution-paladin-4set": {
-    cls: "Paladin",
-    name: "Retribution (4-set Soulforge)",
-    url: RET_URL,
-    tables: RET_TABLES,
-    // Skips Part 4 of the Soulforge chain (helm and chest)
-    picks: { ...RET_SHARED, Chest: 252484, Feet: 287033 },
-  },
-};
-
-const tableFor = (slot) => slot.replace(/ [12]$/, "");
-
-async function icon(id) {
-  try {
-    const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`);
-    if (!res.ok) return null;
-    const j = await res.json();
-    return typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon) ? j.icon.toLowerCase() : null;
-  } catch {
-    return null;
+function parseGuide(key, g) {
+  const tabs = [];
+  const sets = []; // { slots: {slot: id} | null, planner: index | null }
+  const ranks = {}; // kind -> [[rank, [ids]]]
+  let plannerIdx = 0;
+  let firstSetSeen = false;
+  for (const e of g.o) {
+    const [type, ...rest] = e.split("|");
+    if (type === "T") {
+      if (!firstSetSeen && !GENERIC_TABS.test(rest[0])) tabs.push(rest[0]);
+      continue;
+    }
+    if (type === "P") {
+      firstSetSeen = true;
+      const p = src.planners[`${key}#${plannerIdx++}`];
+      const slots = {};
+      for (const pair of (p ?? "").split(",")) {
+        const [sid, id] = pair.split("=").map(Number);
+        if (PLANNER[sid] && id) slots[PLANNER[sid]] ??= id;
+      }
+      sets.push({ slots: Object.keys(slots).length >= 8 ? slots : null });
+      continue;
+    }
+    if (type !== "X") continue;
+    // "Best in Slot Weapons for Survival Hunter in WoW: Forever" -> "Weapons"
+    const heading = rest.slice(0, -1).join("|").replace(/^Best in Slot /i, "").replace(/ for .*$/, "");
+    const rows = rest[rest.length - 1].split(";").map((r) => {
+      const i = r.lastIndexOf(":");
+      return [r.slice(0, i).trim(), r.slice(i + 1).split(",").map(Number).filter(Boolean)];
+    });
+    // A set shown as a table: "Head:id;Neck:id;..."
+    if (rows.some(([r]) => r === "Head") && rows.some(([r]) => r === "Neck")) {
+      if (rows.length < 8) continue; // its enchants
+      firstSetSeen = true;
+      const slots = {};
+      for (const [r, ids] of rows) slots[TABLE_SLOT[r] ?? r] ??= ids[0];
+      const last = sets[sets.length - 1];
+      if (last && !last.slots && !last.filled) {
+        last.slots = slots;
+        last.filled = true;
+      } else if (last && last.filled === undefined && last.slots) {
+        // the planner already gave this set; the table repeats it
+        last.filled = true;
+      } else sets.push({ slots, filled: true });
+      continue;
+    }
+    const kind = kindOf(heading);
+    if (!kind) continue;
+    const list = (ranks[kind] ??= []);
+    for (const [rank, ids] of rows) {
+      if (/STICKY|^\d+$/.test(rank) || !ids.length) continue;
+      list.push([rank.replace(/^(BiS|BIS|Great|Good)(?=[A-Z])/, "$1 - ").replace(/\bBIS\b/g, "BiS"), ids]);
+    }
   }
+  const real = sets.filter((s) => s.slots);
+  // No set: the top of each ranking table
+  if (!real.length) {
+    const slots = {};
+    const top = (kind, n = 0) => ranks[kind]?.flatMap(([, ids]) => ids)[n];
+    for (const k of ["Head", "Neck", "Shoulders", "Back", "Chest", "Wrists", "Hands", "Waist", "Legs", "Feet"]) if (top(k)) slots[k] = top(k);
+    for (const k of ["Ring", "Trinket"]) {
+      if (top(k)) slots[`${k} 1`] = top(k);
+      if (top(k, 1)) slots[`${k} 2`] = top(k, 1);
+    }
+    if (ranks["Off Hand"] && top("Main Hand")) {
+      slots["Main Hand"] = top("Main Hand");
+      slots["Off Hand"] = top("Off Hand");
+    } else if (top("Two-Hand") || top("Main Hand")) slots["Main Hand"] = top("Two-Hand") ?? top("Main Hand");
+    if (top("Ranged / Relic")) slots["Ranged / Relic"] = top("Ranged / Relic");
+    real.push({ slots });
+  }
+  const names = tabs.length >= real.length && real.length > 1 ? tabs.slice(0, real.length) : real.map((_, i) => (real.length > 1 ? `Set ${i + 1}` : null));
+  return { tabs, sets: real.map((s, i) => ({ name: names[i], slots: s.slots })), ranks };
 }
 
-const ids = new Set(Object.values(SPECS).flatMap((s) => Object.values(s.tables).flat().map((r) => r[1])));
-const icons = {};
+// Names and icons from Wowhead's Forever tooltips
+const cacheFile = new URL("../output/wowhead-item-cache.json", import.meta.url);
+const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, "utf8")) : {};
+async function info(id) {
+  if (cache[id]) return cache[id];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`);
+      if (res.status === 404) break;
+      if (!res.ok) throw new Error(String(res.status));
+      const j = await res.json();
+      return (cache[id] = { n: j.name ?? null, i: typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon) ? j.icon.toLowerCase() : null });
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    }
+  }
+  return (cache[id] = { n: null, i: null });
+}
+
+const parsed = Object.fromEntries(Object.entries(src.guides).map(([k, g]) => [k, parseGuide(k, g)]));
+const ids = new Set();
+for (const p of Object.values(parsed)) {
+  for (const s of p.sets) Object.values(s.slots).forEach((id) => ids.add(id));
+  for (const list of Object.values(p.ranks)) for (const [, rowIds] of list) rowIds.forEach((id) => ids.add(id));
+}
 const list = [...ids];
-for (let i = 0; i < list.length; i += 12) {
-  const batch = list.slice(i, i + 12);
-  const got = await Promise.all(batch.map(icon));
-  batch.forEach((id, k) => (icons[id] = got[k]));
-}
+for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(info));
+fs.mkdirSync(new URL("../output/", import.meta.url), { recursive: true });
+fs.writeFileSync(cacheFile, JSON.stringify(cache));
 
-const out = { source: "Wowhead", fetched: new Date().toISOString().slice(0, 10), sets: {} };
-for (const [key, spec] of Object.entries(SPECS)) {
-  const slots = Object.entries(spec.picks).map(([slot, pickId]) => {
-    const rows = spec.tables[tableFor(slot)] ?? [];
-    const item = ([rank, id, name]) => ({ id, name, icon: icons[id] ?? null, note: rank });
-    const pick = rows.find((r) => r[1] === pickId);
-    if (!pick) throw new Error(`${key} ${slot}: ${pickId} isn't in its table`);
-    // The other ring or trinket of the set isn't an alternative for this slot
-    const taken = new Set(Object.entries(spec.picks).filter(([s]) => s !== slot && tableFor(s) === tableFor(slot)).map(([, id]) => id));
-    return { slot, pick: item(pick), alts: rows.filter((r) => r[1] !== pickId && !taken.has(r[1])).map(item) };
+const out = { source: "Wowhead", fetched: src.fetched, sets: {} };
+const problems = [];
+for (const [key, p] of Object.entries(parsed)) {
+  const cls = title(SPEC_CLASS(key));
+  p.sets.forEach((set, n) => {
+    const item = (id, note) => ({ id, name: cache[id]?.n ?? `Item ${id}`, icon: cache[id]?.i ?? null, ...(note ? { note } : {}) });
+    const slots = Object.entries(set.slots)
+      .filter(([slot]) => ORDER.includes(slot))
+      .sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]))
+      .map(([slot, pickId]) => {
+        let kind = kindOfSlot(slot);
+        // an off hand with no table of its own is in the weapons table
+        let rows = p.ranks[kind] ?? (kind === "Off Hand" ? p.ranks["Main Hand"] : null) ?? [];
+        // a two-hander in the main hand is ranked in the Two-Hand table
+        if (kind === "Main Hand" && !rows.some(([, r]) => r.includes(pickId)) && p.ranks["Two-Hand"]) rows = p.ranks["Two-Hand"];
+        if (kind === "Main Hand" && p.ranks["Two-Hand"] && rows === p.ranks["Main Hand"] && !set.slots["Off Hand"]) rows = [...rows, ...p.ranks["Two-Hand"]];
+        const rankOf = new Map();
+        for (const [rank, r] of rows) for (const id of r) if (!rankOf.has(id)) rankOf.set(id, rank);
+        const taken = new Set(Object.entries(set.slots).filter(([s]) => s !== slot && kindOfSlot(s) === kind).map(([, id]) => id));
+        const alts = [...rankOf.keys()].filter((id) => id !== pickId && !taken.has(id)).map((id) => item(id, rankOf.get(id)));
+        if (!cache[pickId]?.n) problems.push(`${key} ${slot}: no name for ${pickId}`);
+        return { slot, pick: item(pickId, rankOf.get(pickId) ?? null), alts };
+      });
+    const name = set.name ? `${specName(key)} (${set.name})` : specName(key);
+    out.sets[`${key}-${n + 1}`] = { cls, name, url: src.guides[key].url, slots };
   });
-  // In the gear card's order (GEAR_SLOTS, lib/bisSlots.ts)
-  const ORDER = ["Head", "Neck", "Shoulders", "Back", "Chest", "Wrists", "Hands", "Waist", "Legs", "Feet", "Ring 1", "Ring 2", "Trinket 1", "Trinket 2", "Main Hand", "Off Hand", "Ranged / Relic"];
-  slots.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
-  out.sets[key] = { cls: spec.cls, name: spec.name, url: spec.url, slots };
 }
 
-writeFileSync(new URL("../lib/data/wowhead-bis.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
-const missing = list.filter((id) => !icons[id]);
-console.log(`${Object.keys(out.sets).length} sets, ${list.length} items, ${missing.length} without an icon${missing.length ? ": " + missing.join(", ") : ""}`);
+fs.writeFileSync(new URL("../lib/data/wowhead-bis.json", import.meta.url), JSON.stringify(out) + "\n");
+const nameless = list.filter((id) => !cache[id]?.n);
+console.log(`${Object.keys(out.sets).length} sets from ${Object.keys(parsed).length} guides, ${list.length} items (${nameless.length} unknown to Wowhead${nameless.length ? ": " + nameless.join(", ") : ""})`);
+for (const [k, s] of Object.entries(out.sets)) console.log(`  ${k.padEnd(26)} ${s.cls.padEnd(8)} ${s.name.padEnd(46)} ${s.slots.length} slots`);
+if (problems.length) console.log("Problems:\n  " + problems.join("\n  "));
