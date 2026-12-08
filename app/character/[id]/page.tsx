@@ -492,6 +492,7 @@ export default async function CharacterPage({
             sets={prebuiltSetsForClass(character.class)}
             suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
             equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
+            faction={character.faction ?? faction ?? null}
           />
       </div>
 

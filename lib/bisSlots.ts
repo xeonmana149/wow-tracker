@@ -11,6 +11,8 @@ export type PrebuiltSet = {
   source: string; // "classicwowforever.com"
   url: string | null;
   slots: PrebuiltSlot[];
+  // Other guides for the same spec (Wowhead's BiS guide)
+  guides?: { label: string; url: string }[];
 };
 
 // The gear card's slots (equipped_gear.slot and character_prebis.slot), in
@@ -61,4 +63,27 @@ export const SLOT_INVENTORY: Record<string, string[]> = {
   "Main Hand": ["WEAPON", "TWOHWEAPON", "WEAPONMAINHAND"],
   "Off Hand": ["WEAPON", "WEAPONOFFHAND", "SHIELD", "HOLDABLE"],
   "Ranged / Relic": ["RANGED", "RANGEDRIGHT", "THROWN", "RELIC"],
+};
+
+// What /api/items/prebis-info says about an item (where it comes from, its
+// item level, its auction house price)
+export type PrebisSource = {
+  kind: "drop" | "quest" | "vendor" | "object" | "crafted" | "container";
+  id: number;
+  name: string;
+  zone: string;
+  chance: number | null;
+  url: string | null;
+  faction: "Alliance" | "Horde" | null;
+  // The drop chance is Wowhead's for Forever (else Classic's loot tables)
+  forever?: boolean;
+};
+export type PrebisInfo = {
+  ilvl: number | null;
+  req: number | null;
+  binding: string | null;
+  sources: PrebisSource[];
+  more: number;
+  place: string | null;
+  ah: { price: number; listed: number; sold: number } | null;
 };

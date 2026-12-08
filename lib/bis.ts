@@ -1,5 +1,6 @@
 import cwf from "./bisLists.json";
 import type { PrebuiltItem, PrebuiltSet } from "./bisSlots";
+import { wowheadGuides } from "./wowheadGuides";
 export type { PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
 
 // Pre-built Pre-BiS sets a character can choose on their Pre-BiS card
@@ -42,6 +43,7 @@ function cwfSets(): { cls: string; set: PrebuiltSet }[] {
         name: title(key.slice(0, key.lastIndexOf("-"))),
         source: "classicwowforever.com",
         url: spec.url,
+        guides: wowheadGuides(key),
         slots: spec.slots.map((s) => ({ slot: CWF_SLOTS[s.slot] ?? s.slot, pick: item(s, s.color), alts: s.alts.map((a) => item(a)) })),
       },
     };

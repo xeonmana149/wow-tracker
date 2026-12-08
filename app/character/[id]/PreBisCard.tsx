@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Script from "next/script";
 import { supabase } from "../../../lib/supabase";
+import { CopperCoin, GoldCoin, SilverCoin } from "../../MoneyIcons";
 import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
-import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
+import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 
 export type PreBisEntry = {
   id: string;
@@ -51,6 +53,7 @@ export default function PreBisCard({
   sets = [],
   suggestedSetId = null,
   equipped = [],
+  faction = null,
 }: {
   characterId: string;
   ownerId: string;
@@ -58,6 +61,7 @@ export default function PreBisCard({
   sets?: PrebuiltSet[];
   suggestedSetId?: string | null;
   equipped?: EquippedItem[];
+  faction?: string | null;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
   const isOwner = userId === ownerId;
@@ -67,6 +71,11 @@ export default function PreBisCard({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const set = sets.find((s) => s.id === setId) ?? null;
+  const openSuggestion = open ? set?.slots.find((s) => s.slot === open) : undefined;
+  const { info, house } = useItemInfo(
+    [...own.map((e) => e.item_id), ...(openSuggestion ? [openSuggestion.pick, ...openSuggestion.alts].map((i) => i.id) : [])],
+    faction
+  );
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
@@ -146,12 +155,21 @@ export default function PreBisCard({
   const shownSlots = isOwner ? [...GEAR_SLOTS] : GEAR_SLOTS.filter((s) => bySlot.has(s));
 
   return (
-    <section className="rounded bg-neutral-800 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section className="@container rounded bg-neutral-800 p-4">
+      <Script id="wowhead-tooltip-config" strategy="afterInteractive">
+        {`window.whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };`}
+      </Script>
+      <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Pre-BiS</h2>
         {picked.length ? (
-          <span className="text-xs text-gray-400">
-            Wearing {wearing} of {picked.length}
+          <span className="flex items-center gap-2 text-xs text-gray-300" title="Items on the list this character has equipped">
+            <span className="h-2 w-28 overflow-hidden rounded-full bg-neutral-900">
+              <span className="block h-full rounded-full bg-green-500" style={{ width: `${(wearing / picked.length) * 100}%` }} />
+            </span>
+            <span className="tabular-nums">
+              <b className={wearing === picked.length ? "text-green-400" : "text-white"}>{wearing}</b>/{picked.length} equipped
+            </span>
           </span>
         ) : null}
       </div>
@@ -182,7 +200,13 @@ export default function PreBisCard({
               View list
             </a>
           ) : null}
+          <GuideLinks set={set} />
         </div>
+      ) : null}
+      {!isOwner && set?.guides?.length ? (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-400">
+          {set.name} guides: <GuideLinks set={set} />
+        </p>
       ) : null}
 
       <p className="mt-2 text-xs text-gray-500">
@@ -194,22 +218,27 @@ export default function PreBisCard({
       {shownSlots.length === 0 && loose.length === 0 ? (
         <p className="mt-3 text-sm text-gray-400">No Pre-BiS chosen yet.</p>
       ) : (
-        <ul className="mt-3 grid gap-1.5 md:grid-cols-2">
+        <ul className="mt-3 grid gap-1.5 @2xl:grid-cols-2">
           {shownSlots.map((slot) => {
             const entry = bySlot.get(slot);
             const suggestion = set?.slots.find((s) => s.slot === slot);
             const isOpen = open === slot;
+            const have = !!entry && worn(slot, entry.item_id);
             return (
-              <li key={slot} className={`rounded bg-neutral-900 ${isOpen ? "md:col-span-2" : ""}`}>
+              <li
+                key={slot}
+                className={`rounded border ${have ? "border-green-500/50 bg-green-950/30" : "border-transparent bg-neutral-900"} ${isOpen ? "@2xl:col-span-2" : ""}`}
+              >
                 <div
                   className={`flex items-center gap-2 p-1.5 ${isOwner ? "cursor-pointer hover:bg-neutral-800/60" : ""}`}
                   onClick={isOwner ? () => setOpen(isOpen ? null : slot) : undefined}
                 >
-                  <span className="w-16 shrink-0 text-[11px] text-gray-500">{slot}</span>
-                  {entry ? <EntryLink entry={entry} /> : <span className="text-xs text-gray-600">{isOwner ? "Choose…" : "—"}</span>}
-                  <span className="ml-auto shrink-0 text-[11px]">
-                    {entry && worn(slot, entry.item_id) ? <span className="text-green-400">✓ Wearing</span> : null}
-                  </span>
+                  <span className="w-14 shrink-0 text-[11px] text-gray-500">{slot}</span>
+                  {entry ? (
+                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} />
+                  ) : (
+                    <span className="text-xs text-gray-600">{isOwner ? "Choose…" : "—"}</span>
+                  )}
                   {entry && isOwner ? (
                     <button
                       disabled={busy}
@@ -231,6 +260,8 @@ export default function PreBisCard({
                     setName={set ? `${set.name} · ${set.source}` : null}
                     current={entry?.item_id ?? null}
                     worn={(id) => worn(slot, id)}
+                    info={info}
+                    faction={faction}
                     busy={busy}
                     onPick={async (itemId) => {
                       await put([{ slot, itemId }]);
@@ -252,7 +283,7 @@ export default function PreBisCard({
               <li key={entry.id} className="flex items-center justify-between gap-2 rounded bg-neutral-900 p-1.5">
                 <span className="flex min-w-0 items-center gap-2">
                   {entry.slot ? <span className="w-16 shrink-0 text-[11px] text-gray-500">{entry.slot}</span> : null}
-                  <EntryLink entry={entry} />
+                  <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={false} house={house} />
                 </span>
                 {isOwner && (
                   <button disabled={busy} onClick={() => clearSlot(entry)} className="shrink-0 text-xs text-red-400 hover:text-red-300">
@@ -266,6 +297,10 @@ export default function PreBisCard({
       ) : null}
 
       {message && <p className="mt-2 text-xs text-red-400">{message}</p>}
+      <p className="mt-3 text-[10px] text-gray-500">
+        Hover an item for its Wowhead tooltip. Drop chances are Wowhead&apos;s for Forever; ones marked * are from Classic&apos;s loot tables and may differ.
+        {house ? ` Prices are from the ${house}.` : ""}
+      </p>
     </section>
   );
 }
@@ -277,6 +312,8 @@ function SlotPicker({
   setName,
   current,
   worn,
+  info,
+  faction,
   busy,
   onPick,
 }: {
@@ -285,6 +322,8 @@ function SlotPicker({
   setName: string | null;
   current: number | null;
   worn: (id: number) => boolean;
+  info: Record<number, PrebisInfo>;
+  faction: string | null;
   busy: boolean;
   onPick: (itemId: number) => void;
 }) {
@@ -370,6 +409,8 @@ function SlotPicker({
                 extra={
                   <>
                     {i.note ? <span className="text-gray-500">{i.note}</span> : null}
+                    {info[i.id] ? <span className="max-w-48 truncate text-gray-400">{sourceSummary(info[i.id], faction)}</span> : null}
+                    {info[i.id]?.ah?.price ? <Price copper={info[i.id].ah!.price} /> : null}
                     {worn(i.id) ? <span className="text-green-400">✓</span> : null}
                   </>
                 }
@@ -415,9 +456,12 @@ function PickButton({
   );
 }
 
-function Icon({ src, size }: { src: string | null; size: number }) {
+function Icon({ src, size, ring = false }: { src: string | null; size: number; ring?: boolean }) {
   return (
-    <span className="shrink-0 overflow-hidden rounded border border-neutral-600 bg-neutral-800" style={{ width: size, height: size }}>
+    <span
+      className={`block shrink-0 overflow-hidden rounded border bg-neutral-800 ${ring ? "border-green-400 shadow-[0_0_6px_rgba(74,222,128,0.6)]" : "border-neutral-600"}`}
+      style={{ width: size, height: size }}
+    >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" width={size} height={size} loading="lazy" className="h-full w-full object-cover" />
@@ -426,15 +470,187 @@ function Icon({ src, size }: { src: string | null; size: number }) {
   );
 }
 
-function EntryLink({ entry }: { entry: PreBisEntry }) {
+// The item on a slot: icon and name (Wowhead link and tooltip), then its
+// item level, where it comes from (with the drop chance) and what it costs
+// on the auction house
+function ItemDetails({
+  entry,
+  info,
+  faction,
+  have,
+  house,
+}: {
+  entry: PreBisEntry;
+  info: PrebisInfo | undefined;
+  faction: string | null;
+  have: boolean;
+  house: string | null;
+}) {
   const color = entry.item?.quality_color ? `#${entry.item.quality_color}` : "#ffffff";
   const src = entry.item ? iconUrlForFileId(entry.item.icon) ?? (entry.item.icon_name ? wowIconUrl(entry.item.icon_name) : null) : null;
+  const sources = info ? forFaction(info.sources, faction) : [];
+  const first = sources[0];
+  const others = sources.length - 1 + (info?.more ?? 0);
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
   return (
-    <a href={`/items?itemId=${entry.item_id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2 hover:underline">
-      <Icon src={src} size={28} />
-      <span className="truncate text-sm" style={{ color }}>
-        {entry.item?.name ?? `Item ${entry.item_id}`}
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <a href={wowheadItem(entry.item_id)} target="_blank" rel="noreferrer" onClick={stop} className="shrink-0">
+        <Icon src={src} size={32} ring={have} />
+      </a>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <a href={wowheadItem(entry.item_id)} target="_blank" rel="noreferrer" onClick={stop} className="truncate text-sm hover:underline" style={{ color }}>
+            {entry.item?.name ?? `Item ${entry.item_id}`}
+          </a>
+          {have ? <span className="shrink-0 rounded bg-green-500/20 px-1 text-[10px] font-semibold text-green-300">✓ Equipped</span> : null}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11px] text-gray-400">
+          {info?.ilvl ? <span className="text-gray-300">iLvl {info.ilvl}</span> : null}
+          {info ? (
+            first ? (
+              <span className="min-w-0 truncate" title={sources.map(sourceText).join("\n") + (info.more ? `\n…and ${info.more} more` : "")}>
+                <SourceText s={first} onClick={stop} />
+                {others > 0 ? <span className="text-gray-500"> +{others} more</span> : null}
+              </span>
+            ) : info.place ? (
+              <span>From {info.place}</span>
+            ) : (
+              <span className="text-gray-600">Source unknown</span>
+            )
+          ) : (
+            <span className="text-gray-600">…</span>
+          )}
+        </span>
+        {info?.ah ? (
+          <a href={`/auction/item/${entry.item_id}`} onClick={stop} className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-gray-200" title={house ?? undefined}>
+            {info.ah.price ? (
+              <>
+                AH <Price copper={info.ah.price} /> <span className="text-gray-500">· {info.ah.listed} listed</span>
+              </>
+            ) : (
+              <>
+                None on the AH · last sold <Price copper={info.ah.sold} />
+              </>
+            )}
+          </a>
+        ) : null}
       </span>
-    </a>
+    </span>
   );
+}
+
+function GuideLinks({ set }: { set: PrebuiltSet | null }) {
+  return (
+    <>
+      {(set?.guides ?? []).map((g) => (
+        <a key={g.url} href={g.url} target="_blank" rel="noreferrer" className="text-amber-300 hover:underline">
+          {g.label} ↗
+        </a>
+      ))}
+    </>
+  );
+}
+
+const wowheadItem = (id: number) => `https://www.wowhead.com/forever/item=${id}`;
+
+// Quests the other faction can't do are left out
+function forFaction(sources: PrebisSource[], faction: string | null) {
+  return sources.filter((s) => !s.faction || !faction || s.faction === faction);
+}
+
+function chanceText(c: number) {
+  return `${c >= 10 ? Math.round(c) : c >= 1 ? +c.toFixed(1) : +c.toFixed(2)}%`;
+}
+
+const KIND_LABEL: Record<PrebisSource["kind"], string> = {
+  drop: "Drops from",
+  quest: "Quest:",
+  vendor: "Sold by",
+  object: "Found in",
+  crafted: "Crafted:",
+  container: "Found in",
+};
+
+function sourceText(s: PrebisSource) {
+  return [`${KIND_LABEL[s.kind]} ${s.name}`, s.zone, s.chance != null ? chanceText(s.chance) : ""].filter(Boolean).join(" · ");
+}
+
+// One line for the picker's suggestions
+function sourceSummary(info: PrebisInfo, faction: string | null) {
+  const s = forFaction(info.sources, faction)[0];
+  return s ? sourceText(s) : info.place ? `From ${info.place}` : "";
+}
+
+function SourceText({ s, onClick }: { s: PrebisSource; onClick: (e: React.MouseEvent) => void }) {
+  return (
+    <>
+      <span className="text-gray-500">{KIND_LABEL[s.kind]} </span>
+      {s.url ? (
+        <a href={s.url} target="_blank" rel="noreferrer" onClick={onClick} className="text-gray-200 hover:underline">
+          {s.name}
+        </a>
+      ) : (
+        <span className="text-gray-200">{s.name}</span>
+      )}
+      {s.zone ? <span> · {s.zone}</span> : null}
+      {s.chance != null ? (
+        <span className={s.forever ? "font-semibold text-amber-300" : "text-amber-200/70"} title={s.forever ? "Drop chance on Forever (Wowhead)" : "Drop chance in Classic; may differ on Forever"}>
+          {" "}· {chanceText(s.chance)}
+          {s.forever ? "" : "*"}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+// Gold and silver (copper only for cheap things)
+function Price({ copper }: { copper: number }) {
+  const g = Math.floor(copper / 10000);
+  const sv = Math.floor((copper % 10000) / 100);
+  const c = copper % 100;
+  return (
+    <span className="inline-flex items-center gap-1 tabular-nums text-gray-200">
+      {g > 0 ? (
+        <span className="inline-flex items-center gap-0.5">
+          {g.toLocaleString()}
+          <GoldCoin size={11} />
+        </span>
+      ) : null}
+      {sv > 0 || g === 0 ? (
+        <span className="inline-flex items-center gap-0.5">
+          {sv}
+          <SilverCoin size={11} />
+        </span>
+      ) : null}
+      {g === 0 && c > 0 ? (
+        <span className="inline-flex items-center gap-0.5">
+          {c}
+          <CopperCoin size={11} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+// Fetches /api/items/prebis-info for the items it hasn't seen yet
+function useItemInfo(ids: number[], faction: string | null) {
+  const [info, setInfo] = useState<Record<number, PrebisInfo>>({});
+  const [house, setHouse] = useState<string | null>(null);
+  const asked = useRef(new Set<number>());
+  const key = [...new Set(ids)].sort((a, b) => a - b).join(",");
+  useEffect(() => {
+    const want = key ? key.split(",").map(Number).filter((id) => !asked.current.has(id)) : [];
+    if (!want.length) return;
+    for (const id of want) asked.current.add(id);
+    fetch(`/api/items/prebis-info?ids=${want.join(",")}${faction ? `&faction=${encodeURIComponent(faction)}` : ""}`)
+      .then((r) => r.json())
+      .then((j: { house: string | null; items: Record<number, PrebisInfo> }) => {
+        setHouse(j.house);
+        setInfo((old) => ({ ...old, ...j.items }));
+      })
+      .catch(() => {
+        for (const id of want) asked.current.delete(id);
+      });
+  }, [key, faction]);
+  return { info, house };
 }

@@ -138,12 +138,13 @@ function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> 
   const color = t?.class ? RUN_CLASS_COLORS[t.class] : undefined;
   const about = [t?.level ? `Lv ${t.level}` : t?.ilvl ? `iLvl ${t.ilvl}` : null, [t?.spec, t?.class].filter(Boolean).join(" ")].filter(Boolean).join(" ");
   const label = (
-    <span className="flex min-w-0 items-center gap-1.5 truncate">
+    <span className="flex min-w-0 items-center gap-1.5 truncate" title={about || undefined}>
       {t?.role ? <RoleIcon role={t.role} size={15} /> : null}
       <span style={color ? { color } : undefined} className="font-semibold">
         {p.name}
       </span>
-      {about ? <span className="ml-1.5 text-xs font-normal text-gray-400">{about}</span> : null}
+      {/* Left out in narrow metric cards, to make room for their Performance button */}
+      {about ? <span className="ml-1.5 text-xs font-normal text-gray-400 @max-[30rem]:hidden">{about}</span> : null}
       {p.isLogger ? <span className="ml-1 text-xs font-normal text-gray-500">(logged)</span> : null}
     </span>
   );
@@ -275,7 +276,7 @@ function MetricCard({
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-gray-500">None.</p>
       ) : (
-        <div className="mt-3 flex flex-col gap-1">
+        <div className="@container mt-3 flex flex-col gap-1">
           {rows.map((p) => {
             const value = p[metric.key];
             const t = tracked.get(p.name.toLowerCase());
@@ -299,13 +300,17 @@ function MetricCard({
                       <span className="ml-2 text-gray-500">{total > 0 ? Math.round((value / total) * 100) : 0}%</span>
                     </span>
                     {/* 2026-12-08 ("make it more obvious you can click this"):
-                        a Spells button that turns into Hide when open */}
+                        a Performance button that turns into Hide when open */}
                     <span className="flex shrink-0 items-center gap-1 rounded border border-amber-500/40 bg-black/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200 group-hover:border-amber-300 group-hover:text-amber-100 group-open:bg-amber-500/25">
                       <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open:rotate-180" aria-hidden="true">
                         <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      <span className="group-open:hidden">{metric.key === "taken" ? "Sources" : "Spells"}</span>
-                      <span className="hidden group-open:inline">Hide</span>
+                      <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true">
+                        <path d="M2 10.5V7M6 10.5V2M10 10.5V5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      </svg>
+                      {/* The word only where the card has room; narrow cards get the icons */}
+                      <span className="hidden @[20rem]:inline @[20rem]:group-open:hidden">{metric.key === "taken" ? "Sources" : "Performance"}</span>
+                      <span className="hidden @[20rem]:group-open:inline">Hide</span>
                     </span>
                   </span>
                 </summary>

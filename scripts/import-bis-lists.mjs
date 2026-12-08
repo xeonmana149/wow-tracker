@@ -78,20 +78,41 @@ function parseSpec(html) {
   return slots;
 }
 
+// The "Every place" list: where each item on the page comes from (a
+// dungeon, zone or profession), by item name. Used as an item's source on
+// the Pre-BiS card when the sources dataset doesn't have it (Forever's own
+// items, mostly).
+function parsePlaces(html, slots) {
+  const ids = new Map();
+  for (const s of slots) for (const i of [s, ...s.alts]) ids.set(i.name.toLowerCase(), i.id);
+  const out = {};
+  const list = html.split('class="bdl-places"')[1]?.split("</ul>")[0] ?? "";
+  for (const li of list.split("<li>").slice(1)) {
+    const place = clean((li.match(/<span class="bdl-place-name">([\s\S]*?)<\/span>/) ?? [])[1] ?? "");
+    for (const m of li.matchAll(/<button [^>]*class="bdl-have"[^>]*>/g)) {
+      const id = ids.get(clean(attr(m[0], "title") ?? "").toLowerCase());
+      if (id && place) out[id] = place;
+    }
+  }
+  return out;
+}
+
 const index = await get(`${BASE}/bis-list/`);
 const links = [...new Set([...index.matchAll(/href="(?:https:\/\/classicwowforever\.com)?(\/bis-list\/([a-z-]+)\/)"/g)].map((m) => m[1]))];
 const specs = {};
+const places = {};
 for (const link of links) {
   const key = link.split("/")[2];
   const html = await get(BASE + link);
   const title = clean((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) ?? [])[1] ?? key);
   const slots = parseSpec(html);
+  Object.assign(places, parsePlaces(html, slots));
   console.log(`${key}: ${slots.length} slots`);
   if (slots.length) specs[key] = { title, url: BASE + link, slots };
   await sleep(400);
 }
 
-const out = { source: `${BASE}/bis-list/`, fetched: new Date().toISOString().slice(0, 10), specs };
+const out = { source: `${BASE}/bis-list/`, fetched: new Date().toISOString().slice(0, 10), specs, places };
 fs.writeFileSync(path.join(ROOT, "lib", "bisLists.json"), JSON.stringify(out, null, 1) + "\n");
 console.log(`Wrote ${Object.keys(specs).length} specs to lib/bisLists.json`);
 
