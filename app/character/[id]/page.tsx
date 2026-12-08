@@ -15,6 +15,7 @@ import { deriveStats, type GearRow, type TalentRow } from "../../../lib/derivedS
 import ProgressBars from "../../ProgressBars";
 import NextList from "../../NextList";
 import ImportPanel from "./ImportPanel";
+import { bisListsForClass, defaultBisKey } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
 import PreBisCard from "./PreBisCard";
@@ -478,7 +479,7 @@ export default async function CharacterPage({
           <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <WishlistCard
             characterId={character.id}
             ownerId={character.user_id}
@@ -488,6 +489,9 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             items={prebis}
+            lists={bisListsForClass(character.class)}
+            defaultKey={defaultBisKey(character.class, character.main_spec, perSlot[1])}
+            equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
           />
       </div>
 
