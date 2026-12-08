@@ -47,7 +47,7 @@ const Q_COLOR = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000
 function ItemName({ item, id, q }: { item: string; id: number | null; q: number | null }) {
   const style = { color: Q_COLOR[q ?? 1] ?? "#ffffff" };
   return id ? (
-    <a href={`https://www.wowhead.com/classic/item=${id}`} target="_blank" rel="noreferrer" className="hover:underline" style={style}>
+    <a href={`https://www.wowhead.com/forever/item=${id}`} target="_blank" rel="noreferrer" className="hover:underline" style={style}>
       [{item}]
     </a>
   ) : (
@@ -216,8 +216,8 @@ function SpellTable({ spells, total, empty, icons }: { spells: RunSpell[]; total
                 <SpellIcon s={s} icons={icons} />
                 {s.id ? (
                   <a
-                    href={`https://www.wowhead.com/classic/spell=${s.id}`}
-                    data-wowhead={`spell=${s.id}&domain=classic`}
+                    href={`https://www.wowhead.com/forever/spell=${s.id}`}
+                    data-wowhead={`spell=${s.id}&domain=forever`}
                     target="_blank"
                     rel="noreferrer"
                     className="truncate hover:underline"

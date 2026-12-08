@@ -4,8 +4,7 @@ import { wowIconUrl } from "./icons";
 // have their correct icon next to it"). The combat log gives spell ids but
 // not icons, so each id's icon name comes from Wowhead's tooltip data
 // (the same JSON its hover tooltips use), cached by Next for a month.
-// Spells Wowhead doesn't know (Forever's own, or a fetch that fails) just
-// get no icon.
+// Spells Wowhead doesn't know (or a fetch that fails) just get no icon.
 
 const MONTH = 60 * 60 * 24 * 30;
 
@@ -22,15 +21,20 @@ export const FIXED_SPELL_ICONS: Record<string, string> = {
   fire: "spell_fire_fire",
 };
 
+// Forever's own data first (2026-12-08: Forever's new and renumbered
+// spells, like Wrack or its Rain of Fire, aren't in Classic's), then Classic's
 async function iconFor(id: number): Promise<string | null> {
-  try {
-    const res = await fetch(`https://nether.wowhead.com/classic/tooltip/spell/${id}`, { next: { revalidate: MONTH } });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { icon?: unknown };
-    return typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon) ? j.icon.toLowerCase() : null;
-  } catch {
-    return null;
+  for (const game of ["forever", "classic"]) {
+    try {
+      const res = await fetch(`https://nether.wowhead.com/${game}/tooltip/spell/${id}`, { next: { revalidate: MONTH } });
+      if (!res.ok) continue;
+      const j = (await res.json()) as { icon?: unknown };
+      if (typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon)) return j.icon.toLowerCase();
+    } catch {
+      /* try the next */
+    }
   }
+  return null;
 }
 
 // id -> icon URL for every id Wowhead knows, a few requests at a time
@@ -48,6 +52,7 @@ export async function spellIconUrls(ids: Iterable<number>, max = 200): Promise<M
 }
 
 export function fixedSpellIcon(name: string): string | null {
-  const icon = FIXED_SPELL_ICONS[name.toLowerCase()];
+  // "Melee (Blackhand Veteran)": damage taken names the mob that swung
+  const icon = FIXED_SPELL_ICONS[name.toLowerCase()] ?? FIXED_SPELL_ICONS[name.replace(/\s*\(.*\)$/, "").toLowerCase()];
   return icon ? wowIconUrl(icon) : null;
 }
