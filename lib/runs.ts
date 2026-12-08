@@ -100,13 +100,27 @@ export type RunPullHit = { name: string; spell: string; amount: number; hits: nu
 export type RunKick = { by: string; kind: "interrupt" | "dispel"; spell: string | null; target: string | null };
 export type RunRez = { t: number; by: string | null; who: string; spell: string | null; boss: string | null };
 
+// One player in one boss pull. The spell lists are that pull's alone
+// (tray 2.2.85+, 2026-12-08); older runs only have the totals.
+export type RunBossPlayer = {
+  name: string;
+  damage: number;
+  healing: number;
+  taken: number;
+  deaths: number;
+  damageSpells?: RunSpell[];
+  healingSpells?: RunSpell[];
+  takenFrom?: RunSpell[];
+};
+export const MAX_BOSS_SPELLS = 25;
+
 export type RunBoss = {
   id: number;
   name: string;
   kill: boolean;
   start: number;
   duration: number;
-  players: { name: string; damage: number; healing: number; taken: number; deaths: number }[];
+  players: RunBossPlayer[];
   // From tray 2.2.68 on
   taken?: RunPullHit[];
   kicks?: RunKick[];
@@ -198,9 +212,9 @@ export function formatAmount(n: number): string {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
 
-function cleanSpells(v: unknown): RunSpell[] {
+function cleanSpells(v: unknown, max = 40): RunSpell[] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 40).map((s) => ({
+  return v.slice(0, max).map((s) => ({
     id: typeof s?.id === "number" ? s.id : null,
     name: str(s?.name),
     amount: num(s?.amount),
@@ -264,6 +278,9 @@ export function cleanRun(r: unknown): UploadedRun | null {
       healing: num(p?.healing),
       taken: num(p?.taken),
       deaths: num(p?.deaths),
+      ...(Array.isArray(p?.damageSpells) ? { damageSpells: cleanSpells(p.damageSpells, MAX_BOSS_SPELLS) } : {}),
+      ...(Array.isArray(p?.healingSpells) ? { healingSpells: cleanSpells(p.healingSpells, MAX_BOSS_SPELLS) } : {}),
+      ...(Array.isArray(p?.takenFrom) ? { takenFrom: cleanSpells(p.takenFrom, MAX_BOSS_SPELLS) } : {}),
     })),
     ...(Array.isArray(b?.taken)
       ? {

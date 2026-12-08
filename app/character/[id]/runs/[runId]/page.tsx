@@ -154,8 +154,34 @@ function NameCell({ p, tracked }: { p: RunPlayer; tracked: Map<string, Tracked> 
   );
 }
 
-function SpellTable({ spells, total }: { spells: RunSpell[]; total: number }) {
-  if (spells.length === 0) return <p className="p-2 text-xs text-gray-500">Nothing recorded.</p>;
+// Damage by where it came from (2026-12-08, "ability/melee/ranged"):
+// white swings, ranged auto attacks (shots, wands, throws), pets, the rest
+const RANGED_AUTO = /^(auto shot|shoot|throw|shoot bow|shoot gun|shoot crossbow)$/i;
+function DamageSplit({ spells }: { spells: RunSpell[] }) {
+  const parts = { Melee: 0, Ranged: 0, Abilities: 0, Pet: 0 };
+  for (const s of spells) {
+    if (s.pet) parts.Pet += s.amount;
+    else if (s.name === "Melee") parts.Melee += s.amount;
+    else if (RANGED_AUTO.test(s.name)) parts.Ranged += s.amount;
+    else parts.Abilities += s.amount;
+  }
+  const sum = parts.Melee + parts.Ranged + parts.Abilities + parts.Pet;
+  if (sum <= 0) return null;
+  const shown = (Object.entries(parts) as [string, number][]).filter(([, v]) => v > 0);
+  return (
+    <p className="px-2 pt-1 text-xs text-gray-400">
+      {shown.map(([k, v], i) => (
+        <span key={k}>
+          {i > 0 ? " · " : ""}
+          {k} <span className="tabular-nums text-gray-200">{Math.round((v / sum) * 100)}%</span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function SpellTable({ spells, total, empty }: { spells: RunSpell[]; total: number; empty?: string }) {
+  if (spells.length === 0) return <p className="p-2 text-xs text-gray-500">{empty ?? "Nothing recorded."}</p>;
   return (
     <table className="w-full text-xs">
       <thead className="text-left text-gray-500">
@@ -200,7 +226,17 @@ const METRICS: { key: Metric; title: string; rate: string; spells: (p: RunPlayer
   { key: "taken", title: "Damage taken", rate: "", spells: (p) => p.takenFrom, perSec: () => null },
 ];
 
-function MetricCard({ metric, group, tracked }: { metric: (typeof METRICS)[number]; group: RunPlayer[]; tracked: Map<string, Tracked> }) {
+function MetricCard({
+  metric,
+  group,
+  tracked,
+  empty,
+}: {
+  metric: (typeof METRICS)[number];
+  group: RunPlayer[];
+  tracked: Map<string, Tracked>;
+  empty?: string;
+}) {
   const rows = [...group].filter((p) => p[metric.key] > 0).sort((a, b) => b[metric.key] - a[metric.key]);
   const max = rows[0]?.[metric.key] ?? 0;
   const total = rows.reduce((s, p) => s + p[metric.key], 0);
@@ -241,7 +277,8 @@ function MetricCard({ metric, group, tracked }: { metric: (typeof METRICS)[numbe
                       Overhealing {formatAmount(p.overheal)} ({Math.round((p.overheal / (p.overheal + p.healing)) * 100)}% of all healing cast)
                     </p>
                   ) : null}
-                  <SpellTable spells={metric.spells(p)} total={value} />
+                  {metric.key === "damage" ? <DamageSplit spells={metric.spells(p)} /> : null}
+                  <SpellTable spells={metric.spells(p)} total={value} empty={empty} />
                 </div>
               </details>
             );
@@ -252,8 +289,15 @@ function MetricCard({ metric, group, tracked }: { metric: (typeof METRICS)[numbe
   );
 }
 
-export default async function RunPage({ params }: { params: Promise<{ id: string; runId: string }> }) {
+export default async function RunPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; runId: string }>;
+  searchParams: Promise<{ pull?: string }>;
+}) {
   const { id, runId } = await params;
+  const { pull: pullParam } = await searchParams;
   const { data } = await supabase
     .from("instance_runs")
     .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
@@ -351,6 +395,36 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const isFastestClear =
     fastestHere?.runId === run.id && placeRuns.filter((r) => r.bosses_killed >= fastestHere.bosses).length > 1;
   const start = new Date(run.started_at).getTime() / 1000;
+  // The damage, healing and taken cards for the whole run or one boss pull
+  // (2026-12-08, "for the whole run or each boss"): ?pull=<index> picks a
+  // pull from run.data.bosses. A pull's spell lists are its own (tray
+  // 2.2.85+); older runs only have each player's pull totals.
+  const pulls = run.data.bosses ?? [];
+  const pullIndex = pullParam !== undefined && /^\d+$/.test(pullParam) && pulls[Number(pullParam)] ? Number(pullParam) : null;
+  const pull = pullIndex === null ? null : pulls[pullIndex];
+  const scopeGroup: RunPlayer[] = pull
+    ? pull.players.map((bp) => {
+        const whole = run.data.group.find((g) => g.name === bp.name);
+        const seconds = Math.max(1, pull.duration);
+        return {
+          ...(whole ?? { interrupts: 0, dispels: 0, active: 0 }),
+          name: bp.name,
+          isLogger: whole?.isLogger,
+          damage: bp.damage,
+          healing: bp.healing,
+          overheal: 0,
+          taken: bp.taken,
+          deaths: bp.deaths,
+          active: seconds,
+          dps: Math.round(bp.damage / seconds),
+          hps: Math.round(bp.healing / seconds),
+          damageSpells: bp.damageSpells ?? [],
+          healingSpells: bp.healingSpells ?? [],
+          takenFrom: bp.takenFrom ?? [],
+        } as RunPlayer;
+      })
+    : run.data.group;
+  const pullHasSpells = !!pull?.players.some((p) => p.damageSpells || p.healingSpells || p.takenFrom);
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
 
@@ -468,13 +542,49 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         </section>
       ) : null}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      {pulls.length > 0 ? (
+        <nav id="performance" className="mt-4 flex scroll-mt-4 flex-wrap gap-1.5 text-sm">
+          {[{ label: "Whole run", index: null as number | null, kill: true }, ...pulls.map((b, i) => ({ label: b.name, index: i, kill: b.kill }))].map(
+            (tab) => {
+              const active = tab.index === pullIndex;
+              const pullsOfBoss = tab.index === null ? [] : pulls.filter((b) => b.name === tab.label);
+              const attempt = tab.index === null || pullsOfBoss.length < 2 ? null : pullsOfBoss.indexOf(pulls[tab.index]) + 1;
+              return (
+                <Link
+                  key={tab.index ?? "all"}
+                  href={`/character/${id}/runs/${runId}${tab.index === null ? "" : `?pull=${tab.index}`}#performance`}
+                  scroll={false}
+                  className={`rounded px-2.5 py-1 ${
+                    active ? "bg-yellow-900/40 font-semibold text-yellow-200" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"
+                  }`}
+                >
+                  {tab.label}
+                  {attempt ? <span className="ml-1 text-xs text-gray-400">#{attempt}</span> : null}
+                  {tab.index !== null && !tab.kill ? <span className="ml-1 text-xs text-red-300">wipe</span> : null}
+                  {tab.index !== null ? (
+                    <span className="ml-1.5 text-xs text-gray-500">{formatDuration(Math.round(pulls[tab.index].duration))}</span>
+                  ) : null}
+                </Link>
+              );
+            }
+          )}
+        </nav>
+      ) : null}
+      <div className="mt-3 grid gap-4 lg:grid-cols-3">
         {METRICS.map((m) => (
-          <MetricCard key={m.key} metric={m} group={run.data.group} tracked={tracked} />
+          <MetricCard
+            key={m.key}
+            metric={m}
+            group={scopeGroup}
+            tracked={tracked}
+            empty={pull && !pullHasSpells ? "This run is from before spells were saved for each boss (tray 2.2.85); pick Whole run for them." : undefined}
+          />
         ))}
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        Click a player for their spells. DPS and HPS count only the time each player was actually fighting.
+        {pull
+          ? `${pull.name}${pull.kill ? "" : " (wipe)"} only. Click a player for their spells, melee and ranged. DPS and HPS here are over the ${formatDuration(Math.round(pull.duration))} fight.`
+          : "Click a player for their spells, melee and ranged. Pick a boss above for that fight alone. DPS and HPS count only the time each player was actually fighting."}
       </p>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

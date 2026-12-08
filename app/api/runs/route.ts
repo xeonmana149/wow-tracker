@@ -62,6 +62,14 @@ export async function POST(req: NextRequest) {
       continue;
     }
     const data = { group: run.group, bosses: run.bosses, deaths: run.deaths, ...(run.rezzes ? { rezzes: run.rezzes } : {}) };
+    // Per-boss spell lists (tray 2.2.85+) are the first thing to go when a
+    // big raid would be too large; the whole-run breakdown stays
+    if (JSON.stringify(data).length > 400_000) {
+      data.bosses = run.bosses.map((b) => ({
+        ...b,
+        players: b.players.map(({ name, damage, healing, taken, deaths }) => ({ name, damage, healing, taken, deaths })),
+      }));
+    }
     if (JSON.stringify(data).length > 400_000) {
       skipped.push({ key: run.key, reason: "too large" });
       continue;
