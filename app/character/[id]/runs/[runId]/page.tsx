@@ -28,7 +28,7 @@ import { characterAvatarUrl, classIcon } from "../../../../../lib/icons";
 import GameIcon from "../../../../GameIcon";
 import RoleIcon from "../../../../runs/RoleIcon";
 import Script from "next/script";
-import { fixedSpellIcon, spellIconUrls } from "../../../../../lib/spellIcons";
+import { fixedSpellIcon, itemIconUrls, spellIconUrls } from "../../../../../lib/spellIcons";
 
 // One dungeon or raid run (2026-12-03): the group's damage, healing and
 // damage taken with per-spell detail, each boss, and every death with what
@@ -44,10 +44,24 @@ type Tracked = { id: string | null; class: string | null; spec: string | null; l
 // Item quality colours (0 poor .. 5 legendary)
 const Q_COLOR = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000"];
 
-function ItemName({ item, id, q }: { item: string; id: number | null; q: number | null }) {
+// An item from the loot log: its icon, and its name linking to Wowhead's
+// Forever page (which gives the hover tooltip)
+function ItemName({ item, id, q, icons }: { item: string; id: number | null; q: number | null; icons: Map<number, string> }) {
   const style = { color: Q_COLOR[q ?? 1] ?? "#ffffff" };
+  const icon = id ? icons.get(id) : undefined;
   return id ? (
-    <a href={`https://www.wowhead.com/forever/item=${id}`} target="_blank" rel="noreferrer" className="hover:underline" style={style}>
+    <a
+      href={`https://www.wowhead.com/forever/item=${id}`}
+      data-wowhead={`item=${id}&domain=forever`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-baseline gap-1 hover:underline"
+      style={style}
+    >
+      {icon ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={icon} alt="" width={14} height={14} loading="lazy" className="self-center rounded-sm border border-neutral-700" />
+      ) : null}
       [{item}]
     </a>
   ) : (
@@ -95,11 +109,11 @@ function RollChips({ r }: { r: AddonRoll }) {
   );
 }
 
-function RollLine({ r }: { r: AddonRoll }) {
+function RollLine({ r, icons }: { r: AddonRoll; icons: Map<number, string> }) {
   return (
     <div className="text-[11px]">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <ItemName item={r.item} id={r.id} q={r.q} />
+        <ItemName item={r.item} id={r.id} q={r.q} icons={icons} />
         <span className="text-gray-400">
           {r.winner ? (
             <>
@@ -473,6 +487,10 @@ export default async function RunPage({
   for (const p of [...run.data.group, ...pulls.flatMap((b) => b.players)])
     for (const list of [p.damageSpells, p.healingSpells, p.takenFrom]) for (const sp of list ?? []) if (sp.id) spellIds.push(sp.id);
   const icons = await spellIconUrls(spellIds);
+  // and every item in the loot log
+  const itemIcons = await itemIconUrls(
+    [...loot.drops, ...loot.rolls, ...loot.got].map((x) => x.id).filter((id): id is number => !!id)
+  );
   const interrupts = run.data.group.reduce((s, p) => s + p.interrupts, 0);
   const dispels = run.data.group.reduce((s, p) => s + p.dispels, 0);
 
@@ -800,10 +818,10 @@ export default async function RunPage({
                               return (
                                 <li key={`${d.item}-${d.t}`}>
                                   {roll ? (
-                                    <RollLine r={roll} />
+                                    <RollLine r={roll} icons={itemIcons} />
                                   ) : (
                                     <div className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
-                                      <ItemName item={d.item} id={d.id} q={d.q} />
+                                      <ItemName item={d.item} id={d.id} q={d.q} icons={itemIcons} />
                                       {gotBy ? <span className="text-gray-400">looted by {gotBy.who}</span> : null}
                                     </div>
                                   )}
@@ -948,7 +966,7 @@ export default async function RunPage({
               <ul className="mt-2 flex max-h-[28rem] flex-col gap-2 overflow-y-auto pr-1">
                 {loot.rolls.map((r) => (
                   <li key={`${r.item}-${r.t}`} className="rounded bg-neutral-900/40 p-1.5">
-                    <RollLine r={r} />
+                    <RollLine r={r} icons={itemIcons} />
                   </li>
                 ))}
               </ul>
@@ -970,7 +988,7 @@ export default async function RunPage({
                           const roll = rollFor(loot.rolls, g);
                           return (
                             <span key={`${g.item}-${g.t}`} className={roll ? "w-full" : undefined}>
-                              <ItemName item={g.item} id={g.id} q={g.q} />
+                              <ItemName item={g.item} id={g.id} q={g.q} icons={itemIcons} />
                               {g.count ? ` ×${g.count}` : ""}
                               {roll ? (
                                 <span className="block text-[11px]">

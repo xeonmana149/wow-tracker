@@ -23,10 +23,10 @@ export const FIXED_SPELL_ICONS: Record<string, string> = {
 
 // Forever's own data first (2026-12-08: Forever's new and renumbered
 // spells, like Wrack or its Rain of Fire, aren't in Classic's), then Classic's
-async function iconFor(id: number): Promise<string | null> {
+async function iconFor(id: number, kind: "spell" | "item" = "spell"): Promise<string | null> {
   for (const game of ["forever", "classic"]) {
     try {
-      const res = await fetch(`https://nether.wowhead.com/${game}/tooltip/spell/${id}`, { next: { revalidate: MONTH } });
+      const res = await fetch(`https://nether.wowhead.com/${game}/tooltip/${kind}/${id}`, { next: { revalidate: MONTH } });
       if (!res.ok) continue;
       const j = (await res.json()) as { icon?: unknown };
       if (typeof j.icon === "string" && /^[a-z0-9_]+$/i.test(j.icon)) return j.icon.toLowerCase();
@@ -38,12 +38,12 @@ async function iconFor(id: number): Promise<string | null> {
 }
 
 // id -> icon URL for every id Wowhead knows, a few requests at a time
-export async function spellIconUrls(ids: Iterable<number>, max = 200): Promise<Map<number, string>> {
+export async function spellIconUrls(ids: Iterable<number>, max = 200, kind: "spell" | "item" = "spell"): Promise<Map<number, string>> {
   const list = [...new Set([...ids].filter((n) => Number.isInteger(n) && n > 0))].slice(0, max);
   const out = new Map<number, string>();
   for (let i = 0; i < list.length; i += 16) {
     const batch = list.slice(i, i + 16);
-    const icons = await Promise.all(batch.map(iconFor));
+    const icons = await Promise.all(batch.map((id) => iconFor(id, kind)));
     batch.forEach((id, k) => {
       if (icons[k]) out.set(id, wowIconUrl(icons[k]!));
     });
@@ -56,3 +56,6 @@ export function fixedSpellIcon(name: string): string | null {
   const icon = FIXED_SPELL_ICONS[name.toLowerCase()] ?? FIXED_SPELL_ICONS[name.replace(/\s*\(.*\)$/, "").toLowerCase()];
   return icon ? wowIconUrl(icon) : null;
 }
+
+// The same for items (the loot on a run page), from Forever's item data
+export const itemIconUrls = (ids: Iterable<number>, max = 200) => spellIconUrls(ids, max, "item");
