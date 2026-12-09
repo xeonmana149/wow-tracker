@@ -5,6 +5,7 @@ import Script from "next/script";
 import { supabase } from "../../../lib/supabase";
 import { CopperCoin, GoldCoin, SilverCoin } from "../../MoneyIcons";
 import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
+import { PREBIS_SELECT, gearTotals, type Total, type TotalsItem } from "../../../lib/gearTotals";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 
 export type PreBisEntry = {
@@ -16,7 +17,7 @@ export type PreBisEntry = {
     quality_color: string | null;
     icon: number | null;
     icon_name: string | null;
-  } | null;
+  } & Partial<Omit<TotalsItem, "name">> | null;
 };
 
 export type EquippedItem = { slot: string; item_id: number | null };
@@ -31,7 +32,7 @@ type SearchItem = {
   required_level: number | null;
 };
 
-const SELECT = "id, item_id, slot, items(name, quality_color, icon, icon_name)";
+const SELECT = PREBIS_SELECT;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toEntry = (r: any): PreBisEntry => ({
   id: r.id,
@@ -297,6 +298,7 @@ export default function PreBisCard({
       ) : null}
 
       {message && <p className="mt-2 text-xs text-red-400">{message}</p>}
+      {picked.length ? <ListTotals entries={picked.map((s) => bySlot.get(s)!)} /> : null}
       <p className="mt-3 text-[10px] text-gray-500">
         Hover an item for its Wowhead tooltip. Drop chances are Wowhead&apos;s for Forever; ones marked * are from Classic&apos;s loot tables and may differ.
         {house ? ` Prices are from the ${house}.` : ""}
@@ -557,6 +559,83 @@ function ItemDetails({
         ) : null}
       </span>
     </span>
+  );
+}
+
+// Everything the list's items add up to: their stats, the plain bonuses of
+// their Equip: lines and active set bonuses, their sets, and the effects
+// that aren't a number (procs, Use:, class-specific)
+function ListTotals({ entries }: { entries: PreBisEntry[] }) {
+  const t = useMemo(
+    () => gearTotals(entries.filter((e) => e.item).map((e) => ({ ...e.item!, name: e.item!.name }))),
+    [entries]
+  );
+  if (!t.stats.length && !t.bonuses.length && !t.sets.length && !t.effects.length) return null;
+  const row = (x: Total) => (
+    <li key={x.key} className="flex justify-between gap-3" title={x.from.map((f) => `${f.name}: +${f.value}${x.unit}`).join("\n")}>
+      <span className="text-gray-300">{x.label}</span>
+      <span className="font-semibold text-green-300">
+        +{x.value}
+        {x.unit}
+      </span>
+    </li>
+  );
+  const heading = (s: string) => <h4 className="mb-1 text-[11px] uppercase tracking-wide text-gray-500">{s}</h4>;
+  return (
+    <div className="mt-4 rounded border border-neutral-700 bg-neutral-900/60 p-3">
+      <h3 className="text-sm font-semibold text-amber-200">What this list adds up to</h3>
+      <div className="mt-2 grid gap-4 text-xs @lg:grid-cols-3">
+        {t.stats.length ? (
+          <div>
+            {heading("Stats")}
+            <ul className="flex flex-col gap-0.5">{t.stats.map(row)}</ul>
+          </div>
+        ) : null}
+        {t.bonuses.length ? (
+          <div>
+            {heading("Bonuses")}
+            <ul className="flex flex-col gap-0.5">{t.bonuses.map(row)}</ul>
+          </div>
+        ) : null}
+        {t.sets.length ? (
+          <div>
+            {heading("Set bonuses")}
+            <ul className="flex flex-col gap-2">
+              {t.sets.map((s) => (
+                <li key={s.name}>
+                  <span className="font-semibold text-yellow-200">
+                    {s.name} ({s.have}
+                    {s.max ? `/${s.max}` : ""})
+                  </span>
+                  <ul className="mt-0.5 flex flex-col gap-0.5">
+                    {s.bonuses.map((b) => (
+                      <li key={b.pieces} className={b.active ? "text-[#1eff00]" : "text-gray-500"}>
+                        ({b.pieces}) {b.text}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+      {t.effects.length ? (
+        <div className="mt-3 text-xs">
+          {heading("Special effects")}
+          <ul className="flex flex-col gap-0.5">
+            {t.effects.map((e, n) => (
+              <li key={n}>
+                <span className="text-[#1eff00]">{e.text}</span> <span className="text-gray-500">· {e.name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p className="mt-2 text-[10px] text-gray-500">
+        Hover a total for what it comes from. Set bonuses count once you have enough pieces of the set on the list; buffs, talents and enchants aren&apos;t included.
+      </p>
+    </div>
   );
 }
 

@@ -19,6 +19,7 @@ import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
 import PreBisCard from "./PreBisCard";
+import { PREBIS_SELECT } from "../../../lib/gearTotals";
 import StatisticsCard from "./StatisticsCard";
 import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
@@ -134,7 +135,7 @@ export default async function CharacterPage({
 
   const { data: prebisRows } = await supabase
     .from("character_prebis")
-    .select("id, item_id, slot, items(name, quality_color, icon, icon_name)")
+    .select(PREBIS_SELECT)
     .eq("character_id", id)
     .order("created_at", { ascending: true });
   // Supabase returns the joined `items` row as an object here (not an
