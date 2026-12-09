@@ -588,28 +588,6 @@ export default function LeaderboardsPage() {
     return out.map((r) => ({ ...r, tied: r.rank != null && (perRank.get(r.rank) ?? 0) > 1 }));
   }, [entities, columns, sortColumn]);
 
-  // Who's first on each column shown (2026-12-09, "add a section to the
-  // top of the page that says the highest on the leaderboard"). Ties use
-  // the column's tie-break, like the table; a true tie lists everyone.
-  const leaders = useMemo(() => {
-    return columns.map((c) => {
-      const dir = c.lowerIsBetter ? 1 : -1;
-      let best: { e: Entity; cell: Cell }[] = [];
-      for (const e of entities) {
-        const cell = c.cell(e);
-        if (cell.value == null) continue;
-        if (!best.length) { best = [{ e, cell }]; continue; }
-        const top = best[0].cell;
-        let cmp = dir * (cell.value - top.value!);
-        const a = cell.tiebreak ?? [], b = top.tiebreak ?? [];
-        for (let i = 0; !cmp && i < Math.max(a.length, b.length); i++) cmp = dir * ((a[i] ?? 0) - (b[i] ?? 0));
-        if (cmp < 0) best = [{ e, cell }];
-        else if (cmp === 0) best.push({ e, cell });
-      }
-      return { column: c, best: best.sort((x, y) => x.e.name.localeCompare(y.e.name)) };
-    });
-  }, [entities, columns]);
-
   // Why rows share a place, or why one is ahead of another with the same
   // value, and what would change it
   const tieNotes = useMemo(() => {
@@ -699,49 +677,6 @@ export default function LeaderboardsPage() {
         Everyone&apos;s mains side by side. Click a column to rank by it, or add anything to compare: a badge, a
         statistic, a Legacy Challenge or a boss parse.
       </p>
-
-      {/* Who's first on each board */}
-      {leaders.some((l) => l.best.length) && (
-        <section className="mt-4">
-          <h2 className="mb-2 text-xs uppercase tracking-wide text-gray-500">Leading now</h2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {leaders.map(({ column: c, best }) => {
-              const top = best[0];
-              const active = c.id === sortColumn?.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSortId(c.id)}
-                  title={`Rank the table by ${c.label}`}
-                  className={`flex min-w-0 items-center gap-2 rounded-lg border p-2 text-left ${
-                    active ? "border-[#c9a566]/60 bg-[#c9a566]/10" : "border-neutral-700 bg-neutral-900/40 hover:bg-neutral-800/60"
-                  }`}
-                >
-                  {top?.e.cls ? (
-                    <GameIcon src={who === "accounts" ? null : characterAvatarUrl(top.e.key)} name={classIcon(top.e.cls)} label={top.e.cls} size={32} round />
-                  ) : null}
-                  <div className="min-w-0">
-                    <div className="truncate text-[11px] uppercase tracking-wide text-gray-500">{c.lowerIsBetter ? `Fewest ${c.label.toLowerCase()}` : c.label}</div>
-                    {top ? (
-                      <>
-                        <div className="text-sm font-semibold leading-tight text-white [overflow-wrap:anywhere]">
-                          {best.length > 1 ? `${top.e.name} +${best.length - 1} tied` : top.e.name}
-                        </div>
-                        <div className="truncate text-xs tabular-nums text-[#c9a566]" style={top.cell.color ? { color: top.cell.color } : undefined}>
-                          {top.cell.text ?? fmt(top.cell.value!)}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="text-sm text-gray-600">Nobody yet</div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Who's in it */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
