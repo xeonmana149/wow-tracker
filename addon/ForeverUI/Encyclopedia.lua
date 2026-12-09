@@ -239,13 +239,29 @@ local function linkItemSource(itemEntry, target, kind, chance, note, metadata)
     if not itemEntry or not target then return end
     link(itemEntry, target)
     local data = itemEntry.data
-    data.sourceLinks, data.sourceLinkKeys = data.sourceLinks or {}, data.sourceLinkKeys or {}
+    data.sourceLinks = data.sourceLinks or {}
+    -- the set of sources already listed is only kept while building (freed
+    -- after RefreshData to save memory); rebuilt from the list if needed
+    local keys = data.sourceLinkKeys
+    if not keys then
+        keys = {}
+        for _, s in ipairs(data.sourceLinks) do keys[s.kind .. ":" .. s.entry.key] = true end
+        data.sourceLinkKeys = keys
+    end
     local key = kind .. ":" .. target.key
-    if not data.sourceLinkKeys[key] then
-        data.sourceLinkKeys[key] = true
-        data.sourceLinks[#data.sourceLinks + 1] = { entry = target, kind = kind, chance = chance, note = note,
-            favorCost = metadata and metadata.favorCost, faction = metadata and metadata.faction,
-            uncertain = metadata and metadata.uncertain }
+    if not keys[key] then
+        keys[key] = true
+        -- only the fields that are set: a constructor with nil fields still
+        -- reserves room for all of them, on tens of thousands of records
+        local r = { entry = target, kind = kind }
+        if chance ~= nil then r.chance = chance end
+        if note ~= nil then r.note = note end
+        if metadata then
+            if metadata.favorCost ~= nil then r.favorCost = metadata.favorCost end
+            if metadata.faction ~= nil then r.faction = metadata.faction end
+            if metadata.uncertain ~= nil then r.uncertain = metadata.uncertain end
+        end
+        data.sourceLinks[#data.sourceLinks + 1] = r
     end
     if kind == "Quest" and target.kind == "quest" then
         local q = target.data
@@ -1214,6 +1230,16 @@ E.DropInfo = dropInfo
 
 function E:RefreshData()
     self.plannerCache, self.plannerShown = nil, nil
+    -- Lists and caches built from the old entries would keep the whole old
+    -- encyclopedia alive (about 80 MB) until the next search: drop them now
+    self.byCategory, self.findCache, self.itemCatalogCache, self.sourceIdx = nil, nil, nil, nil
+    -- Quest records come straight from the reference data and keep their
+    -- reward lists between builds: cleared, or a rebuild would keep listing
+    -- the old item entries (and the whole old encyclopedia with them)
+    for _, e in ipairs(self.entries or {}) do
+        local d = e.data
+        if type(d) == "table" then d.rewardEntries, d.rewardKeys = nil, nil end
+    end
     local currentKey = self.current and self.current.key
     local bossKey = self.boss and self.boss.key
     self.entries, self.byKey, self.gearLoaded = {}, {}, false
@@ -1671,6 +1697,14 @@ function E:RefreshData()
         if entry or not state.entry then state.entry = entry; history[#history + 1] = state end
     end
     self.history = history
+    -- The sets that kept links and sources from doubling up are only needed
+    -- while building; linkOne and linkItemSource rebuild one if a later
+    -- addition needs it.
+    for _, e in ipairs(self.entries) do
+        e.fuiLinked = nil
+        local d = e.data
+        if type(d) == "table" then d.sourceLinkKeys = nil end
+    end
 end
 
 -- Add auction IDs missing from the snapshot. No prices, character names

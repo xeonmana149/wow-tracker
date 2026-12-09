@@ -1,5 +1,14 @@
 # Forever UI continuation
 
+## 2026-12-09 - Less Lua memory, and no doubled encyclopedia after a data rebuild (Claude) - 0.3.7
+
+Request (relayed): "cut Forever UI's Lua memory" - StutterAlert showed ForeverUI at 287 MB, growing about 14 MB a session. Offline client, collectgarbage("count"): 198.0 MB after login -> 174.2 MB; after a data rebuild (vendor data changes during play) 297.1 MB -> 163.7 MB. No feature removed.
+
+- Encyclopedia.lua, linkItemSource: an item's source records hold only the fields that are set (a constructor with nil fields still reserves room for all seven, on about 65,000 records). The "already listed" set is rebuilt from the list when missing.
+- Encyclopedia.lua, end of RefreshData: the build-only sets (entry fuiLinked, item sourceLinkKeys) are freed; linkOne and linkItemSource rebuild one if a later addition needs it.
+- Encyclopedia.lua, start of RefreshData - the growth: quest records are the reference data's own tables, and the build wrote rewardEntries/rewardKeys into them. A rebuild kept the old lists (pointing at the old item entries, and skipping the new ones because their keys were already set), so the whole previous encyclopedia stayed alive (~80 MB more each time the data changed) and quest rewards pointed at stale entries. Those two fields are cleared before building, and byCategory, findCache, itemCatalogCache and sourceIdx are dropped (they also held the old entries until the next search).
+- Tests: tests/runtest.py all pass. Stale harnesses unchanged (reference_data, standalone_qol, trainer_pet_ranks lack ns.On/OnOptional stubs; quest_marks points at a removed QuestMarks.lua). Backups: wow-tracker/output/forever-ui-backups/2026-12-09-memory/.
+
 ## 2026-12-09 - No gaps in the small buff rows (Claude) - 0.3.6
 
 User: "why is there a gap between buffs?" (a top row of 5, an empty slot, then 2). Cause: 0.3.5's combat change hid a remembered icon in place when its timer ran out, so its slot stayed empty until combat ended.
