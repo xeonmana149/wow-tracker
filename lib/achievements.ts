@@ -715,14 +715,18 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   duels_won: [{ category: "World", name: "Duels won" }],
   // The game's own totals are "--" on this server, so the tracker addon
   // (1.9.30+) adds up each fight from the built-in damage meter and exports
-  // them as stats -1002 / -1003. Both are summed; the game's stays 0.
+  // them as stats -1002 / -1003. All are summed; the game's stays 0.
   damage_done: [
     { category: "Combat", name: "Total damage done" },
     { category: "Combat", name: "Damage done (tracked)" },
+    // Backdated once (2026-12-09) from runs the tray app logged before the
+    // addon started counting: stat -1012, never sent by a sync.
+    { category: "Combat", name: "Damage done (logged runs)" },
   ],
   healing_done: [
     { category: "Combat", name: "Total healing done" },
     { category: "Combat", name: "Healing done (tracked)" },
+    { category: "Combat", name: "Healing done (logged runs)" },
   ],
   dungeons_entered: [{ completedRuns: "dungeon" }],
   // Completed raids (2026-12-09): last-boss kills, as above. Upper
