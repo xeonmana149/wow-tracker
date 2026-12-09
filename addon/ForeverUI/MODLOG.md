@@ -1,5 +1,15 @@
 # Forever UI continuation
 
+## 2026-12-09 - The Forever Encyclopedia moves to the website (Claude) - 0.3.8
+
+User: "can we remove the forever encylopedia from the game and put it all onto the website", then "Move everything" (the class trainer guide and gear tooltips too). The site has it at https://wow-tracker-amber.vercel.app/encyclopedia (items, NPCs, quests, dungeons, armory sets, professions and recipes, reputations, pet families and abilities, library books, trainers, objects, search).
+
+- Removed from the TOC and the folder (17 files, about 21 MB of Lua): ReferenceData, IndependentReferenceData, IndependentFeatures, IndependentSkillUp, Trainer, BulkReferenceData, NpcReferenceData, NpcQuestRelations, NpcLocationsData, FavorEvidence, FavorVendorWatch, VendorStockData, QuestDiscoveryData, IndependentGearSupport, IndependentGearValue, Encyclopedia, QuestPage. Gone with them: the encyclopedia window and quest directory, the class trainer guide and its spellbook button, the low spell ranks prompt, the gear value and skill-up tooltips, book tracking and the Favor vendor watch. Saved variables they used are left alone.
+- SmoothList.lua (new): the smooth-scrolling list code the settings window used, moved out of Encyclopedia.lua as ns.Smooth.
+- Core.lua: ns.ENCYCLOPEDIA_URL and ns.ShowEncyclopediaLink (a popup with the address selected to copy; prints it in chat if the popup can't show). /fui encyclopedia and /fui guide show it. Minimap.lua: the encyclopedia button shows it. Options.lua: the Encyclopedia button shows it; the Class training and Kept spell ranks buttons and the low-rank check option are gone. Windows.lua: no trainer button on the trainer window.
+- The site reads data/encyclopedia/*.json (wow-tracker repo), exported by scripts/export-encyclopedia-web.py. With the data files gone from here, it reads them from git at 5655369 (0.3.7). The local data builders (build-forever-bulk.py, build-forever-encyclopedia.py, build-independent-reference.py, import-forever-npcs.py, import-npc-quest-relations.py) still write into this folder: run them only together with that export, and don't add their output back to the TOC.
+- Tests: tests/runtest.py all pass (encyclopedia, trainer guide, pet rank and Favor vendor checks removed; the minimap button check now expects the link popup). standalone_qol.py keeps its reward and camera checks. Deleted harnesses for removed files: bulk_reference, independent_engines, independent_features, reference_data, trainer_pages, trainer_pet_ranks, wishlist_migration. quest_marks.py still points at QuestMarks.lua, removed in 0.3.1. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-encyclopedia-move/. Not tested in game.
+
 ## 2026-12-09 - Less Lua memory, and no doubled encyclopedia after a data rebuild (Claude) - 0.3.7
 
 Request (relayed): "cut Forever UI's Lua memory" - StutterAlert showed ForeverUI at 287 MB, growing about 14 MB a session. Offline client, collectgarbage("count"): 198.0 MB after login -> 174.2 MB; after a data rebuild (vendor data changes during play) 297.1 MB -> 163.7 MB. No feature removed.

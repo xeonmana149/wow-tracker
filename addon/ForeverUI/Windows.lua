@@ -1455,7 +1455,6 @@ end
 local function skinSpellBook(frame)
     local book = type(frame) == "table" and frame.SpellBookFrame
     if type(book) ~= "table" then return end
-    if ns.AddTrainerButton then ns.AddTrainerButton(frame) end
     alignSpellBookSearch(book)
     for _, key in ipairs({ "TopBar", "BookBGHalved", "BookBGLeft", "BookBGRight", "BookCornerFlipbook", "Bookmark" }) do
         fade(book[key])

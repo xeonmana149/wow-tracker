@@ -35,35 +35,8 @@ end
 QuestInfoRewardsFrame={RewardButtons={button(1),button(2)}}
 ''')
 run = lua.eval('function(s,n) local f,e=loadstring(s); assert(f,e); return f("ForeverUI",n) end')
-run((root / 'Trainer.lua').read_text(encoding='utf-8'), lua.globals().ns)
-lua.execute('''
-OneForAllDB={trainerCosts={WARRIOR={["#13"]={c=88}, ["Strike|3"]={c=999}}}}
-events.PLAYER_LOGIN("PLAYER_LOGIN")
-assert(ns.db.trainerCosts[1][13]==88, "import only spell-ID trainer prices")
-OneForAllDB=nil
-''')
 run((root / 'QualityOfLife.lua').read_text(encoding='utf-8'), lua.globals().ns)
 lua.execute('''
-local guide=ns.TrainerGuide
-guide.mode="available"
-local rows=guide:BuildList()
-assert(#rows==1 and rows[1].id==15 and rows[1].quest, "exclude learned ranks and other races; identify quest spells")
-guide.mode="upcoming"; rows=guide:BuildList()
-assert(#rows==1 and rows[1].id==13 and rows[1].level==8, "list future spell ranks")
-guide.viewClass=8; guide.mode="all"; rows=guide:BuildList()
-assert(#rows==1 and rows[1].id==21, "browse another class without applying the current character's known spells")
-guide.viewClass=nil
-rows=guide:BuildLowRanks()
-assert(#rows==1 and rows[1].id==11 and rows[1].newID==12 and #rows[1].slots==1, "find lower spell ranks but skip macros")
-GetNumTrainerServices=function() return 1 end
-GetTrainerServiceCost=function() return 125 end
-CreateFrame=function() return {SetOwner=function() end, SetTrainerService=function() end,
-    GetSpell=function() return "Strike",13 end, Hide=function() end} end
-events.TRAINER_SHOW("TRAINER_SHOW")
-assert(ns.db.trainerCosts[1][13]==125, "record an observed trainer price by spell ID")
-events.TRAINER_CLOSED("TRAINER_CLOSED")
-guide.mode="upcoming"; rows=guide:BuildList()
-assert(rows[1].cost==125, "show the recorded price on the matching spell")
 opts.qolQuestVendor=true; ns.MarkQuestRewards()
 assert(QuestInfoRewardsFrame.RewardButtons[1].fuiVendorCoin.visible, "include stack count in vendor value")
 assert(not QuestInfoRewardsFrame.RewardButtons[2].fuiVendorCoin, "do not mark the lower-value choice")
@@ -82,4 +55,4 @@ assert(getSparkles()=="1", "enable the native quest loot glow")
 opts.qolQuestSparkles=false; ns.Print=function() end; ns.ApplyQuestSparkles()
 assert(getSparkles()=="0", "restore the previous quest loot glow setting")
 ''')
-print('Trainer availability, low ranks, reward values and reversible camera setting passed')
+print('Reward values and reversible camera setting passed')

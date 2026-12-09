@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.3.7"
+ns.VERSION = "0.3.8"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
@@ -450,6 +450,30 @@ function ns.Print(msg)
     print("|cffe3c06aForever UI:|r " .. msg)
 end
 
+-- The Forever Encyclopedia moved to the website (2026-12-09, "put it all
+-- onto the website"). The game can't open a browser, so this shows the
+-- address selected in a box, ready to copy.
+ns.ENCYCLOPEDIA_URL = "https://wow-tracker-amber.vercel.app/encyclopedia"
+function ns.ShowEncyclopediaLink()
+    if StaticPopupDialogs and StaticPopup_Show then
+        StaticPopupDialogs.FOREVERUI_ENCYCLOPEDIA = StaticPopupDialogs.FOREVERUI_ENCYCLOPEDIA or {
+            text = "The Forever Encyclopedia is on the website now. Press Ctrl+C to copy the address:",
+            button1 = OKAY or "OK",
+            hasEditBox = true,
+            editBoxWidth = 320,
+            OnShow = function(self)
+                local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+                if box then box:SetText(ns.ENCYCLOPEDIA_URL); box:SetFocus(); box:HighlightText() end
+            end,
+            EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
+            EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        if StaticPopup_Show("FOREVERUI_ENCYCLOPEDIA") then return end
+    end
+    ns.Print("the encyclopedia is on the website: " .. ns.ENCYCLOPEDIA_URL)
+end
+
 SLASH_FOREVERUI1 = "/fui"
 SlashCmdList.FOREVERUI = function(msg)
     local original = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -471,7 +495,7 @@ SlashCmdList.FOREVERUI = function(msg)
     elseif msg == "auras" then
         if ns.CustomAuras and ns.CustomAuras.frame then ns.CustomAuras:ShowConfig() end
     elseif msg == "encyclopedia" or msg == "guide" then
-        if ns.OpenEncyclopedia then ns.OpenEncyclopedia() end
+        ns.ShowEncyclopediaLink()
     elseif msg == "perf" or msg:match("^perf%s") then
         ns.Perf(msg:match("^perf%s+(.+)$"))
     elseif ns.OpenOptions then

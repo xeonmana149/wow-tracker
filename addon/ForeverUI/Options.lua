@@ -13,7 +13,7 @@ local sectionNames = {
     ["Where things sit"] = "Appearance & Layout",
 }
 local sectionDescriptions = {
-    ["General & QoL"] = "Encyclopedia access and optional conveniences.",
+    ["General & QoL"] = "The encyclopedia's website link and optional conveniences.",
     ["UI Modules"] = "Choose which parts of the interface Forever UI replaces.",
     ["Group Frames"] = "The game's party frames.",
     ["Nameplates"] = "Threat, aura and nameplate display options.",
@@ -123,12 +123,12 @@ function ns.SetupOptions()
     local cat, layout = Settings.RegisterVerticalLayoutCategory("Forever UI")
     category = cat
 
-    header(layout, "Encyclopedia", "Browse the connected reference library.")
-    button(layout, "Forever Encyclopedia", "Open", function() if ns.OpenEncyclopedia then ns.OpenEncyclopedia() end end,
-        "Browse pets, recipes, camping, reputation and equipment sets.")
+    -- The encyclopedia moved to the website (2026-12-09)
+    header(layout, "Encyclopedia", "Items, NPCs, quests, gear sets, pets, books and trainers are on the website.")
+    button(layout, "Forever Encyclopedia", "Show link", function() if ns.ShowEncyclopediaLink then ns.ShowEncyclopediaLink() end end,
+        "Shows the website address to copy into your browser.")
 
     header(layout, "Quality of life", "Optional conveniences. Turn off overlapping features in other addons first.")
-    button(layout, "Class training", "Open", function() if ns.TrainerGuide then ns.TrainerGuide:Open() end end, "Browse your class spells and ranks without buying them.")
     cvarCheck(cat, "autoLootDefault", "Auto loot")
     check(cat, "qolQuickLoot", "Quicker auto loot", "Loot available items together when auto loot is active. Your auto-loot modifier still opens the loot window.")
     check(cat, "qolAutoRepair", "Repair at merchants", "Repair using your own gold when you visit a repair merchant. Does not use guild funds.")
@@ -139,8 +139,6 @@ function ns.SetupOptions()
     check(cat, "qolQuestVendor", "Mark valuable quest rewards", "Show a gold coin on the reward choice with the highest known vendor value. You still choose the reward.", function() if ns.MarkQuestRewards then ns.MarkQuestRewards() end end)
     check(cat, "qolQuestSparkles", "Quest loot sparkles", "Enable the game's loot glow. This can also illuminate quest NPCs and may require a restart when switched off.", ns.ApplyQuestSparkles)
     check(cat, "qolNodeGlow", "Herb and ore sparkles", "Highlight the nearby interact target when it is a herb or ore you can gather. The required interaction settings are restored when disabled.", function(v) if ns.NodeGlow then ns.NodeGlow.Apply(v) end end)
-    check(cat, "qolLowRankCheck", "Check action-bar spell ranks", "After learning spells, offer a list of lower ranks on your bars. You choose whether to replace them; macros are not changed.")
-    button(layout, "Kept spell ranks", "Reset", function() if ns.TrainerGuide then ns.TrainerGuide:ClearKeptRanks() end end, "Include deliberately kept lower ranks in future checks again.")
     check(cat, "qolQuestXP", "Completed quest XP", "Show known XP from completed quests on the XP bar. Quest rewards still need to be turned in.", function()
         local xp = ns.modules.xpbar
         if xp and xp.built then xp:Update() end
@@ -244,10 +242,9 @@ local function buildWindow()
     content:SetSize(550, 400)
     f.content, f.heading, f.subtitle = content, heading, subtitle
     f.tabs, f.rows, f.offset, f.selected = {}, {}, 0, 1
-    -- the list glides like the Encyclopedia lists (see E.SmoothList below)
+    -- the list glides (SmoothList.lua)
     local function wheel(_, delta)
-        local E = ns.Encyclopedia
-        if f.smooth and E then E.SmoothWheel(f.smooth, delta) return end
+        if f.smooth and ns.Smooth then ns.Smooth.Wheel(f.smooth, delta) return end
         f.offset = f.offset - delta
         f:Render()
     end
@@ -326,9 +323,8 @@ local function buildWindow()
         f.rows[i] = row
     end
     -- a wheel notch glides one row, the scroll bar drags by pixel, rows clip
-    local E = ns.Encyclopedia
-    if E and E.SmoothList then
-        f.smooth = E.SmoothList("settings", { pane = content, rows = f.rows, step = 44, top = 0, refresh = function() f:Render() end })
+    if ns.Smooth then
+        f.smooth = ns.Smooth.List("settings", { pane = content, rows = f.rows, step = 44, top = 0, refresh = function() f:Render() end })
         f.scrollbar = f.smooth.scrollbar
     else
         f.scrollbar = ns.ListScrollbar(content, function(value) f.offset = value; f:Render() end)
@@ -340,7 +336,7 @@ local function buildWindow()
         local section = sections[self.selected]
         if not section then return end
         self.offset = math.max(0, math.min(self.offset, math.max(0, #section.entries - #self.rows)))
-        if self.smooth then self.offset = ns.Encyclopedia.SmoothSync(self.smooth, self.offset, #section.entries)
+        if self.smooth then self.offset = ns.Smooth.Sync(self.smooth, self.offset, #section.entries)
         else ns.UpdateListScrollbar(self.scrollbar, self.offset, math.max(0, #section.entries - #self.rows)) end
         heading:SetText(section.name)
         subtitle:SetText(section.description or "")
