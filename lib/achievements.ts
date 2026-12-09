@@ -721,6 +721,30 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
 // e.g. "1,502" or "--"). Shared by importLogic.ts (fed one character's
 // freshly-parsed export) and the leaderboards page (fed one character's
 // full character_statistics rows).
+// A statistic's value as a number. Money comes from the game as text with
+// coin icons ("529|T...UI-GoldIcon...|t 4|T...UI-SilverIcon...|t") and is
+// read as gold (silver and copper as fractions of it); before 2026-11-26
+// it read as "not a number", so every gold badge stayed at 0. "--" and
+// anything else unreadable is null.
+export function parseStatNumber(value: string | null | undefined): number | null {
+  if (typeof value !== "string") return null;
+  if (value.includes("MoneyFrame")) {
+    let gold = 0;
+    let found = false;
+    const re = /(\d[\d,]*)\s*\|T[^|]*UI-(Gold|Silver|Copper)Icon[^|]*\|t/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(value))) {
+      const n = Number(m[1].replace(/,/g, ""));
+      if (!Number.isFinite(n)) continue;
+      found = true;
+      gold += m[2] === "Gold" ? n : m[2] === "Silver" ? n / 100 : n / 10000;
+    }
+    return found ? gold : null;
+  }
+  const n = Number(value.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
 export function computeCounter(
   kind: TieredAchievementKind,
   stats: { category: string; name: string; value: string }[]
@@ -731,15 +755,15 @@ export function computeCounter(
     if ("categoryOnly" in sel) {
       for (const s of stats) {
         if (s.category === sel.categoryOnly) {
-          const n = Number(s.value.replace(/,/g, ""));
-          if (Number.isFinite(n)) total += n;
+          const n = parseStatNumber(s.value);
+          if (n !== null) total += n;
         }
       }
     } else {
       const row = stats.find((s) => s.category === sel.category && s.name === sel.name);
       if (row) {
-        const n = Number(row.value.replace(/,/g, ""));
-        if (Number.isFinite(n)) total += n;
+        const n = parseStatNumber(row.value);
+        if (n !== null) total += n;
       }
     }
   }

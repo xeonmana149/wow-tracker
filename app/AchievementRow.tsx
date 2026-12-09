@@ -218,7 +218,7 @@ export default function AchievementRow({
               className="w-full max-w-sm"
             />
             <div className="mt-1 text-[11px] text-gray-500">
-              {(item.value ?? 0).toLocaleString()}
+              {Math.floor(item.value ?? 0).toLocaleString()}
               {item.nextThreshold !== null ? ` / ${item.nextThreshold.toLocaleString()}` : " (maxed)"}
               {item.thresholds && (
                 <span className="ml-2">
@@ -286,7 +286,7 @@ export default function AchievementRow({
               <>
                 <MilestoneBar value={item.value} maxValue={item.nextThreshold ?? item.value} thresholds={[]} className="w-full max-w-sm" />
                 <div className="mt-1 text-[11px] text-gray-500">
-                  {item.value.toLocaleString()}
+                  {Math.floor(item.value).toLocaleString()}
                   {item.nextThreshold !== null ? ` / ${item.nextThreshold.toLocaleString()}` : ""}
                 </div>
               </>
