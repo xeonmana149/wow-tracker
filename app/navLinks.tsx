@@ -85,6 +85,16 @@ const account = (
   </Icon>
 );
 
+// An open book for the Forever Encyclopedia (2026-12-09, moved here from
+// Forever UI)
+const book = (
+  <Icon>
+    <path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2" />
+    <path d="M12 6c2-1.5 5-2 8-2v14c-3 0-6 .5-8 2" />
+    <path d="M12 6v14" />
+  </Icon>
+);
+
 // A pair of scales for the Auction House pages.
 const scales = (
   <Icon>
@@ -119,6 +129,7 @@ export const NAV_LINKS = [
   { href: "/", label: "Dashboard", icon: shield },
   { href: "/account", label: "Account", icon: account },
   { href: "/items", label: "Items", icon: items },
+  { href: "/encyclopedia", label: "Encyclopedia", icon: book },
   { href: "/auction", label: "Auction House", icon: scales },
   { href: "/friends", label: "Friends", icon: people },
   { href: "/leaderboards", label: "Leaderboards", icon: trophy },
