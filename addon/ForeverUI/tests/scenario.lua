@@ -377,6 +377,13 @@ do
             and ObjectiveTrackerFrame.Header.fuiTrackerPanel and quests.fuiTrackerPanel
             and quests.MinimizeButton.fuiTrackerStyled,
             "the tracker headers get the dark-and-gold panel instead of their banner")
+        local mainHeader = ObjectiveTrackerFrame.Header
+        local _, _, _, buttonX = mainHeader.MinimizeButton:GetPoint()
+        check(mainHeader.fuiTrackerPanel:GetHeight() == 18 and mainHeader.fuiTrackerLabel:GetText() == "Quests"
+            and mainHeader.Text:GetAlpha() == 0 and mainHeader.MinimizeButton:GetWidth() == 14
+            and select(2, mainHeader.MinimizeButton:GetPoint()) == mainHeader.fuiTrackerPanel and buttonX == -3
+            and quests.Text:GetAlpha() == 1 and not quests.fuiTrackerLabel,
+            "the tracker's own header is a compact strip reading Quests; section headers keep their text")
         local tinted = quests.MinimizeButton.arrow._tint
         quests.MinimizeButton.arrow._tint = nil
         quests.MinimizeButton.arrow:SetAtlas("ui-questtrackerbutton-expand-section")
@@ -4011,6 +4018,29 @@ do
     check(skin.panel and skin.panel ~= skin.body and rel == skin.body and x >= 4
         and skin.panel:GetFrameLevel() <= TargetFrame:GetFrameLevel(),
         "the target panel reaches behind the portrait and sits under it")
+    -- Target of target built like the target frame (2026-12-09)
+    local tot = TargetFrame.totFrame
+    check(tot and tot.fuiTargetOfTargetSkin, "target of target is styled for the next checks")
+    if tot and tot.fuiTargetOfTargetSkin then
+        local totSkin = tot.fuiTargetOfTargetSkin
+        local pPoint, pRelative, pAnchor = tot.Portrait:GetPoint()
+        check(tot.HealthBar.fuiUnitBar.edge and tot.ManaBar.fuiUnitBar.edge and tot.HealthBar.fuiTargetHealth
+            and totSkin.panel and totSkin.panel ~= totSkin.body
+            and pPoint == "RIGHT" and pRelative == totSkin.body and pAnchor == "LEFT",
+            "target of target has gold-edged bars and its panel reaches in behind the portrait")
+        local SECRET = {}
+        local kept = { issecretvalue, UnitIsPlayer, UnitIsUnit, UnitClass, RAID_CLASS_COLORS }
+        issecretvalue = function(v) return v == SECRET end
+        UnitIsPlayer = function(unit) if unit == "targettarget" then return SECRET end return unit == "player" end
+        UnitIsUnit = function(a, b) return a == "targettarget" and b == "player" end
+        UnitClass = function(unit) if unit == "player" then return "Paladin", "PALADIN" end return SECRET, SECRET end
+        RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73 } }
+        tot.HealthBar:SetStatusBarColor(0, 1, 0)
+        local c = tot.HealthBar._fillColor
+        check(c and math.abs(c[1] - 0.96 * 0.9) < 0.001 and math.abs(c[3] - 0.73 * 0.9) < 0.001,
+            "target of target on yourself is in your class colour even when the game keeps it secret")
+        issecretvalue, UnitIsPlayer, UnitIsUnit, UnitClass, RAID_CLASS_COLORS = kept[1], kept[2], kept[3], kept[4], kept[5]
+    end
 end
 
 -- The game's party frames hide while HealBot is loaded.

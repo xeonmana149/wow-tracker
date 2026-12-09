@@ -84,6 +84,10 @@ local function headers()
     return list
 end
 
+-- The tracker's own header as a compact strip: about the height of Forever
+-- UI's other headers, with a smaller expand button
+local MAIN_HEIGHT, MAIN_BUTTON = 18, 14
+
 local function tint(texture)
     if type(texture) ~= "table" or type(texture.SetVertexColor) ~= "function" then return end
     local function apply(self)
@@ -127,17 +131,43 @@ local function styleHeader(header)
     if type(background) == "table" and type(background.SetAlpha) == "function" then
         background:SetAlpha(0)
     end
+    local main = tracker()
+    main = main and main.Header == header
     local panel = CreateFrame("Frame", nil, header)
-    panel:SetPoint("TOPLEFT", header, "TOPLEFT", -4, 0)
-    panel:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 4, 0)
     panel:SetFrameLevel(math.max(0, header:GetFrameLevel() - 1))
+    if main then
+        -- The tracker's own header ("All Objectives"), 2026-12-09: "this is
+        -- too large and should just says quests". A compact strip across the
+        -- top of it, with our own smaller "Quests" label over the game's
+        -- text (hidden, never changed: the game still uses it).
+        panel:SetPoint("TOPLEFT", header, "TOPLEFT", -4, 0)
+        panel:SetPoint("TOPRIGHT", header, "TOPRIGHT", 4, 0)
+        panel:SetHeight(MAIN_HEIGHT)
+        local text = header.Text
+        if type(text) == "table" and type(text.SetAlpha) == "function" then text:SetAlpha(0) end
+        local label = ns.Text(panel, 11, ns.C.bright, "OVERLAY")
+        label:SetPoint("LEFT", panel, "LEFT", 8, 0)
+        label:SetText("Quests")
+        header.fuiTrackerLabel = label
+        local button = header.MinimizeButton
+        if type(button) == "table" and type(button.SetSize) == "function" then
+            button:SetSize(MAIN_BUTTON, MAIN_BUTTON)
+            if type(button.ClearAllPoints) == "function" then
+                button:ClearAllPoints()
+                button:SetPoint("RIGHT", panel, "RIGHT", -3, 0)
+            end
+        end
+    else
+        panel:SetPoint("TOPLEFT", header, "TOPLEFT", -4, 0)
+        panel:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 4, 0)
+        local text = header.Text
+        if type(text) == "table" and type(text.SetTextColor) == "function" then
+            text:SetTextColor(ns.C.bright[1], ns.C.bright[2], ns.C.bright[3])
+            if type(text.SetShadowColor) == "function" then text:SetShadowColor(0, 0, 0, 1) end
+        end
+    end
     ns.Panel(panel, { alpha = 0.85 })
     header.fuiTrackerPanel = panel
-    local text = header.Text
-    if type(text) == "table" and type(text.SetTextColor) == "function" then
-        text:SetTextColor(ns.C.bright[1], ns.C.bright[2], ns.C.bright[3])
-        if type(text.SetShadowColor) == "function" then text:SetShadowColor(0, 0, 0, 1) end
-    end
     styleButton(header.MinimizeButton)
 end
 

@@ -1,5 +1,20 @@
 # Forever UI continuation
 
+## 2026-12-09 - Objective tracker header: a compact "Quests" strip (Claude)
+
+User, on the collapsed tracker: "this is too large and should just says quests".
+
+- ObjectiveTracker.lua, styleHeader: the tracker's own header (ObjectiveTrackerFrame.Header, "All Objectives") gets an 18px dark-and-gold strip across its top instead of a panel the full header height, with our own 11pt "Quests" label. The game's header text is hidden (alpha 0), never changed. Its minimise button is 14px and sits at the strip's right end. Section headers ("Quests", "Campaign", ...) are styled as before.
+- tests/scenario.lua: one new check. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-tracker-compact/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
+## 2026-12-09 - Target of target built like the player and target frames (Claude)
+
+User: "the target of target is not the same either" (screenshot: plain green health on a Paladin, no gold hairline on the bars, the portrait apart from the panel, name cut off).
+
+- TargetFrame.lua, applyTargetOfTarget: the health bar is flagged fuiTargetHealth so the UnitFrameHealthBar_Update hook refills and recolours it after the client's own updates; borderBar on health and power; makeBody + placePortrait (portrait on the left) so the panel reaches in behind the portrait like the target frame; the name may be 8px wider than the health bar (alignBars' new nameRoom argument) instead of 12px narrower.
+- healthColor: when a compound unit ("targettarget", "focustarget") answers secret, it asks about the same unit as "player", "target" or "focus" through UnitIsUnit, so the target of target on yourself gets your class colour.
+- tests/scenario.lua: three new checks. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-target-of-target/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
 ## 2026-12-09 - Objective tracker minimised at login, dark-and-gold headers (Claude)
 
 User: "can we hide this quest thing by default like just have the all objectives be minimised when login or after reload and if you could theme it to be like my wow ui addon too".

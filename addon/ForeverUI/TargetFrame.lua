@@ -35,6 +35,17 @@ local function healthColor(bar)
         if not ok or ns.Secret(a) or ns.Secret(b) then return nil end
         return a, b
     end
+    -- A unit like "targettarget" can come back secret where "player" or
+    -- "target" doesn't (2026-12-09: target of target stayed green on
+    -- yourself). Ask about the same unit by a simpler name when there is one.
+    if ask(UnitIsPlayer, unit) == nil and unit:find("target", 2, true) then
+        for _, simpler in ipairs({ "player", "target", "focus" }) do
+            if simpler ~= unit and ask(UnitIsUnit, unit, simpler) == true then
+                unit = simpler
+                break
+            end
+        end
+    end
     if ask(UnitIsPlayer, unit) == true then
         local _, class = ask(UnitClass, unit)
         local c = type(class) == "string" and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[class]
@@ -222,7 +233,9 @@ end
 
 -- Keep each bar inside the panel, separated from its neighbours; do not
 -- resize the health bar or change its unit/value/colour handling.
-local function alignBars(name, health, power, largerPower)
+-- nameRoom: how much wider than the health bar the name may be (a small
+-- frame's bar is too short for most names).
+local function alignBars(name, health, power, largerPower, nameRoom)
     if type(name) ~= "table" or type(health) ~= "table" or type(power) ~= "table" then return end
     local width = health:GetWidth()
     -- Frame geometry can be secret even outside combat, including while the
@@ -230,7 +243,7 @@ local function alignBars(name, health, power, largerPower)
     if ns.Secret(width) or type(width) ~= "number" or width <= 0 then return end
     name:ClearAllPoints()
     name:SetPoint("BOTTOM", health, "TOP", 0, 3)
-    name:SetWidth(math.max(1, width - 12))
+    name:SetWidth(math.max(1, width + (nameRoom or -12)))
     if name.SetWordWrap then name:SetWordWrap(false) end
     if name.SetNonSpaceWrap then name:SetNonSpaceWrap(false) end
     if name.SetMaxLines then name:SetMaxLines(1) end
@@ -557,19 +570,23 @@ local function applyTargetOfTarget(frame, owner)
     power.fuiUnitMask = power.ManaBarMask
     power.fuiPowerUnit = owner == _G.FocusFrame and "focustarget" or "targettarget"
     health.fuiHealthUnit = power.fuiPowerUnit
-    alignBars(name, health, power)
+    -- Built like the player and target frames (2026-12-09, "the target of
+    -- target is not the same either"): health refilled and recoloured after
+    -- the client's own updates, gold hairline on both bars, the panel
+    -- reaching in behind the portrait, and room for the whole name.
+    health.fuiTargetHealth = true
+    alignBars(name, health, power, false, 8)
     styleBar(health, true)
     styleBar(power)
-    local body = CreateFrame("Frame", nil, frame)
-    body:SetFrameLevel(frame:GetFrameLevel())
-    body:SetPoint("TOPLEFT", name, "TOPLEFT", -11, 3)
-    body:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT", 5, -6)
-    ns.Panel(body)
+    borderBar(health)
+    borderBar(power)
+    local body, panel = makeBody(frame, name, power)
+    placePortrait(frame, body, portrait, true, panel)
     local rim = portraitRim(frame, portrait)
     if type(frame.FrameTexture) == "table" and type(frame.FrameTexture.SetAlpha) == "function" then
         frame.FrameTexture:SetAlpha(0)
     end
-    frame.fuiTargetOfTargetSkin = { body = body, portrait = rim }
+    frame.fuiTargetOfTargetSkin = { body = body, panel = panel, portrait = rim }
     placeTargetOfTarget(frame, owner)
     if type(owner) == "table" and type(owner.SetSmallSize) == "function" and hooksecurefunc and not owner.fuiTotPositionHook then
         owner.fuiTotPositionHook = true
