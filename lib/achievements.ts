@@ -481,11 +481,12 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
     label: "Pet Collector",
     description: "Vanity pets owned.",
     family: "character",
+    // Raised 2026-12-09 ("there's so many pets").
     thresholds: [
-      { tier: "Platinum", value: 10 },
-      { tier: "Gold", value: 6 },
-      { tier: "Silver", value: 3 },
-      { tier: "Copper", value: 1 },
+      { tier: "Platinum", value: 100 },
+      { tier: "Gold", value: 40 },
+      { tier: "Silver", value: 15 },
+      { tier: "Copper", value: 5 },
     ],
     format: (name, tier, value) => `${name} owns ${value}+ vanity pets - ${tier} tier!`,
   },
@@ -734,7 +735,12 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   raids_entered: [{ completedRuns: "raid" }],
   exalted_factions: [{ category: "Reputation", name: "Most factions at Exalted" }],
   mounts_owned: [{ category: "Gear", name: "Mounts owned" }],
-  pets_owned: [{ category: "Gear", name: "Vanity pets owned" }],
+  // The game's count is "--" on this server; the tracker addon (1.9.31+)
+  // reads the pet journal and exports it as stat -1004.
+  pets_owned: [
+    { category: "Gear", name: "Vanity pets owned" },
+    { category: "Gear", name: "Vanity pets owned (tracked)" },
+  ],
   loot_rolls: [
     { category: "Gear", name: "Need rolls made on loot" },
     { category: "Gear", name: "Greed rolls made on loot" },

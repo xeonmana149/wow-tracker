@@ -1503,6 +1503,26 @@ local function collectStatistics()
         value = healing > 0 and tostring(math.floor(healing)) or "--",
     })
 
+    -- Vanity pets owned (1.9.31, 2026-12-09). The game's "Vanity pets
+    -- owned" statistic stays "--" on this server, so the count comes from
+    -- the pet journal (its second return is pets owned, whatever the
+    -- journal's filters), or the old companion list where there's no journal.
+    local pets = 0
+    if C_PetJournal and C_PetJournal.GetNumPets then
+        local ok, _, owned = pcall(C_PetJournal.GetNumPets)
+        if ok and type(owned) == "number" and not (issecretvalue and issecretvalue(owned)) then pets = owned end
+    end
+    if pets == 0 and GetNumCompanions then
+        local ok, n = pcall(GetNumCompanions, "CRITTER")
+        if ok and type(n) == "number" then pets = n end
+    end
+    table.insert(out, {
+        id = -1004,
+        category = "Gear",
+        name = "Vanity pets owned (tracked)",
+        value = pets > 0 and tostring(pets) or "--",
+    })
+
     return out
 end
 
@@ -2046,7 +2066,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.30",
+        addonVersion = "1.9.31",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }

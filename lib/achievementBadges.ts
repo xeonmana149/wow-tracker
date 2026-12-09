@@ -230,7 +230,7 @@ export const MOUNTS_OWNED_TIER_BADGE = ringBadge(
 );
 export const PETS_OWNED_TIER_BADGE = ringBadge(
   "inv_box_petcarrier_01",
-  (tier) => `Pet Collector - ${tier} tier - ${{ Copper: 1, Silver: 3, Gold: 6, Platinum: 10 }[tier]}+ vanity pets owned`
+  (tier) => `Pet Collector - ${tier} tier - ${{ Copper: 5, Silver: 15, Gold: 40, Platinum: 100 }[tier]}+ vanity pets owned`
 );
 export const LOOT_ROLLS_TIER_BADGE = ringBadge(
   "inv_misc_bag_10",
