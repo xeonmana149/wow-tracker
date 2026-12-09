@@ -4536,6 +4536,25 @@ do
     check(axe.fgWhy == "unusable" and axe.fgColor.g == 1 and axe.fgColor.r < 0.2,
         "unusable uncommon gear keeps its quality-coloured glow and unusable status")
     check(axe.IconBorder:GetAlpha() == 0, "native rarity border does not overlap the addon glow")
+    do -- the slow checks get a time budget per redraw (2026-12-09 stutter fix)
+        local budget = BU.CHECK_BUDGET_MS
+        BU.CHECK_BUDGET_MS = -1
+        BU.ResetUnusable(); BU.Refresh()
+        local generation = BU._gen
+        check(btn(0, 3).fgWhy ~= "unusable", "past a redraw's time budget, the usability check waits")
+        BU.CHECK_BUDGET_MS = budget
+        M.advance(0.01)
+        check(btn(0, 3).fgWhy == "unusable" and BU._gen == generation, "and fills in a moment later without redrawing the bags")
+        BU.Refresh()
+        generation = BU._gen
+        ns.Fire("BAGS_UPDATED"); ns.Fire("INVENTORY")
+        M.advance(0.1)
+        check(BU._gen == generation, "the saved copy catching up doesn't redraw live bags drawn just now")
+        M.advance(1.1)
+        ns.Fire("INVENTORY")
+        M.advance(0.1)
+        check(BU._gen ~= generation, "but a live view drawn a while ago does redraw")
+    end
     M.items[12348][2] = 1
     BU.Refresh()
     M.cantUse[774] = true -- red text on a gem's tooltip (like "Locked" on a lockbox)

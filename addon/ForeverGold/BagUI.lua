@@ -1320,6 +1320,24 @@ local CAN_BE_UNUSABLE = { [2] = true, [4] = true, [9] = true } -- weapons, armou
 local unusable = {}
 BU.ResetUnusable = function() unusable = {} end
 
+-- The slow per-item checks (a tooltip read for "can't use it", and Pawn's
+-- upgrade verdict) get a few milliseconds per redraw (2026-12-09, "dude
+-- this stuttering is insane": StutterAlert caught 30-77 ms frames from
+-- Forever Gold at the bank, where every move redrew both windows and asked
+-- about all 100-plus items at once). Items past the budget are filled in a
+-- moment later. Outside a redraw nothing is held back.
+BU.CHECK_BUDGET_MS = 4
+local checkUntil
+local function startChecks()
+    checkUntil = type(debugprofilestop) == "function" and debugprofilestop() + BU.CHECK_BUDGET_MS or nil
+end
+local function endChecks()
+    checkUntil = nil
+end
+local function overBudget()
+    return checkUntil ~= nil and debugprofilestop() > checkUntil
+end
+
 local function isRed(c)
     return type(c) == "table" and (c.r or 0) > 0.99 and (c.g or 1) < 0.2 and (c.b or 1) < 0.2
 end
@@ -1364,6 +1382,10 @@ function BU.Unusable(cell)
     local key = tostring(cell.link or cell.id)
     if unusable[key] ~= nil then
         return unusable[key]
+    end
+    if overBudget() then
+        BU._checkDeferred = true
+        return false
     end
     local data
     if cell.live and C_TooltipInfo.GetBagItem then
@@ -1433,7 +1455,7 @@ local function upgrade(cell)
     -- Pawn 2.14 exposes a link-based, budgeted bag API. nil means "try
     -- later", not "not an upgrade" (uncached item or this frame's budget).
     if type(PawnShouldItemLinkHaveUpgradeArrow) == "function" then
-        if PawnIsInitialized == false then
+        if PawnIsInitialized == false or overBudget() then
             return nil
         end
         local info = ns.try(C_Container.GetContainerItemInfo, cell.bag, cell.slot)
@@ -1462,6 +1484,7 @@ local paintUpgrade
 local function retryUpgrades()
     local pending = pendingUpgrades
     pendingUpgrades = {}
+    startChecks()
     for b, entry in pairs(pending) do
         local V, cell = entry.view, entry.cell
         -- A button can have been reused for another item or an offline alt.
@@ -1469,6 +1492,7 @@ local function retryUpgrades()
             paintUpgrade(V, b, cell)
         end
     end
+    endChecks()
 end
 
 paintUpgrade = function(V, b, cell)
@@ -1487,6 +1511,7 @@ paintUpgrade = function(V, b, cell)
 end
 
 function BU.RefreshUpgrades()
+    startChecks()
     for _, V in ipairs(VIEWS) do
         if V.win and V.win:IsShown() then
             for _, b in ipairs(V._live) do
@@ -1496,6 +1521,7 @@ function BU.RefreshUpgrades()
             end
         end
     end
+    endChecks()
 end
 
 local pawnHooked = false
@@ -1568,8 +1594,30 @@ local function paintUnusableTint(b, why)
     end
 end
 
-local function paintMarks(V, b, cell)
+local pendingMarks = {}
+local paintMarks
+local function retryMarks()
+    local pending = pendingMarks
+    pendingMarks = {}
+    startChecks()
+    for b, entry in pairs(pending) do
+        local V, cell = entry.view, entry.cell
+        if V.win and V.win:IsShown() and b:IsShown() and b.fgCell == cell then
+            paintMarks(V, b, cell)
+        end
+    end
+    endChecks()
+end
+
+paintMarks = function(V, b, cell)
+    pendingMarks[b] = nil
+    BU._checkDeferred = false
     local r, g, bl, why = BU.SlotColor(cell, V)
+    if BU._checkDeferred then
+        BU._checkDeferred = false
+        pendingMarks[b] = { view = V, cell = cell }
+        ns.Later("bag-marks-more", 0, retryMarks)
+    end
     -- Show rarity at the edge and unusable status on the icon itself.
     -- For common items the red edge remains the only colour cue.
     if why == "unusable" and slotOpt("bagQuality") and (cell.q or 0) >= 2 then
@@ -2170,11 +2218,25 @@ end
 -- Refreshing a window
 ----------------------------------------------------------------------
 
+local refreshViewNow
 local function refreshView(V)
     local win = V.win
     if not (win and win:IsShown()) then
         return
     end
+    if isLive(V) then
+        V._liveAt = GetTime()
+    end
+    startChecks()
+    local ok, err = pcall(refreshViewNow, V)
+    endChecks()
+    if not ok then
+        error(err, 0)
+    end
+end
+
+refreshViewNow = function(V)
+    local win = V.win
     local who = ns.db.chars[V.char or ns.charKey] or {}
     local live = isLive(V)
     local d = collect(V)
@@ -3351,8 +3413,23 @@ function BU.Enable()
     BU.Open()
 end
 
-for _, msg in ipairs({ "INVENTORY", "BAGS_UPDATED", "MAIL", "PRICES_UPDATED", "BANK" }) do
+for _, msg in ipairs({ "MAIL", "PRICES_UPDATED", "BANK" }) do
     ns.Listen(msg, BU.Layout)
+end
+-- The saved copy of your bags follows half a second after a change, and
+-- a live view already shows the change (BAG_UPDATE_DELAYED redrew it), so
+-- only saved views - and a live one not drawn in the last second - redraw.
+-- Before, every move at the bank drew both windows two or three times.
+for _, msg in ipairs({ "INVENTORY", "BAGS_UPDATED" }) do
+    ns.Listen(msg, function()
+        ns.Later("bag-refresh-saved", 0.05, function()
+            for _, V in ipairs(VIEWS) do
+                if not isLive(V) or GetTime() - (V._liveAt or 0) > 1 then
+                    refreshView(V)
+                end
+            end
+        end)
+    end)
 end
 -- Picking an item up or putting it down: repaint the buttons where they
 -- are (a full relayout mid-drag would lose the drop).
