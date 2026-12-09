@@ -9,13 +9,13 @@
 // treated as "different, so out of date" by whoever's checking.
 export const LATEST_VERSIONS = {
   addon: "1.9.30",
-  tray: "2.2.90",
+  tray: "2.2.91",
   // The Forever Gold gold-making addon. The tray app updates copies that
   // are already installed when this changes (scripts/release.mjs sets it).
   foreverGold: "1.12.14",
   // The Forever UI interface addon. Opt-in: the tray installs it only when
   // someone presses its Settings button, then updates installed copies.
-  foreverUI: "0.3.4",
+  foreverUI: "0.3.5",
 };
 
 // Wherever people should go to grab the update. Both now point at GitHub

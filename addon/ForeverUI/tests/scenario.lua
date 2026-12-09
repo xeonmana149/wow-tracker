@@ -331,6 +331,11 @@ do
         local _, rightRelative = BuffFrame:GetPoint()
         check(rightRelative == UIParent, "the game's own buff frame stays in the top right")
         C_UnitAuras.GetAuraDataByIndex = function() end
+        M.combat = true
+        ns.modules.playerauracopy:Refresh()
+        check(buffs[10]:IsShown() and debuffs[2]:IsShown(),
+            "in combat, when the game stops sharing auras, the copy keeps what it last saw")
+        M.combat = false
         ns.modules.playerauracopy:Refresh()
         check(not buffs[1]:IsShown() and not debuffs[1]:IsShown(), "the copy empties when the auras end")
         C_UnitAuras.GetAuraDataByIndex, BuffFrame = oldGet, oldBuff
@@ -384,6 +389,15 @@ do
             and select(2, mainHeader.MinimizeButton:GetPoint()) == mainHeader.fuiTrackerPanel and buttonX == -3
             and quests.Text:GetAlpha() == 1 and not quests.fuiTrackerLabel,
             "the tracker's own header is a compact strip reading Quests; section headers keep their text")
+        local tabPoint, tabRelative, tabAnchor = mainHeader.fuiTrackerPanel:GetPoint()
+        check(mainHeader.fuiTrackerPanel:GetWidth() == 96 and tabPoint == "RIGHT" and tabRelative == mainHeader
+            and tabAnchor == "RIGHT" and mainHeader.fuiTrackerPanel:IsShown(),
+            "minimised, the Quests tab is short and centred in the header, not reaching above it")
+        ObjectiveTrackerFrame:SetCollapsed(false)
+        local hiddenExpanded = not mainHeader.fuiTrackerPanel:IsShown()
+        ObjectiveTrackerFrame:SetCollapsed(true)
+        check(hiddenExpanded and mainHeader.fuiTrackerPanel:IsShown(),
+            "expanded there's only one Quests bar: the tab hides and comes back when minimised")
         local tinted = quests.MinimizeButton.arrow._tint
         quests.MinimizeButton.arrow._tint = nil
         quests.MinimizeButton.arrow:SetAtlas("ui-questtrackerbutton-expand-section")

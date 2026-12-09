@@ -1048,7 +1048,10 @@ local function mirrorTime(cell)
     local expiry = cell.expiry
     if type(expiry) ~= "number" or expiry <= 0 or type(GetTime) ~= "function" then cell.time:SetText(""); return end
     local left = expiry - GetTime()
-    if left <= 0 then cell.time:SetText("")
+    if left <= 0 then
+        cell.time:SetText("")
+        -- ran out while the game wasn't telling us (in combat): gone
+        cell:Hide()
     elseif left >= 3600 then cell.time:SetText(math.ceil(left / 3600) .. "h")
     elseif left >= 60 then cell.time:SetText(math.ceil(left / 60) .. "m")
     else cell.time:SetText(tostring(math.ceil(left))) end
@@ -1061,9 +1064,21 @@ local function fillMirror()
     local skin = type(player) == "table" and player.fuiPlayerSkin
     local anchor = type(skin) == "table" and skin.panel or player
     if type(anchor) ~= "table" then return end
+    -- In combat this client stops handing addons your auras (2026-12-09,
+    -- "why are the buffs under my nameplate hidden when in combat?"). Keep
+    -- what was last seen instead of emptying the rows: each icon goes when
+    -- its timer runs out, and the rows refresh when combat ends.
+    local inCombat = InCombatLockdown and InCombatLockdown()
     for filter, list in pairs(mirror.cells) do
         local shown = 0
-        if C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function" then
+        local readable = C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function"
+        if readable and inCombat then
+            local ok, first = pcall(C_UnitAuras.GetAuraDataByIndex, "player", 1, filter)
+            readable = ok and type(first) == "table" and not ns.Secret(first)
+        end
+        if inCombat and not readable then
+            shown = #list -- leave this row as it is
+        elseif readable then
             for i = 1, 40 do
                 if shown >= MIRROR_MAX[filter] then break end
                 local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)

@@ -1,5 +1,19 @@
 # Forever UI continuation
 
+## 2026-12-09 - The small buff rows stay up in combat (Claude)
+
+User: "why are the buffs under my nameplate hidden when in combat?" In combat this client stops handing addons the player's auras (the old dispelDiag lines show combat lookups returning nothing), so the copy read an empty list and hid every icon.
+
+- TargetFrame.lua, fillMirror: in combat, if the first lookup for a row is unreadable (an error, nothing, or a secret value), that row is left as last seen instead of emptied. mirrorTime hides an icon when its timer runs out, so expiring buffs still go; the rows refresh on UNIT_AURA and when combat ends (PLAYER_REGEN_ENABLED). New auras gained mid-combat still can't be shown until combat ends.
+- tests/scenario.lua: one new check. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-aura-copy-combat/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
+## 2026-12-09 - Objective tracker: a short Quests tab, only while minimised (Claude)
+
+User, on 0.3.4's strip: "tab is way too long overlaps with tab above and is redunent has two quests bars?"
+
+- ObjectiveTracker.lua: the tracker's own header gets a 96x18 "Quests" tab on its right, centred in the header's height (it was a full-width strip pinned to the header's top, which reached up into what sits above). The tab shows only while the whole tracker is minimised (showMainTab, hooked after the tracker's SetCollapsed/ToggleCollapsed and run on every styleAll); expanded, the Quests section's own header is the only Quests bar. The small minimise button stays either way.
+- tests/scenario.lua: two new checks. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-tracker-tab/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
 ## 2026-12-09 - Objective tracker header: a compact "Quests" strip (Claude)
 
 User, on the collapsed tracker: "this is too large and should just says quests".

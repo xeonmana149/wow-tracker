@@ -86,7 +86,7 @@ end
 
 -- The tracker's own header as a compact strip: about the height of Forever
 -- UI's other headers, with a smaller expand button
-local MAIN_HEIGHT, MAIN_BUTTON = 18, 14
+local MAIN_WIDTH, MAIN_HEIGHT, MAIN_BUTTON = 96, 18, 14
 
 local function tint(texture)
     if type(texture) ~= "table" or type(texture.SetVertexColor) ~= "function" then return end
@@ -137,12 +137,15 @@ local function styleHeader(header)
     panel:SetFrameLevel(math.max(0, header:GetFrameLevel() - 1))
     if main then
         -- The tracker's own header ("All Objectives"), 2026-12-09: "this is
-        -- too large and should just says quests". A compact strip across the
-        -- top of it, with our own smaller "Quests" label over the game's
-        -- text (hidden, never changed: the game still uses it).
-        panel:SetPoint("TOPLEFT", header, "TOPLEFT", -4, 0)
-        panel:SetPoint("TOPRIGHT", header, "TOPRIGHT", 4, 0)
-        panel:SetHeight(MAIN_HEIGHT)
+        -- too large and should just says quests". A short "Quests" tab on
+        -- the header's right, centred in its height so it never reaches up
+        -- into what sits above ("tab is way too long overlaps with tab
+        -- above"), with our own label over the game's text (hidden, never
+        -- changed: the game still uses it). Shown only while the tracker is
+        -- minimised: expanded, the Quests section's own header says it
+        -- ("redunent has two quests bars").
+        panel:SetPoint("RIGHT", header, "RIGHT", 4, 0)
+        panel:SetSize(MAIN_WIDTH, MAIN_HEIGHT)
         local text = header.Text
         if type(text) == "table" and type(text.SetAlpha) == "function" then text:SetAlpha(0) end
         local label = ns.Text(panel, 11, ns.C.bright, "OVERLAY")
@@ -171,6 +174,16 @@ local function styleHeader(header)
     styleButton(header.MinimizeButton)
 end
 
+-- The "Quests" tab only while the whole tracker is minimised (the small
+-- button stays either way, to minimise it again)
+local function showMainTab()
+    local f = tracker()
+    local header = f and f.Header
+    local panel = type(header) == "table" and header.fuiTrackerLabel and header.fuiTrackerPanel
+    if not panel then return end
+    panel:SetShown(isCollapsed(f) ~= false)
+end
+
 local hooked
 local function styleAll()
     -- sections appear as you pick up their first objective: look again
@@ -179,11 +192,15 @@ local function styleAll()
     if not hooked and f and type(f.Update) == "function" and hooksecurefunc then
         hooked = true
         hooksecurefunc(f, "Update", styleAll)
+        for _, method in ipairs({ "SetCollapsed", "ToggleCollapsed" }) do
+            if type(f[method]) == "function" then hooksecurefunc(f, method, showMainTab) end
+        end
     end
     for _, header in ipairs(headers()) do
         local ok, err = pcall(styleHeader, header)
         if not ok then ns.Err("objective tracker look", err) end
     end
+    showMainTab()
 end
 
 ns.Module("trackerstyle", "Objective tracker look", function()
