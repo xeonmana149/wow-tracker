@@ -93,8 +93,10 @@ export type TieredAchievementKind =
   | "duels_won" // "Duelist"
   | "damage_done" // "Juggernaut"
   | "healing_done" // "Lifebringer"
-  | "dungeons_entered" // "Dungeon Delver"
-  | "raids_entered" // "Raider"
+  // Kind keys kept from when these counted entries; since 2026-12-09 they
+  // count completed runs (last boss killed) - see TIER_COUNTERS.
+  | "dungeons_entered" // "Dungeon Conqueror"
+  | "raids_entered" // "Raid Conqueror"
   | "exalted_factions" // "Diplomat"
   | "mounts_owned" // "Stablemaster"
   | "pets_owned" // "Pet Collector"
@@ -428,8 +430,8 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
     format: (name, tier, value) => `${name} has healed ${value.toLocaleString()}+ - ${tier} tier!`,
   },
   dungeons_entered: {
-    label: "Dungeon Delver",
-    description: "5-player dungeons entered.",
+    label: "Dungeon Conqueror",
+    description: "Dungeons completed: every kill of a dungeon's last boss (Upper Blackrock Spire counts as a dungeon).",
     family: "adventure",
     thresholds: [
       { tier: "Platinum", value: 400 },
@@ -437,11 +439,11 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
       { tier: "Silver", value: 50 },
       { tier: "Copper", value: 10 },
     ],
-    format: (name, tier, value) => `${name} has entered ${value}+ dungeons - ${tier} tier!`,
+    format: (name, tier, value) => `${name} has completed ${value}+ dungeons - ${tier} tier!`,
   },
   raids_entered: {
-    label: "Raider",
-    description: "Raids entered, combined: 20 and 40-player raids, plus 10-player raids such as Barrow Deeps (Upper Blackrock Spire doesn't count).",
+    label: "Raid Conqueror",
+    description: "Raids completed: every kill of a raid's last boss, 10-player raids such as Barrow Deeps included.",
     family: "adventure",
     thresholds: [
       { tier: "Platinum", value: 200 },
@@ -449,7 +451,7 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
       { tier: "Silver", value: 25 },
       { tier: "Copper", value: 5 },
     ],
-    format: (name, tier, value) => `${name} has entered ${value}+ raids - ${tier} tier!`,
+    format: (name, tier, value) => `${name} has completed ${value}+ raids - ${tier} tier!`,
   },
   exalted_factions: {
     label: "Diplomat",
@@ -649,7 +651,32 @@ export const PERSONALITY_BADGES: {
 // sync route (importLogic.ts, via computeCounter below) and the
 // leaderboards page use it, so the award logic and the display can never
 // drift apart.
-export type StatSelector = { category: string; name: string } | { categoryOnly: string };
+export type StatSelector =
+  | { category: string; name: string }
+  | { categoryOnly: string }
+  // Completed runs (2026-12-09, "not be instances entered but instances
+  // completed"): the game's "Boss Kills" statistics are one per dungeon or
+  // raid, for its last boss ("Baron Rivendare kills (Stratholme)"), so their
+  // kill counts are completed runs. Where a place lists more than one boss
+  // (The Shaper's Terrace, City of Dalaran) only its highest count is used.
+  | { completedRuns: "dungeon" | "raid" };
+
+// Raids by place, as the Boss Kills statistics name them (same list as
+// lib/runs.ts). Upper Blackrock Spire is a 10-player dungeon, not a raid.
+const RAID_PLACES = new Set(
+  ["Onyxia's Lair", "Hyjal Summit", "Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
+   "Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple", "Temple of Ahn'Qiraj", "Ahn'Qiraj", "Naxxramas"].map((n) => n.toLowerCase())
+);
+
+// The place a "Boss Kills" statistic is for: "Edwin VanCleef Kills (Deadmines)" -> Deadmines
+export function bossKillPlace(statName: string): string {
+  const m = /^(.*?)\s+kills\s*(?:\((.*)\))?\s*$/i.exec(statName);
+  return m ? m[2] ?? m[1] : statName;
+}
+
+export function isRaidPlace(place: string): boolean {
+  return RAID_PLACES.has(place.toLowerCase());
+}
 
 export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   gold: [{ category: "Wealth", name: "Total gold acquired" }],
@@ -697,18 +724,10 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
     { category: "Combat", name: "Total healing done" },
     { category: "Combat", name: "Healing done (tracked)" },
   ],
-  dungeons_entered: [{ category: "Dungeons & Raids", name: "Total 5-player dungeons entered" }],
-  // No "Total 10-player raids entered": in Classic that's Upper Blackrock
-  // Spire, a 10-player dungeon, so UBRS runs earned "Raider" before raids
-  // were even open (2026-12-02, "raids arent even unlocked yet").
-  // 10-player raids like Barrow Deeps come from the tracker addon instead
-  // (1.9.24+): it counts raid entries itself, leaving out Blackrock Spire
-  // and 20/40-player raids, and exports the count as stat_id -1001.
-  raids_entered: [
-    { category: "Dungeons & Raids", name: "Total 20-player raids entered" },
-    { category: "Dungeons & Raids", name: "Total 40-player raids entered" },
-    { category: "Dungeons & Raids", name: "Forever raids entered (tracked)" },
-  ],
+  dungeons_entered: [{ completedRuns: "dungeon" }],
+  // Completed raids (2026-12-09): last-boss kills, as above. Upper
+  // Blackrock Spire's General Drakkisath counts toward dungeons instead.
+  raids_entered: [{ completedRuns: "raid" }],
   exalted_factions: [{ category: "Reputation", name: "Most factions at Exalted" }],
   mounts_owned: [{ category: "Gear", name: "Mounts owned" }],
   pets_owned: [{ category: "Gear", name: "Vanity pets owned" }],
@@ -761,7 +780,17 @@ export function computeCounter(
   const selectors = TIER_COUNTERS[kind];
   let total = 0;
   for (const sel of selectors) {
-    if ("categoryOnly" in sel) {
+    if ("completedRuns" in sel) {
+      const byPlace = new Map<string, number>();
+      for (const s of stats) {
+        if (s.category !== "Boss Kills") continue;
+        const place = bossKillPlace(s.name);
+        if (isRaidPlace(place) !== (sel.completedRuns === "raid")) continue;
+        const n = parseStatNumber(s.value) ?? 0;
+        byPlace.set(place, Math.max(byPlace.get(place) ?? 0, n));
+      }
+      for (const n of byPlace.values()) total += n;
+    } else if ("categoryOnly" in sel) {
       for (const s of stats) {
         if (s.category === sel.categoryOnly) {
           const n = parseStatNumber(s.value);

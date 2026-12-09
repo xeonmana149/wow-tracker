@@ -168,6 +168,9 @@ function primaryStatTarget(kind: TieredAchievementKind): { category: string; nam
   const first = selectors[0];
   if (!first) return { category: "Dev Test", name: `${kind} (dev)` };
   if ("categoryOnly" in first) return { category: first.categoryOnly, name: "Dev test value" };
+  // A last-boss kill stat in a dungeon or a raid, which completedRuns counts
+  if ("completedRuns" in first)
+    return { category: "Boss Kills", name: `Dev test kills (${first.completedRuns === "raid" ? "Molten Core" : "Stratholme"})` };
   return { category: first.category, name: first.name };
 }
 

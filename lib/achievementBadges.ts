@@ -214,11 +214,11 @@ export const HEALING_DONE_TIER_BADGE = ringBadge(
 );
 export const DUNGEONS_ENTERED_TIER_BADGE = ringBadge(
   "inv_misc_key_03",
-  (tier) => `Dungeon Delver - ${tier} tier - ${{ Copper: 10, Silver: 50, Gold: 150, Platinum: 400 }[tier]}+ dungeons entered`
+  (tier) => `Dungeon Conqueror - ${tier} tier - ${{ Copper: 10, Silver: 50, Gold: 150, Platinum: 400 }[tier]}+ dungeons completed`
 );
 export const RAIDS_ENTERED_TIER_BADGE = ringBadge(
   "achievement_boss_illidan",
-  (tier) => `Raider - ${tier} tier - ${{ Copper: 5, Silver: 25, Gold: 75, Platinum: 200 }[tier]}+ raids entered`
+  (tier) => `Raid Conqueror - ${tier} tier - ${{ Copper: 5, Silver: 25, Gold: 75, Platinum: 200 }[tier]}+ raids completed`
 );
 export const EXALTED_FACTIONS_TIER_BADGE = ringBadge(
   "inv_misc_tournaments_banner_orc",

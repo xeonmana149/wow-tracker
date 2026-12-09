@@ -115,7 +115,9 @@ function buildStatistics(): { id: number; category: string; name: string; value:
     // what test-achievements.ts's awardTier calls already covered).
     const value = Math.ceil(platinum * 1.2);
     for (const sel of TIER_COUNTERS[kind as TieredAchievementKind]) {
-      if ("categoryOnly" in sel) {
+      if ("completedRuns" in sel) {
+        push("Boss Kills", `Synthetic kills (${sel.completedRuns === "raid" ? "Molten Core" : "Stratholme"})`, value);
+      } else if ("categoryOnly" in sel) {
         push(sel.categoryOnly, `Synthetic ${kind}`, value);
       } else {
         push(sel.category, sel.name, value);
