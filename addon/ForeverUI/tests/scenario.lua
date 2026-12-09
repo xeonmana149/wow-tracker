@@ -335,6 +335,12 @@ do
         ns.modules.playerauracopy:Refresh()
         check(buffs[10]:IsShown() and debuffs[2]:IsShown(),
             "in combat, when the game stops sharing auras, the copy keeps what it last saw")
+        buffs[3].expiry = M.clock - 1
+        copy:GetScript("OnUpdate")(copy, 1)
+        local _, _, _, closedX = buffs[4]:GetPoint()
+        local _, _, _, ninthX, ninthY = buffs[9]:GetPoint()
+        check(not buffs[3]:IsShown() and closedX == 2 * 20 and ninthX == 7 * 20 and ninthY == -4,
+            "a remembered buff that runs out leaves no gap: the rest close up")
         M.combat = false
         ns.modules.playerauracopy:Refresh()
         check(not buffs[1]:IsShown() and not debuffs[1]:IsShown(), "the copy empties when the auras end")

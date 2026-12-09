@@ -1050,14 +1050,33 @@ local function mirrorTime(cell)
     local left = expiry - GetTime()
     if left <= 0 then
         cell.time:SetText("")
-        -- ran out while the game wasn't telling us (in combat): gone
+        -- ran out while the game wasn't telling us (in combat): gone, and
+        -- the rest close up (repackMirror)
         cell:Hide()
+        return true
     elseif left >= 3600 then cell.time:SetText(math.ceil(left / 3600) .. "h")
     elseif left >= 60 then cell.time:SetText(math.ceil(left / 60) .. "m")
     else cell.time:SetText(tostring(math.ceil(left))) end
 end
 
 local mirror
+-- Lay the shown icons out again in order, so a hidden one leaves no gap
+-- (2026-12-09, "why is there a gap between buffs?")
+local function repackMirror()
+    local player = _G.PlayerFrame
+    local skin = type(player) == "table" and player.fuiPlayerSkin
+    local anchor = type(skin) == "table" and skin.panel or player
+    if not mirror or type(anchor) ~= "table" then return end
+    for filter, list in pairs(mirror.cells) do
+        local n = 0
+        for _, cell in ipairs(list) do
+            if cell:IsShown() then
+                n = n + 1
+                placeMirrorCell(cell, anchor, n, filter)
+            end
+        end
+    end
+end
 local function fillMirror()
     if not mirror then return end
     local player = _G.PlayerFrame
@@ -1126,9 +1145,13 @@ local auraCopy = ns.Module("playerauracopy", "Small buffs and debuffs on the pla
         elapsed = elapsed + dt
         if elapsed < 0.25 then return end
         elapsed = 0
+        local gone = false
         for _, list in pairs(mirror.cells) do
-            for _, cell in ipairs(list) do if cell:IsShown() then mirrorTime(cell) end end
+            for _, cell in ipairs(list) do
+                if cell:IsShown() and mirrorTime(cell) then gone = true end
+            end
         end
+        if gone then repackMirror() end
     end)
     fillMirror()
 end)

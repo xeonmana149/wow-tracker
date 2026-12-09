@@ -1,5 +1,12 @@
 # Forever UI continuation
 
+## 2026-12-09 - No gaps in the small buff rows (Claude) - 0.3.6
+
+User: "why is there a gap between buffs?" (a top row of 5, an empty slot, then 2). Cause: 0.3.5's combat change hid a remembered icon in place when its timer ran out, so its slot stayed empty until combat ended.
+
+- TargetFrame.lua: mirrorTime returns true when it hides an expired icon; the mirror's OnUpdate then calls the new repackMirror, which lays the shown icons of each row out again in order, so the rest close up.
+- tests/scenario.lua: one new check. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-aura-gap/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
 ## 2026-12-09 - The small buff rows stay up in combat (Claude)
 
 User: "why are the buffs under my nameplate hidden when in combat?" In combat this client stops handing addons the player's auras (the old dispelDiag lines show combat lookups returning nothing), so the copy read an empty list and hid every icon.
