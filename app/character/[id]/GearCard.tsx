@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import Script from "next/script";
 import {
   LEFT_SLOTS as LEFT,
   RIGHT_SLOTS as RIGHT,
@@ -278,6 +279,61 @@ function ItemTooltip({
   );
 }
 
+// Wowhead's tooltip for an equipped item (2026-12-09, "switch equipped gear
+// to wowhead tooltips"). The link carries the enchant and bonus ids (a "of
+// the Tiger" suffix is a bonus id), so Wowhead shows the item as worn:
+// |Hitem:id:enchant:gem1:gem2:gem3:gem4:suffix:unique:level:spec:mask:context:numBonus:bonus...|h
+function wowheadData(itemId: number, link: string | null) {
+  const parts = [`item=${itemId}`, "domain=forever"];
+  const f = link?.match(/\|Hitem:([^|]*)\|/)?.[1].split(":");
+  if (f) {
+    if (f[1]) parts.push(`ench=${f[1]}`);
+    const gems = f.slice(2, 6).filter(Boolean);
+    if (gems.length) parts.push(`gems=${gems.join(":")}`);
+    if (f[8]) parts.push(`lvl=${f[8]}`);
+    const n = Number(f[12] || 0);
+    const bonus = f.slice(13, 13 + n).filter(Boolean);
+    if (bonus.length) parts.push(`bonus=${bonus.join(":")}`);
+  }
+  return parts.join("&");
+}
+
+// What's left of the site's own tooltip once Wowhead shows the item: the
+// "behind your level" warning and the owner's + Wishlist / + Pre-BiS buttons.
+// Sits below the slot so it doesn't cover Wowhead's tooltip.
+function GearExtras({
+  entry,
+  isOwner,
+  characterId,
+  weak,
+}: {
+  entry: Item;
+  isOwner: boolean;
+  characterId: string;
+  weak?: { requiredLevel: number; characterLevel: number };
+}) {
+  const actions = isOwner && entry.item_id != null && entry.item_name;
+  if (!weak && !actions) return null;
+  return (
+    <div className="absolute left-1/2 top-full z-50 w-max max-w-xs -translate-x-1/2 pt-1">
+      <div
+        className="rounded-md px-3 py-2 text-left text-sm shadow-lg"
+        style={{ background: "linear-gradient(180deg, #0c0c14, #000005)", border: "1px solid #c8aa6e" }}
+      >
+        {weak && (
+          <div className="text-xs text-red-400">
+            ⚠ Requires level {weak.requiredLevel} - well behind your character level ({weak.characterLevel}). Recommended to
+            upgrade.
+          </div>
+        )}
+        {actions && (
+          <GearItemActions itemId={entry.item_id!} itemName={entry.item_name!} slot={entry.slot} characterId={characterId} />
+        )}
+      </div>
+    </div>
+  );
+}
+
 function EmptySlotTooltip({ slot }: { slot: string }) {
   return (
     <div
@@ -314,10 +370,9 @@ function Tile({
   const hasItem = !!entry?.item_name;
   const color = entry?.item_quality ? `#${entry.item_quality}` : null;
   const flagged = hasItem && !!weak;
-
-  return (
-    <div className="group relative">
-      <div
+  const wowhead = hasItem && entry?.item_id != null;
+  const box = (
+    <div
         className="gear-slot flex h-14 w-14 items-center justify-center overflow-hidden sm:h-16 sm:w-16"
         style={hasItem ? ({ "--slot-quality": color ?? "#9d9d9d" } as CSSProperties) : undefined}
         data-filled={hasItem || undefined}
@@ -346,6 +401,27 @@ function Tile({
           SLOT_ICONS[slot] ?? <span className="text-[10px] text-gray-500">{slot}</span>
         )}
       </div>
+  );
+
+  return (
+    <div className="group relative">
+      {wowhead ? (
+        // A Wowhead link, since its script only gives links tooltips; a
+        // click opens the item's page on this site (sources, AH prices)
+        <a
+          href={`https://www.wowhead.com/forever/item=${entry!.item_id}`}
+          data-wowhead={wowheadData(entry!.item_id!, entry!.item_link)}
+          onClick={(e) => {
+            e.preventDefault();
+            window.open(`/auction/item/${entry!.item_id}`, "_blank", "noreferrer");
+          }}
+          className="block"
+        >
+          {box}
+        </a>
+      ) : (
+        box
+      )}
 
       {flagged && (
         // Replaces the old red ring + "!" badge (2026-10-02). Slot, icon
@@ -395,7 +471,9 @@ function Tile({
           hasItem ? "" : "pointer-events-none"
         }`}
       >
-        {hasItem ? (
+        {wowhead ? (
+          <GearExtras entry={entry as Item} isOwner={isOwner} characterId={characterId} weak={weak} />
+        ) : hasItem ? (
           <ItemTooltip entry={entry as Item} isOwner={isOwner} characterId={characterId} weak={weak} />
         ) : (
           <EmptySlotTooltip slot={slot} />
@@ -474,6 +552,10 @@ export default function GearCard({
 
   return (
     <section className="rounded bg-neutral-800 p-4">
+      <Script id="wowhead-tooltip-config" strategy="afterInteractive">
+        {`window.whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };`}
+      </Script>
+      <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
       <h2 className="font-bold">Equipped Gear</h2>
 
       <div className="mt-4 flex items-stretch justify-center gap-2 sm:gap-3">

@@ -15,6 +15,8 @@ import {
   computeCounter,
   TIER_POINTS,
   TIER_RANK,
+  TIER_BY_RANK,
+  tierThresholds,
   type AchievementTier,
   type TieredAchievementKind,
 } from "../../lib/achievements";
@@ -62,7 +64,22 @@ type CollectionCounts = Record<string, { mounts: number; pets: number; mountsTot
 
 type Who = "mains" | "plus" | "all" | "accounts";
 type Entity = { key: string; name: string; title?: string | null; sub: string; cls: string | null; userId: string; characters: Character[] };
-type Cell = { value: number | null; text?: string; color?: string; href?: string };
+type Cell = {
+  value: number | null;
+  text?: string;
+  color?: string;
+  href?: string;
+  // Compared, in order, when two rows have the same value (2026-12-09,
+  // "my friends are tying for first place but I don't know why")
+  tiebreak?: number[];
+  // A small line under the value, and the hover text
+  detail?: string;
+  title?: string;
+  // Points only: the badge tier this entry is closest to reaching
+  next?: NextTier | null;
+};
+type NextTier = { who: string; badge: string; tier: AchievementTier; have: number; need: number; gain: number };
+const TIER_COLOR: Record<AchievementTier, string> = { Copper: "#c77b4a", Silver: "#c0c6cc", Gold: "#e6c25a", Platinum: "#8fd8e6" };
 type Column = {
   id: string;
   label: string;
@@ -141,13 +158,27 @@ function groupBy<T>(list: T[], key: (t: T) => string): Map<string, T[]> {
   return m;
 }
 
-function RankCell({ rank }: { rank: number | null }) {
+function RankCell({ rank, tied }: { rank: number | null; tied?: boolean }) {
+  const label = tied ? <span className="block text-center text-[9px] font-semibold uppercase tracking-wide text-amber-300/90">Tied</span> : null;
   if (rank === 1 || rank === 2 || rank === 3) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={RANK_ICON_SRC[rank]} alt={`Rank ${rank}`} draggable={false} className="mx-auto w-9 object-contain" />;
+    return (
+      <span title={tied ? `Tied for ${ordinal(rank)} - see below the table` : undefined}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={RANK_ICON_SRC[rank]} alt={`Rank ${rank}`} draggable={false} className="mx-auto w-9 object-contain" />
+        {label}
+      </span>
+    );
   }
-  return <span className="block text-center text-base font-bold text-gray-500">{rank ?? "–"}</span>;
+  return (
+    <span className="block text-center text-base font-bold text-gray-500">
+      {rank ?? "–"}
+      {label}
+    </span>
+  );
 }
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const names = (list: string[]) => (list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 
 export default function LeaderboardsPage() {
   const [loading, setLoading] = useState(true);
@@ -316,7 +347,44 @@ export default function LeaderboardsPage() {
     const per = (e: Entity, f: (c: Character) => number | null, how: "sum" | "max" = "sum") => (how === "sum" ? sum : max)(e.characters.map(f));
 
     const cols: Column[] = [
-      { id: "points", label: "Points", group: "Overall", hint: "Achievement points", cell: (e) => ({ value: per(e, points) }) },
+      {
+        id: "points",
+        label: "Points",
+        group: "Overall",
+        hint: "Badge points: each badge counts its best tier - Copper 5, Silver 15, Gold 30, Platinum 50. Same points: more Platinum badges ranks higher, then Gold, then Silver",
+        cell: (e) => {
+          // How many badges at each tier, Platinum first, and which ones
+          const count = [0, 0, 0, 0];
+          const lines: string[] = [];
+          let next: NextTier | null = null;
+          for (const c of e.characters) {
+            const tiers = tierBy.get(c.id);
+            for (const kind of TIERED_ACHIEVEMENT_KINDS) {
+              const tier = tiers?.get(kind) ?? null;
+              if (tier) {
+                count[3 - TIER_RANK[tier]]++;
+                lines.push(`${tierLabel(kind)}: ${tier} (${TIER_POINTS[tier]})${e.characters.length > 1 ? ` - ${c.name}` : ""}`);
+              }
+              // The next tier up, and how close it is
+              const up = tier ? TIER_BY_RANK[TIER_RANK[tier] + 1] : "Copper";
+              const goal = up ? tierThresholds(kind).find((t) => t.tier === up) : undefined;
+              if (!up || !goal || goal.value <= 0) continue;
+              const have = counter(c, kind);
+              if (have >= goal.value) continue;
+              if (!next || have / goal.value > next.have / next.need)
+                next = { who: c.name, badge: tierLabel(kind), tier: up, have, need: goal.value, gain: TIER_POINTS[up] - (tier ? TIER_POINTS[tier] : 0) };
+            }
+          }
+          const detail = count.map((n, i) => (n ? `${n} ${TIER_BY_RANK[3 - i]}` : null)).filter(Boolean).join(" · ");
+          return {
+            value: per(e, points),
+            tiebreak: count,
+            detail: detail || undefined,
+            title: lines.length ? lines.sort().join("\n") : "No badges yet",
+            next,
+          };
+        },
+      },
       { id: "level", label: "Level", group: "Overall", cell: (e) => ({ value: per(e, (c) => c.level, "max") }) },
       {
         id: "parse",
@@ -483,18 +551,88 @@ export default function LeaderboardsPage() {
   const ranked = useMemo(() => {
     if (!sortColumn) return [];
     const dir = sortColumn.lowerIsBetter ? 1 : -1;
-    const rows = entities.map((e) => ({ e, cells: new Map(columns.map((c) => [c.id, c.cell(e)])), key: sortColumn.cell(e).value }));
-    rows.sort((a, b) => (a.key == null ? (b.key == null ? 0 : 1) : b.key == null ? -1 : dir * (a.key - b.key)) || a.e.name.localeCompare(b.e.name));
-    let rank = 0;
-    let prev: number | null | undefined;
-    return rows.map((r, i) => {
-      if (r.key !== prev) {
-        rank = i + 1;
-        prev = r.key;
-      }
-      return { ...r, rank: r.key == null ? null : rank };
+    const rows = entities.map((e) => {
+      const sortCell = sortColumn.cell(e);
+      return { e, cells: new Map(columns.map((c) => [c.id, c.cell(e)])), key: sortCell.value, tb: sortCell.tiebreak ?? [], sortCell };
     });
+    // Same value: the column's tie-break (for Points, more Platinum badges,
+    // then Gold, then Silver, then Copper). Still the same: a shared place.
+    const tieOrder = (a: number[], b: number[]) => {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return dir * ((a[i] ?? 0) - (b[i] ?? 0));
+      return 0;
+    };
+    rows.sort(
+      (a, b) =>
+        (a.key == null ? (b.key == null ? 0 : 1) : b.key == null ? -1 : dir * (a.key - b.key) || tieOrder(a.tb, b.tb)) ||
+        a.e.name.localeCompare(b.e.name),
+    );
+    const places: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const same = i > 0 && rows[i].key === rows[i - 1].key && tieOrder(rows[i].tb, rows[i - 1].tb) === 0;
+      places.push(same ? places[i - 1] : i + 1);
+    }
+    const out = rows.map((r, i) => ({ ...r, rank: r.key == null ? null : places[i] }));
+    const perRank = new Map<number, number>();
+    for (const r of out) if (r.rank != null) perRank.set(r.rank, (perRank.get(r.rank) ?? 0) + 1);
+    return out.map((r) => ({ ...r, tied: r.rank != null && (perRank.get(r.rank) ?? 0) > 1 }));
   }, [entities, columns, sortColumn]);
+
+  // Why rows share a place, or why one is ahead of another with the same
+  // value, and what would change it
+  const tieNotes = useMemo(() => {
+    if (!sortColumn) return [];
+    const notes: { key: string; text: string; next?: string[] }[] = [];
+    const isPoints = sortColumn.id === "points";
+    const byKey = new Map<number, typeof ranked>();
+    for (const r of ranked) if (r.key != null) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r]);
+    for (const [key, group] of byKey) {
+      if (group.length < 2) continue;
+      const value = group[0].sortCell.text ?? fmt(key);
+      const tied = group.filter((r) => r.tied);
+      if (isPoints) {
+        const ranks = [...new Set(tied.map((r) => r.rank!))];
+        for (const rank of ranks) {
+          const same = tied.filter((r) => r.rank === rank);
+          const badges = same[0].sortCell.detail ?? "no badges";
+          notes.push({
+            key: `tie-${rank}`,
+            text: `Tied for ${ordinal(rank)}: ${names(same.map((r) => r.e.name))} have ${value} points each from the same badges (${badges}). The next badge tier either of them reaches breaks it.`,
+            next: same.map((r) => {
+              const n = r.sortCell.next;
+              return n
+                ? `${r.e.name}: closest is ${n.badge} ${n.tier}${n.who !== r.e.name ? ` (${n.who})` : ""} at ${fmt(n.have)} / ${fmt(n.need)}, worth +${n.gain}`
+                : `${r.e.name}: every badge is already Platinum`;
+            }),
+          });
+        }
+        // Same points but different places: say which tier decided it
+        for (let i = 1; i < group.length; i++) {
+          const a = group[i - 1], b = group[i];
+          if (a.rank === b.rank) continue;
+          const at = a.sortCell.tiebreak ?? [], bt = b.sortCell.tiebreak ?? [];
+          const t = at.findIndex((n, j) => n !== (bt[j] ?? 0));
+          const tier = TIER_BY_RANK[3 - t];
+          notes.push({
+            key: `split-${key}-${i}`,
+            text: `${a.e.name} and ${b.e.name} both have ${value} points. ${a.e.name} is ${ordinal(a.rank!)} for having more ${tier} badges (${at[t]} vs ${bt[t] ?? 0}). ${b.e.name} moves ahead by earning more points, or the same points with more ${tier} badges.`,
+            next: [a, b].map((r) => {
+              const n = r.sortCell.next;
+              return n
+                ? `${r.e.name}: closest next tier is ${n.badge} ${n.tier}${n.who !== r.e.name ? ` (${n.who})` : ""} at ${fmt(n.have)} / ${fmt(n.need)}, worth +${n.gain}`
+                : `${r.e.name}: every badge is already Platinum`;
+            }),
+          });
+        }
+      } else if (tied.length) {
+        const rank = tied[0].rank!;
+        notes.push({
+          key: `tie-${key}`,
+          text: `Tied for ${ordinal(rank)} on ${sortColumn.label}: ${names(tied.map((r) => r.e.name))} (${value} each). Rows with the same value share a place and are listed by name.`,
+        });
+      }
+    }
+    return notes;
+  }, [ranked, sortColumn]);
 
   const search = query.trim().toLowerCase();
   const results = search
@@ -687,13 +825,13 @@ export default function LeaderboardsPage() {
                 </td>
               </tr>
             )}
-            {ranked.map(({ e, cells, rank }) => {
+            {ranked.map(({ e, cells, rank, tied }) => {
               const mine = me != null && e.userId === me;
               const stickyBg = mine ? "bg-[#2a2418]" : "bg-neutral-900";
               return (
                 <tr key={e.key} className={mine ? "bg-[#c9a566]/10" : "hover:bg-neutral-800/40"}>
                   <td className={`sticky left-0 z-10 border-t border-neutral-800 p-1.5 ${stickyBg}`}>
-                    <RankCell rank={rank} />
+                    <RankCell rank={rank} tied={tied} />
                   </td>
                   <td className={`sticky left-14 z-10 border-t border-neutral-800 p-2 ${stickyBg}`}>
                     <div className="flex items-center gap-2">
@@ -731,6 +869,7 @@ export default function LeaderboardsPage() {
                           cell.value == null ? "text-gray-600" : active ? "font-semibold text-white" : "text-gray-300"
                         } ${active ? "bg-[#c9a566]/10" : ""}`}
                         style={cell.color && cell.value != null ? { color: cell.color } : undefined}
+                        title={cell.title}
                       >
                         {cell.href ? (
                           <Link href={cell.href} className="hover:underline">
@@ -739,6 +878,7 @@ export default function LeaderboardsPage() {
                         ) : (
                           text
                         )}
+                        {cell.detail && c.id === "points" ? <TierCounts counts={cell.tiebreak ?? []} /> : null}
                       </td>
                     );
                   })}
@@ -748,7 +888,26 @@ export default function LeaderboardsPage() {
           </tbody>
         </table>
       </section>
+      {tieNotes.length ? (
+        <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-gray-200">
+          {tieNotes.map((n) => (
+            <div key={n.key} className="mt-1 first:mt-0">
+              <p>{n.text}</p>
+              {n.next ? (
+                <ul className="mt-1 list-disc pl-5 text-xs text-gray-400">
+                  {n.next.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <p className="mt-2 text-xs text-gray-500">
+        <span className="text-gray-400">Points</span> come from badges: each badge counts once, at its best tier (Copper 5,
+        Silver 15, Gold 30, Platinum 50). Hover a points total to see its badges. With the same points, more Platinum
+        badges ranks higher, then Gold, then Silver; still the same and it&apos;s a shared place.{" "}
         Legacy Challenges are account-wide, so every character on an account shows the same number. Accounts add up
         their characters (best value for level, badges and parses). Parses come from{" "}
         <a href="https://foreverlogs.gg" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
@@ -761,5 +920,21 @@ export default function LeaderboardsPage() {
         .
       </p>
     </main>
+  );
+}
+
+// Badges at each tier under a points total: Platinum, Gold, Silver, Copper
+function TierCounts({ counts }: { counts: number[] }) {
+  return (
+    <span className="mt-0.5 flex justify-end gap-1.5 text-[10px] font-normal">
+      {counts.map((n, i) => {
+        const tier = TIER_BY_RANK[3 - i];
+        return n ? (
+          <span key={tier} style={{ color: TIER_COLOR[tier] }}>
+            {n} {tier}
+          </span>
+        ) : null;
+      })}
+    </span>
   );
 }
