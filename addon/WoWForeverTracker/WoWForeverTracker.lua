@@ -1484,6 +1484,25 @@ local function collectStatistics()
         value = total > 0 and tostring(total) or "--",
     })
 
+    -- Lifetime damage and healing the addon adds up itself (1.9.30) - see
+    -- "Lifetime damage and healing" at the end of this file. The game's own
+    -- "Total damage done" / "Total healing done" stay "--" on this server.
+    local meter = type(WFTSyncDB) == "table" and WFTSyncDB.lifetimeMeter
+    local damage = type(meter) == "table" and tonumber(meter.damage) or 0
+    local healing = type(meter) == "table" and tonumber(meter.healing) or 0
+    table.insert(out, {
+        id = -1002,
+        category = "Combat",
+        name = "Damage done (tracked)",
+        value = damage > 0 and tostring(math.floor(damage)) or "--",
+    })
+    table.insert(out, {
+        id = -1003,
+        category = "Combat",
+        name = "Healing done (tracked)",
+        value = healing > 0 and tostring(math.floor(healing)) or "--",
+    })
+
     return out
 end
 
@@ -2027,7 +2046,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.29",
+        addonVersion = "1.9.30",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
@@ -6621,6 +6640,106 @@ deathFrame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_DEAD" then
         local db = ensureSyncDB()
         db.deathCount = (db.deathCount or 0) + 1
+    end
+end)
+
+-- Lifetime damage and healing (1.9.30, 2026-12-09: Juggernaut and
+-- Lifebringer never moved because the game's "Total damage done" and
+-- "Total healing done" statistics are always "--" here). The combat log is
+-- closed to addons on this client, but the built-in damage meter
+-- (C_DamageMeter) keeps one session per fight, open world included. Each
+-- time combat ends, every finished fight not counted yet adds your own
+-- damage and healing to WFTSyncDB.lifetimeMeter, which the export sends as
+-- stats -1002 and -1003. Counts from when this version is installed.
+--
+-- Fights are counted by session ID, oldest first, each once. If the newest
+-- ID is ever lower than the last one counted, the IDs have started again
+-- (a new login), so counting starts again from the first. Only read out of
+-- combat, where the meter's numbers aren't secret;
+-- anything secret, missing or failing is skipped.
+local function meterNumber(v)
+    local isSecret = _G.issecretvalue
+    if type(isSecret) == "function" then
+        local okS, secret = pcall(isSecret, v)
+        if not okS or secret then
+            return nil
+        end
+    end
+    return type(v) == "number" and v or nil
+end
+
+local function myAmount(session)
+    local sources = type(session) == "table" and session.combatSources
+    if type(sources) ~= "table" then
+        return 0
+    end
+    for _, src in ipairs(sources) do
+        if type(src) == "table" then
+            local isMe = src.isLocalPlayer
+            local okS, secret = pcall(_G.issecretvalue or function() return false end, isMe)
+            if okS and not secret and isMe == true then
+                return meterNumber(src.totalAmount) or 0
+            end
+        end
+    end
+    return 0
+end
+
+local function countMeterSessions()
+    local meter = _G.C_DamageMeter
+    local types = type(_G.Enum) == "table" and _G.Enum.DamageMeterType
+    if type(meter) ~= "table" or type(types) ~= "table" or type(meter.GetAvailableCombatSessions) ~= "function"
+        or type(meter.GetCombatSessionFromID) ~= "function" then
+        return
+    end
+    local okC, inCombat = safeCall(_G.InCombatLockdown)
+    if okC and inCombat then
+        return
+    end
+    local okA, sessions = pcall(meter.GetAvailableCombatSessions)
+    if not okA or type(sessions) ~= "table" then
+        return
+    end
+    local db = ensureSyncDB()
+    local life = type(db.lifetimeMeter) == "table" and db.lifetimeMeter or { damage = 0, healing = 0, last = 0 }
+    db.lifetimeMeter = life
+    local ids, newest = {}, 0
+    for _, s in ipairs(sessions) do
+        local id = meterNumber(type(s) == "table" and s.sessionID or nil)
+        if id then
+            ids[#ids + 1] = id
+            if id > newest then newest = id end
+        end
+    end
+    if newest < (life.last or 0) then
+        life.last = 0
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        if id > (life.last or 0) then
+            if types.DamageDone ~= nil then
+                local okD, d = pcall(meter.GetCombatSessionFromID, id, types.DamageDone)
+                if okD then life.damage = (life.damage or 0) + myAmount(d) end
+            end
+            if types.HealingDone ~= nil then
+                local okH, h = pcall(meter.GetCombatSessionFromID, id, types.HealingDone)
+                if okH then life.healing = (life.healing or 0) + myAmount(h) end
+            end
+            life.last = id
+        end
+    end
+end
+
+local meterFrame = CreateFrame("Frame")
+pcall(meterFrame.RegisterEvent, meterFrame, "PLAYER_ENTERING_WORLD")
+pcall(meterFrame.RegisterEvent, meterFrame, "PLAYER_REGEN_ENABLED")
+meterFrame:SetScript("OnEvent", function()
+    -- a moment after combat ends (or a loading screen), so the meter has
+    -- closed the fight
+    if _G.C_Timer and type(_G.C_Timer.After) == "function" then
+        _G.C_Timer.After(1, function() pcall(countMeterSessions) end)
+    else
+        pcall(countMeterSessions)
     end
 end)
 

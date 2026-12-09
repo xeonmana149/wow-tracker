@@ -686,8 +686,17 @@ export const TIER_COUNTERS: Record<TieredAchievementKind, StatSelector[]> = {
   ],
   bg_wins: [{ category: "Battlegrounds", name: "Battlegrounds won" }],
   duels_won: [{ category: "World", name: "Duels won" }],
-  damage_done: [{ category: "Combat", name: "Total damage done" }],
-  healing_done: [{ category: "Combat", name: "Total healing done" }],
+  // The game's own totals are "--" on this server, so the tracker addon
+  // (1.9.30+) adds up each fight from the built-in damage meter and exports
+  // them as stats -1002 / -1003. Both are summed; the game's stays 0.
+  damage_done: [
+    { category: "Combat", name: "Total damage done" },
+    { category: "Combat", name: "Damage done (tracked)" },
+  ],
+  healing_done: [
+    { category: "Combat", name: "Total healing done" },
+    { category: "Combat", name: "Healing done (tracked)" },
+  ],
   dungeons_entered: [{ category: "Dungeons & Raids", name: "Total 5-player dungeons entered" }],
   // No "Total 10-player raids entered": in Classic that's Upper Blackrock
   // Spire, a 10-player dungeon, so UBRS runs earned "Raider" before raids
