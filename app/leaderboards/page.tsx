@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { classIcon, characterAvatarUrl } from "../../lib/icons";
-import { RANK_ICON_SRC } from "../../lib/badgeFrames";
+import { RANK_ICON_SRC, TIER_MEDAL_SRC } from "../../lib/badgeFrames";
+import { TIERED_LOCAL_ICONS } from "../../lib/achievementBadges";
+import TierFramedIcon from "../TierFramedIcon";
+import BadgePlaceholder from "../BadgePlaceholder";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
 import { TitleLine } from "../TitledName";
@@ -75,8 +78,10 @@ type Cell = {
   // A small line under the value, and the hover text
   detail?: string;
   title?: string;
-  // Points only: the badge tier this entry is closest to reaching
+  // Points only: the badge tier this entry is closest to reaching, and its
+  // badges, best tier first
   next?: NextTier | null;
+  badges?: { kind: TieredAchievementKind; tier: AchievementTier }[];
 };
 type NextTier = { who: string; badge: string; tier: AchievementTier; have: number; need: number; gain: number };
 const TIER_COLOR: Record<AchievementTier, string> = { Copper: "#c77b4a", Silver: "#c0c6cc", Gold: "#e6c25a", Platinum: "#8fd8e6" };
@@ -356,6 +361,7 @@ export default function LeaderboardsPage() {
           // How many badges at each tier, Platinum first, and which ones
           const count = [0, 0, 0, 0];
           const lines: string[] = [];
+          const best = new Map<TieredAchievementKind, AchievementTier>();
           let next: NextTier | null = null;
           for (const c of e.characters) {
             const tiers = tierBy.get(c.id);
@@ -363,6 +369,8 @@ export default function LeaderboardsPage() {
               const tier = tiers?.get(kind) ?? null;
               if (tier) {
                 count[3 - TIER_RANK[tier]]++;
+                const had = best.get(kind);
+                if (!had || TIER_RANK[tier] > TIER_RANK[had]) best.set(kind, tier);
                 lines.push(`${tierLabel(kind)}: ${tier} (${TIER_POINTS[tier]})${e.characters.length > 1 ? ` - ${c.name}` : ""}`);
               }
               // The next tier up, and how close it is
@@ -382,6 +390,9 @@ export default function LeaderboardsPage() {
             detail: detail || undefined,
             title: lines.length ? lines.sort().join("\n") : "No badges yet",
             next,
+            badges: [...best.entries()]
+              .map(([kind, tier]) => ({ kind, tier }))
+              .sort((a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier] || tierLabel(a.kind).localeCompare(tierLabel(b.kind))),
           };
         },
       },
@@ -879,6 +890,7 @@ export default function LeaderboardsPage() {
                           text
                         )}
                         {cell.detail && c.id === "points" ? <TierCounts counts={cell.tiebreak ?? []} /> : null}
+                        {cell.badges?.length ? <BadgeIcons badges={cell.badges} /> : null}
                       </td>
                     );
                   })}
@@ -923,17 +935,37 @@ export default function LeaderboardsPage() {
   );
 }
 
-// Badges at each tier under a points total: Platinum, Gold, Silver, Copper
+// Badges at each tier under a points total: Platinum, Gold, Silver, Copper,
+// each a tier medal with its count
 function TierCounts({ counts }: { counts: number[] }) {
   return (
-    <span className="mt-0.5 flex justify-end gap-1.5 text-[10px] font-normal">
+    <span className="mt-1 flex justify-end gap-2 text-[11px] font-semibold">
       {counts.map((n, i) => {
         const tier = TIER_BY_RANK[3 - i];
         return n ? (
-          <span key={tier} style={{ color: TIER_COLOR[tier] }}>
-            {n} {tier}
+          <span key={tier} className="flex items-center gap-0.5" style={{ color: TIER_COLOR[tier] }} title={`${n} ${tier} badge${n === 1 ? "" : "s"}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={TIER_MEDAL_SRC[tier]} alt={tier} className="h-4 w-4 object-contain" draggable={false} />
+            {n}
           </span>
         ) : null;
+      })}
+    </span>
+  );
+}
+
+// Every badge behind a points total, in its tier frame (hover for its name)
+function BadgeIcons({ badges }: { badges: { kind: TieredAchievementKind; tier: AchievementTier }[] }) {
+  return (
+    <span className="mt-1 ml-auto flex w-[196px] flex-wrap justify-end gap-0.5">
+      {badges.map(({ kind, tier }) => {
+        const icon = TIERED_LOCAL_ICONS[kind];
+        const label = `${tierLabel(kind)} - ${tier}`;
+        return icon ? (
+          <TierFramedIcon key={kind} icon={icon} tier={tier} label={label} size={22} />
+        ) : (
+          <BadgePlaceholder key={kind} tier={tier} label={label} size={22} round />
+        );
       })}
     </span>
   );
