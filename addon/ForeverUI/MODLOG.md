@@ -1,5 +1,26 @@
 # Forever UI continuation
 
+## 2026-12-09 - Objective tracker minimised at login, dark-and-gold headers (Claude)
+
+User: "can we hide this quest thing by default like just have the all objectives be minimised when login or after reload and if you could theme it to be like my wow ui addon too".
+
+- New file ObjectiveTracker.lua (in the toc after TargetFrame.lua), two switches in Options > UI Modules, both on by default (Core.lua DEFAULTS):
+  - trackercollapse, "Objectives start minimised": at login and after /reload only (PLAYER_ENTERING_WORLD isLogin/isReload, not other loading screens), out of combat via ns.WhenSafe, ObjectiveTrackerFrame:SetCollapsed(true), the tracker's own collapse (falls back to clicking its minimise button). Expanding it by hand afterwards is untouched.
+  - trackerstyle, "Objective tracker look": the container header ("All Objectives") and each section header ("Quests", "Campaign", ...) lose their banner art (Background alpha 0) for an ns.Panel dark panel with the gold hairline, bright-gold title; minimise buttons get a panel and a gold arrow kept gold through the arrow's SetAtlas. Re-checked after the tracker's Update (hooksecurefunc) so later sections are styled too. Textures and hooks only.
+- Taint note: SetCollapsed is called from addon code once per login/reload, out of combat. If quest item buttons in the tracker ever report "action blocked" in combat, turn "Objectives start minimised" off.
+- tests/scenario.lua: seven new checks. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-objective-tracker/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
+## 2026-12-09 - A small copy of your buffs and debuffs on the player frame (Claude)
+
+User: "I want my buffs in the top right normally but smaller cloned version so I want debuffs on top of my name plate and they build upwards and then my buffs under my nameplate and they build downwards".
+
+(An earlier same-day attempt that moved the game's BuffFrame onto the player frame, added a target-of-target aura row and removed the target name band was reverted at the user's request; none of it is in this version.)
+
+- TargetFrame.lua, new module "playerauracopy" ("Small buffs and debuffs on the player frame", on by default in Core.lua DEFAULTS, can be turned off in Options > UI Modules): display-only 18px icons in the dark-and-gold style. Debuffs in rows of 8 above the player panel, wrapping upward (up to 16); buffs in rows of 8 below it, wrapping downward (up to 32). Each shows stacks, a timer under the icon and, for debuffs, a thin dispel-type colour line; hover for the tooltip.
+- Read with C_UnitAuras.GetAuraDataByIndex("player", ...) in pcall, skipping secret values; updated on UNIT_AURA for the player, timers every 0.25s.
+- The game's own BuffFrame and DebuffFrame are untouched in the top right (still where right-click cancels a buff).
+- tests/scenario.lua: four new checks. Backups: wow-tracker/output/forever-ui-backups/2026-12-09-player-aura-copy/. Installed copy and the repo's addon/ForeverUI match. Not tested in game.
+
 ## 2026-12-04 - Role badges on the party portraits (Claude)
 
 User: "re add dps, tank, healer icons on top of these for dungeons/raids". The portraits-only party frames (HealBot mode) faded the game's own role icon with the bars. Each party portrait now gets its own tank/healer/damage badge on the ring's top left (TargetFrame.lua: ns.PartyRoleBadge, ns.UpdatePartyRoles), from UnitGroupRolesAssigned, only inside a dungeon or raid and only when the member has a role. It is kept when the rest of the frame fades. Updates on group, role and zone changes. tests/scenario.lua: three new checks.

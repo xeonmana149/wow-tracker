@@ -966,3 +966,141 @@ end
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }) do
     ns.On(event, function() ns.UpdatePartyHide() end)
 end
+
+----------------------------------------------------------------------
+-- A small copy of your own debuffs and buffs on the player frame
+-- (2026-12-09, "I want my buffs in the top right normally but smaller
+-- cloned version so I want debuffs on top of my name plate and they build
+-- upwards and then my buffs under my nameplate and they build downwards").
+-- Display only: the game's BuffFrame and DebuffFrame stay where they are and
+-- are still where you right-click to cancel.
+----------------------------------------------------------------------
+
+local MIRROR_SIZE, MIRROR_GAP, MIRROR_PER_ROW = 18, 2, 8
+local MIRROR_MAX = { HARMFUL = 16, HELPFUL = 32 }
+
+local function mirrorCell(holder, list, i)
+    local cell = list[i]
+    if cell then return cell end
+    cell = CreateFrame("Frame", nil, holder)
+    cell:SetSize(MIRROR_SIZE, MIRROR_SIZE)
+    ns.Panel(cell, { noBg = true })
+    cell.icon = cell:CreateTexture(nil, "ARTWORK")
+    cell.icon:SetPoint("TOPLEFT", 1, -1)
+    cell.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    cell.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cell.type = cell:CreateTexture(nil, "OVERLAY", nil, 7)
+    cell.type:SetPoint("BOTTOMLEFT", 1, 1)
+    cell.type:SetPoint("BOTTOMRIGHT", -1, 1)
+    cell.type:SetHeight(2)
+    cell.type:Hide()
+    cell.count = ns.Text(cell, 8, ns.C.text, "OVERLAY")
+    cell.count:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 1, 0)
+    cell.time = ns.Text(cell, 8, ns.C.muted, "OVERLAY")
+    cell:EnableMouse(true)
+    cell:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        local ok = type(GameTooltip.SetUnitAura) == "function"
+            and pcall(GameTooltip.SetUnitAura, GameTooltip, "player", self.index, self.filter)
+        if ok then GameTooltip:Show() else GameTooltip:Hide() end
+    end)
+    cell:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    cell:Hide()
+    list[i] = cell
+    return cell
+end
+
+-- Debuffs: rows above the frame, building upward. Buffs: rows below,
+-- building downward. Each timer sits under its icon.
+local function placeMirrorCell(cell, anchor, i, filter)
+    local col, row = (i - 1) % MIRROR_PER_ROW, math.floor((i - 1) / MIRROR_PER_ROW)
+    local step = MIRROR_SIZE + MIRROR_GAP + 9
+    cell:ClearAllPoints()
+    cell.time:ClearAllPoints()
+    if filter == "HARMFUL" then
+        cell:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", col * (MIRROR_SIZE + MIRROR_GAP), 13 + row * step)
+        cell.time:SetPoint("TOP", cell, "BOTTOM", 0, -1)
+    else
+        cell:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", col * (MIRROR_SIZE + MIRROR_GAP), -4 - row * step)
+        cell.time:SetPoint("TOP", cell, "BOTTOM", 0, -1)
+    end
+end
+
+local function mirrorTime(cell)
+    local expiry = cell.expiry
+    if type(expiry) ~= "number" or expiry <= 0 or type(GetTime) ~= "function" then cell.time:SetText(""); return end
+    local left = expiry - GetTime()
+    if left <= 0 then cell.time:SetText("")
+    elseif left >= 3600 then cell.time:SetText(math.ceil(left / 3600) .. "h")
+    elseif left >= 60 then cell.time:SetText(math.ceil(left / 60) .. "m")
+    else cell.time:SetText(tostring(math.ceil(left))) end
+end
+
+local mirror
+local function fillMirror()
+    if not mirror then return end
+    local player = _G.PlayerFrame
+    local skin = type(player) == "table" and player.fuiPlayerSkin
+    local anchor = type(skin) == "table" and skin.panel or player
+    if type(anchor) ~= "table" then return end
+    for filter, list in pairs(mirror.cells) do
+        local shown = 0
+        if C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function" then
+            for i = 1, 40 do
+                if shown >= MIRROR_MAX[filter] then break end
+                local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
+                if not ok or type(aura) ~= "table" or ns.Secret(aura) then break end
+                shown = shown + 1
+                local cell = mirrorCell(mirror, list, shown)
+                placeMirrorCell(cell, anchor, shown, filter)
+                if not pcall(cell.icon.SetTexture, cell.icon, aura.icon) then
+                    cell.icon:SetTexture("Interface\Icons\INV_Misc_QuestionMark")
+                end
+                local stacks = aura.applications
+                cell.count:SetText((not ns.Secret(stacks) and type(stacks) == "number" and stacks > 1) and tostring(stacks) or "")
+                local expiry = aura.expirationTime
+                cell.expiry = (not ns.Secret(expiry) and type(expiry) == "number") and expiry or nil
+                mirrorTime(cell)
+                cell.index, cell.filter = i, filter
+                -- a debuff's type (magic, curse, ...) as a thin coloured line
+                local kind = aura.dispelName
+                local colour = filter == "HARMFUL" and not ns.Secret(kind) and type(kind) == "string"
+                    and type(DebuffTypeColor) == "table" and DebuffTypeColor[kind]
+                if type(colour) == "table" and type(colour.r) == "number" then
+                    cell.type:SetColorTexture(colour.r, colour.g, colour.b, 1)
+                    cell.type:Show()
+                else
+                    cell.type:Hide()
+                end
+                cell:Show()
+            end
+        end
+        for i = shown + 1, #list do list[i]:Hide() end
+    end
+end
+
+local auraCopy = ns.Module("playerauracopy", "Small buffs and debuffs on the player frame", function(self)
+    mirror = CreateFrame("Frame", "ForeverUIPlayerAuraCopy", UIParent)
+    mirror:SetSize(1, 1)
+    mirror:SetPoint("CENTER")
+    mirror.cells = { HARMFUL = {}, HELPFUL = {} }
+    ns.On("UNIT_AURA", function(_, unit) if unit == "player" then fillMirror() end end)
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
+        ns.On(event, fillMirror)
+    end
+    local elapsed = 0
+    mirror:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 0.25 then return end
+        elapsed = 0
+        for _, list in pairs(mirror.cells) do
+            for _, cell in ipairs(list) do if cell:IsShown() then mirrorTime(cell) end end
+        end
+    end)
+    fillMirror()
+end)
+
+function auraCopy:Refresh()
+    fillMirror()
+end

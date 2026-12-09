@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.3.2"
+ns.VERSION = "0.3.3"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
@@ -25,7 +25,7 @@ local DEFAULTS = {
     -- bloat"): PallyPower, Decursive, HealBot, Threat Plates and the
     -- separate Dungeon Journal do those jobs.
     actionbars = true, xpbar = true, micro = true, bags = true, minimap = true, tooltip = true,
-    castbar = true, swing = true, auras = true, customauras = true, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, petframe = true, partyframe = true, lootfeed = true,
+    castbar = true, swing = true, auras = true, customauras = true, dungeontracker = true, meter = true, windows = true, characterpage = true, chat = true, targetframe = true, playerframe = true, playerauracopy = true, trackercollapse = true, trackerstyle = true, petframe = true, partyframe = true, lootfeed = true,
     meterInstanceOpen = true, meterInstanceReset = true,
     qolQuickLoot = false, qolAutoRepair = false, qolAutoJunk = false, qolQuestXP = true,
     qolAutoQuestAccept = false, qolAutoQuestTurnIn = false,

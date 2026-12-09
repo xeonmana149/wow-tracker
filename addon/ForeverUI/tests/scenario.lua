@@ -305,6 +305,86 @@ do
     M.fire("PLAYER_REGEN_ENABLED")
     check(PlayerFrame.fuiPlayerSkin and PlayerFrame.PlayerFrameContainer.FrameTexture:GetAlpha() == 0,
         "player frame receives the same gold panels while retaining native elements")
+    -- A small copy of the player's auras on the frame (2026-12-09)
+    do
+        local oldGet, oldBuff = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex, BuffFrame
+        BuffFrame = CreateFrame("Frame", "BuffFrame", UIParent)
+        BuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -200, -10)
+        C_UnitAuras = C_UnitAuras or {}
+        C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+            if unit ~= "player" then return end
+            if filter == "HARMFUL" and index <= 2 then return { icon = 136207, applications = index == 1 and 3 or 0, dispelName = "Magic" } end
+            if filter == "HELPFUL" and index <= 10 then return { icon = 135987 } end
+        end
+        ns.modules.playerauracopy:Refresh()
+        local panel = PlayerFrame.fuiPlayerSkin.panel
+        local copy = ForeverUIPlayerAuraCopy
+        local debuffs, buffs = copy.cells.HARMFUL, copy.cells.HELPFUL
+        local dPoint, dRelative, dAnchor = debuffs[1]:GetPoint()
+        local bPoint, bRelative, bAnchor, _, bY = buffs[1]:GetPoint()
+        local _, _, _, _, b9Y = buffs[9]:GetPoint()
+        check(dPoint == "BOTTOMLEFT" and dRelative == panel and dAnchor == "TOPLEFT" and debuffs[2]:IsShown()
+            and not debuffs[3] and debuffs[1].count:GetText() == "3",
+            "the player's debuffs sit in a small row above the player frame")
+        check(bPoint == "TOPLEFT" and bRelative == panel and bAnchor == "BOTTOMLEFT" and buffs[10]:IsShown()
+            and b9Y < bY, "the player's buffs sit below the player frame and wrap downward")
+        local _, rightRelative = BuffFrame:GetPoint()
+        check(rightRelative == UIParent, "the game's own buff frame stays in the top right")
+        C_UnitAuras.GetAuraDataByIndex = function() end
+        ns.modules.playerauracopy:Refresh()
+        check(not buffs[1]:IsShown() and not debuffs[1]:IsShown(), "the copy empties when the auras end")
+        C_UnitAuras.GetAuraDataByIndex, BuffFrame = oldGet, oldBuff
+    end
+    -- The objective tracker: minimised at login, dark-and-gold headers (2026-12-09)
+    do
+        local function trackerHeader(parent)
+            local header = CreateFrame("Frame", nil, parent)
+            header.Background = header:CreateTexture()
+            header.Text = header:CreateFontString()
+            header.MinimizeButton = CreateFrame("Button", nil, header)
+            local arrow = header.MinimizeButton:CreateTexture()
+            arrow.SetAtlas = function(self, atlas) self._atlas = atlas end
+            arrow.SetVertexColor = function(self, r, g, b) self._tint = { r, g, b } end
+            header.MinimizeButton.GetNormalTexture = function() return arrow end
+            header.MinimizeButton.arrow = arrow
+            return header
+        end
+        ObjectiveTrackerFrame = CreateFrame("Frame", "ObjectiveTrackerFrame", UIParent)
+        ObjectiveTrackerFrame.Header = trackerHeader(ObjectiveTrackerFrame)
+        ObjectiveTrackerFrame.collapses = 0
+        ObjectiveTrackerFrame.SetCollapsed = function(self, collapsed)
+            self.isCollapsed = collapsed
+            self.collapses = self.collapses + 1
+        end
+        ObjectiveTrackerFrame.IsCollapsed = function(self) return self.isCollapsed end
+        ObjectiveTrackerFrame.Update = function() end
+        QuestObjectiveTracker = CreateFrame("Frame", "QuestObjectiveTracker", ObjectiveTrackerFrame)
+        QuestObjectiveTracker.Header = trackerHeader(QuestObjectiveTracker)
+        M.fire("PLAYER_ENTERING_WORLD", false, false)
+        check(ObjectiveTrackerFrame.collapses == 0, "a loading screen doesn't minimise the objective tracker")
+        M.fire("PLAYER_ENTERING_WORLD", true, false)
+        check(ObjectiveTrackerFrame.isCollapsed == true and ObjectiveTrackerFrame.collapses == 1,
+            "the objective tracker starts minimised at login")
+        ObjectiveTrackerFrame.isCollapsed = false
+        M.combat = true
+        M.fire("PLAYER_ENTERING_WORLD", false, true)
+        check(ObjectiveTrackerFrame.isCollapsed == false, "minimising waits for combat to end")
+        M.combat = false
+        M.fire("PLAYER_REGEN_ENABLED")
+        check(ObjectiveTrackerFrame.isCollapsed == true, "and happens after a /reload once combat ends")
+        local quests = QuestObjectiveTracker.Header
+        check(ObjectiveTrackerFrame.Header.Background:GetAlpha() == 0 and quests.Background:GetAlpha() == 0
+            and ObjectiveTrackerFrame.Header.fuiTrackerPanel and quests.fuiTrackerPanel
+            and quests.MinimizeButton.fuiTrackerStyled,
+            "the tracker headers get the dark-and-gold panel instead of their banner")
+        local tinted = quests.MinimizeButton.arrow._tint
+        quests.MinimizeButton.arrow._tint = nil
+        quests.MinimizeButton.arrow:SetAtlas("ui-questtrackerbutton-expand-section")
+        local retinted = quests.MinimizeButton.arrow._tint
+        check(tinted and tinted[1] == ns.C.bright[1] and retinted and retinted[3] == ns.C.bright[3],
+            "the minimise arrow stays gold when it changes")
+        ObjectiveTrackerFrame, QuestObjectiveTracker = nil, nil
+    end
     do
         local health = main.HealthBarsContainer.HealthBar
         local oldWidth, oldSecret = health.GetWidth, ns.Secret
