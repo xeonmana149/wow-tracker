@@ -225,6 +225,68 @@ function cleanSpells(v: unknown, max = 40): RunSpell[] {
   }));
 }
 
+// Impossible hits (2026-12-09, "that discprency is huge and cantr be
+// right"): the combat log sometimes writes a hit of exactly 2^31
+// (2,147,483,648), and an Uldaman run counted five of them as one
+// paladin's melee - 4.8M DPS at level 48. No real hit comes near
+// MAX_REAL_HIT. Those hits are taken out of the spell lists and the
+// totals; a spell whose impossible part isn't whole 2^31 hits is dropped.
+// Tray 2.2.96 skips them while reading the log; this cleans uploads from
+// older trays and the runs stored before.
+export const MAX_REAL_HIT = 1_000_000;
+const OVERFLOW_HIT = 2 ** 31;
+
+function dropImpossibleHits(spells: RunSpell[] | undefined): number {
+  if (!spells) return 0;
+  let removed = 0;
+  for (let i = spells.length - 1; i >= 0; i--) {
+    const s = spells[i];
+    if (s.max < MAX_REAL_HIT) continue;
+    const bad = Math.floor(s.amount / OVERFLOW_HIT);
+    const rest = s.amount - bad * OVERFLOW_HIT;
+    const hits = s.hits - bad;
+    if (bad > 0 && hits > 0 && rest < MAX_REAL_HIT * hits) {
+      removed += bad * OVERFLOW_HIT;
+      s.amount = rest;
+      s.hits = hits;
+      s.crits = Math.min(s.crits, hits);
+      s.max = 0; // its real biggest hit isn't known
+    } else {
+      removed += s.amount;
+      spells.splice(i, 1);
+    }
+  }
+  spells.sort((a, b) => b.amount - a.amount);
+  return removed;
+}
+
+// Fixes one run's data in place. Returns true if anything changed.
+export function fixImpossibleHits(data: { group?: RunPlayer[]; bosses?: RunBoss[] }): boolean {
+  let changed = false;
+  const fix = (p: { damage: number; healing: number; taken: number; damageSpells?: RunSpell[]; healingSpells?: RunSpell[]; takenFrom?: RunSpell[] }) => {
+    // A boss pull trimmed to totals (big raids, older trays) has no spell
+    // list to check: whole 2^31 hits come off the total instead
+    const whole = (total: number, list?: RunSpell[]) => (list ? dropImpossibleHits(list) : total - (total % OVERFLOW_HIT));
+    const dmg = whole(p.damage, p.damageSpells);
+    const heal = whole(p.healing, p.healingSpells);
+    const taken = whole(p.taken, p.takenFrom);
+    if (!dmg && !heal && !taken) return false;
+    p.damage = Math.max(0, p.damage - dmg);
+    p.healing = Math.max(0, p.healing - heal);
+    p.taken = Math.max(0, p.taken - taken);
+    changed = true;
+    return true;
+  };
+  for (const p of data.group ?? []) {
+    if (fix(p)) {
+      p.dps = Math.round(p.damage / Math.max(1, p.active));
+      p.hps = Math.round(p.healing / Math.max(1, p.active));
+    }
+  }
+  for (const b of data.bosses ?? []) for (const p of b.players ?? []) fix(p);
+  return changed;
+}
+
 // Trusts nothing about the upload's shape: keeps known fields, caps lists.
 export function cleanRun(r: unknown): UploadedRun | null {
   if (!r || typeof r !== "object") return null;
@@ -316,6 +378,7 @@ export function cleanRun(r: unknown): UploadedRun | null {
       amount: num(h?.amount),
     })),
   }));
+  fixImpossibleHits({ group, bosses });
   return {
     key: str(o.key, 200),
     logger: { guid: str(logger.guid, 80), name: str(logger.name, 60), rawName: str(logger.rawName, 80) },

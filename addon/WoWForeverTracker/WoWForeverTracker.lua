@@ -347,6 +347,14 @@ local function collectBasic()
     data.xpMax = safeGet("UnitXPMax", "player")
     data.guild = safeGet("GetGuildInfo", "player")
     data.money = safeGet("GetMoney")
+    -- 1.9.32 (2026-12-09, "this is way off"): at logout the client can hand
+    -- back 0 gold (and 0 for every stat), and that 0 went to the site as
+    -- the character's gold. The amount seen while playing (moneyFrame
+    -- below) stands in when the logout read says 0.
+    local seen = type(_G.WFTSyncDB) == "table" and _G.WFTSyncDB.lastMoney
+    if (type(data.money) ~= "number" or data.money == 0) and type(seen) == "number" and seen > 0 then
+        data.money = seen
+    end
     data.realm = safeGet("GetRealmName")
     -- Confirmed via /wft probe: this client has the older honor-as-a-
     -- resource-bar API (UnitHonor/UnitHonorMax), not the newer currency-
@@ -2066,7 +2074,7 @@ local function buildExport()
     local tocversion = select(4, safeGet("GetBuildInfo"))
     local okDate, timestamp = safeCall(_G.date, "%Y-%m-%d %H:%M:%S")
     out.meta = {
-        addonVersion = "1.9.31",
+        addonVersion = "1.9.32",
         tocversion = tocversion,
         exportedAt = okDate and timestamp or nil,
     }
@@ -6616,6 +6624,19 @@ end)
 -- fresh export here means the file on disk is always current the moment
 -- it's written, with zero manual steps ever needed - no /wft export
 -- required first.
+-- 1.9.32: gold as last seen in the world (see collectBasic)
+local moneyFrame = CreateFrame("Frame")
+pcall(moneyFrame.RegisterEvent, moneyFrame, "PLAYER_MONEY")
+pcall(moneyFrame.RegisterEvent, moneyFrame, "PLAYER_ENTERING_WORLD")
+moneyFrame:SetScript("OnEvent", function(_, event)
+    local money = safeGet("GetMoney")
+    if type(money) == "number" and type(_G.WFTSyncDB) == "table" then
+        -- entering the world can read 0 before the real amount loads
+        -- (spending down to nothing is a real 0, from PLAYER_MONEY)
+        if event == "PLAYER_MONEY" or money > 0 then _G.WFTSyncDB.lastMoney = money end
+    end
+end)
+
 local logoutFrame = CreateFrame("Frame")
 pcall(logoutFrame.RegisterEvent, logoutFrame, "PLAYER_LOGOUT")
 -- 1.9.12: gear is also read while playing - 10s into the world and on
