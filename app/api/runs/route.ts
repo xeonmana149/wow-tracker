@@ -74,6 +74,20 @@ export async function POST(req: NextRequest) {
       skipped.push({ key: run.key, reason: "too large" });
       continue;
     }
+    // A fuller read of the same run replaces the older, shorter one
+    // (2026-12-11: the tray now keeps raid wipes before the first kill, so a
+    // run can come back starting earlier under a new key)
+    const startedAt = new Date(run.start * 1000).toISOString();
+    const endedAt = new Date(run.end * 1000).toISOString();
+    await supabaseAdmin
+      .from("instance_runs")
+      .delete()
+      .eq("user_id", userId)
+      .eq("character_id", characterId)
+      .eq("instance_id", run.instanceId)
+      .neq("run_key", run.key)
+      .gte("started_at", startedAt)
+      .lte("ended_at", endedAt);
     const { error } = await supabaseAdmin.from("instance_runs").upsert(
       {
         run_key: run.key,
@@ -83,8 +97,8 @@ export async function POST(req: NextRequest) {
         instance_id: run.instanceId,
         difficulty: run.difficulty,
         kind: run.kind,
-        started_at: new Date(run.start * 1000).toISOString(),
-        ended_at: new Date(run.end * 1000).toISOString(),
+        started_at: startedAt,
+        ended_at: endedAt,
         duration_s: Math.round(run.duration),
         kills: run.kills,
         bosses_killed: run.bosses.filter((b) => b.kill).length,
