@@ -2,18 +2,21 @@ import Link from "next/link";
 import LocalTime from "../LocalTime";
 import GameIcon from "../GameIcon";
 import AutoSubmitSelect from "./AutoSubmitSelect";
+import { KillPanel, PlayerRow } from "./RaidPlayer";
+import { fmtAmount as fmt, mmss } from "../../lib/raidFormat";
 import { classIcon, wowIconUrl } from "../../lib/icons";
 import { instanceArtUrl } from "../../lib/instanceArt";
 import { RUN_CLASS_COLORS } from "../../lib/runs";
 import { RAID_ZONES, WCL_URL, wclConfigured } from "../../lib/warcraftLogs";
-import { WCL_CLASSES, bossRankings, raidBoard, specIcon, type AllStar, type Ranking, type RaidFilters, type Role } from "../../lib/wclRaids";
+import { WCL_CLASSES, bossRankings, raidBoard, specIcon, type AllStar, type RaidFilters, type Role } from "../../lib/wclRaids";
 
 // Everyone's raid rankings, laid out like a Warcraft Logs zone page
 // (2026-12-10, "replicate the warcraftlogs page ... filters, each raid
 // with the breakdown of top 10 dps, tanks, healers, each boss with
 // rankings"): raid tabs, a filter bar, All Stars for DPS / tanks /
 // healers, then every boss's top 10. ?boss= opens one boss's top 100,
-// and each player there opens to their gear and the kill.
+// and every name (All Stars, boss cards, top 100) opens to their gear
+// and the kill (app/runs/RaidPlayer.tsx).
 // Data: lib/wclRaids.ts (Warcraft Logs Forever, cached an hour).
 
 export type RaidParams = { zone?: string; boss?: string; role?: string; cls?: string; region?: string; ruleset?: string };
@@ -24,19 +27,6 @@ const ROLES: [Role, string][] = [
   ["tanks", "Tanks"],
 ];
 const UNIT: Record<Role, string> = { dps: "DPS", healers: "HPS", tanks: "DPS" };
-const QUALITY: Record<string, string> = {
-  poor: "#9d9d9d",
-  common: "#ffffff",
-  uncommon: "#1eff00",
-  rare: "#0070dd",
-  epic: "#a335ee",
-  legendary: "#ff8000",
-  artifact: "#e6cc80",
-};
-const SLOT_NAMES = ["Head", "Neck", "Shoulders", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrists", "Hands", "Ring", "Ring", "Trinket", "Trinket", "Back", "Main Hand", "Off Hand", "Ranged / Relic", "Tabard"];
-
-const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const color = (cls: string) => RUN_CLASS_COLORS[cls] ?? "#fff";
 
 function SpecIcon({ cls, spec, size = 22 }: { cls: string; spec: string; size?: number }) {
@@ -64,7 +54,8 @@ function Panel({ title, children, footer }: { title: React.ReactNode; children: 
   );
 }
 
-function StarList({ title, list }: { title: string; list: AllStar[] }) {
+// Clicking a name opens their kill and gear on the boss they scored most on
+function StarList({ title, list, role }: { title: string; list: AllStar[]; role: Role }) {
   return (
     <Panel title={title}>
       {list.length === 0 ? (
@@ -72,7 +63,12 @@ function StarList({ title, list }: { title: string; list: AllStar[] }) {
       ) : (
         <ol className="text-sm">
           {list.slice(0, 10).map((a, i) => (
-            <li key={`${a.name}|${a.region}|${a.server}`} className="flex items-center gap-2 border-t border-neutral-800 px-2 py-1 odd:bg-black/20">
+            <PlayerRow
+              key={`${a.name}|${a.region}|${a.server}`}
+              query={{ enc: a.best, role, name: a.name, server: a.server, region: a.region }}
+              unit={UNIT[role]}
+              color={color(a.cls)}
+            >
               <span className="w-5 text-right text-xs tabular-nums text-gray-400">{i + 1}</span>
               <SpecIcon cls={a.cls} spec={a.spec} />
               <span className="min-w-0 flex-1 truncate font-medium" style={{ color: color(a.cls) }}>
@@ -82,16 +78,12 @@ function StarList({ title, list }: { title: string; list: AllStar[] }) {
               <span className="w-16 text-right tabular-nums text-lime-300" title={`${a.bosses} boss${a.bosses === 1 ? "" : "es"}`}>
                 {a.points.toFixed(2)}
               </span>
-            </li>
+            </PlayerRow>
           ))}
         </ol>
       )}
     </Panel>
   );
-}
-
-function reportUrl(r: Ranking) {
-  return `${WCL_URL}/reports/${r.reportCode}#fight=${r.fightId}`;
 }
 
 export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base: string }) {
@@ -225,46 +217,7 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
                   </span>
                   <span className="text-right tabular-nums text-xs text-gray-300">{mmss(r.duration)}</span>
                 </summary>
-                <div className="grid gap-4 px-4 pb-3 pt-1 md:grid-cols-[1fr_20rem]">
-                  <div className="text-sm text-gray-300">
-                    <p>
-                      <span className="font-semibold" style={{ color: color(r.cls) }}>
-                        {r.spec} {r.cls}
-                      </span>{" "}
-                      <span className="text-gray-500">-</span> <Where r={r} />
-                    </p>
-                    <p className="mt-1">
-                      {fmt(r.amount)} {UNIT[role]} over {mmss(r.duration)} on{" "}
-                      <LocalTime iso={new Date(r.startTime).toISOString()} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
-                    </p>
-                    <a href={reportUrl(r)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-blue-400 hover:underline">
-                      Open the log on Warcraft Logs
-                    </a>
-                  </div>
-                  <div>
-                    <h4 className="mb-1 text-lg font-semibold">Gear</h4>
-                    {r.gear?.length ? (
-                      <ul className="space-y-0.5 text-[13px]">
-                        {r.gear.map((g) => (
-                          <li key={`${g.slot}-${g.id}`} className="flex items-center gap-2">
-                            <GameIcon src={g.icon ? wowIconUrl(g.icon) : null} label={SLOT_NAMES[g.slot] ?? "Item"} size={18} />
-                            <a
-                              href={`https://www.wowhead.com/forever/item=${g.id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="truncate hover:underline"
-                              style={{ color: QUALITY[g.quality] ?? "#fff" }}
-                            >
-                              {g.name}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-gray-500">No gear in this log.</p>
-                    )}
-                  </div>
-                </div>
+                <KillPanel r={r} unit={UNIT[role]} color={color(r.cls)} />
               </details>
             ))
           )}
@@ -272,9 +225,9 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
       ) : (
         <>
           <div className="grid gap-3 lg:grid-cols-3">
-            <StarList title="All Stars (DPS)" list={board.allStars.dps} />
-            <StarList title="All Stars (Tanks)" list={board.allStars.tanks} />
-            <StarList title="All Stars (Healers)" list={board.allStars.healers} />
+            <StarList title="All Stars (DPS)" list={board.allStars.dps} role="dps" />
+            <StarList title="All Stars (Tanks)" list={board.allStars.tanks} role="tanks" />
+            <StarList title="All Stars (Healers)" list={board.allStars.healers} role="healers" />
           </div>
           <p className="text-xs text-gray-500">
             All Stars scored like Warcraft Logs&apos;: the best of each spec on a boss gets 120, everyone else of that spec a share by their
@@ -298,7 +251,12 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
                   ) : (
                     <ol className="text-sm">
                       {list.slice(0, 10).map((r) => (
-                        <li key={`${r.reportCode}-${r.fightId}-${r.name}`} className="flex items-center gap-2 border-t border-neutral-800 px-2 py-1 odd:bg-black/20">
+                        <PlayerRow
+                          key={`${r.reportCode}-${r.fightId}-${r.name}`}
+                          query={{ enc: b.id, role, name: r.name, server: r.server, region: r.region }}
+                          unit={UNIT[role]}
+                          color={color(r.cls)}
+                        >
                           <span className="w-5 text-right text-xs tabular-nums text-gray-400">{r.rank}</span>
                           <SpecIcon cls={r.cls} spec={r.spec} />
                           <span className="min-w-0 flex-1 truncate font-medium" style={{ color: color(r.cls) }}>
@@ -307,10 +265,10 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
                           <span className="hidden sm:inline">
                             <Where r={r} />
                           </span>
-                          <a href={reportUrl(r)} target="_blank" rel="noreferrer" className="w-16 text-right tabular-nums text-lime-300 hover:underline" title={`${mmss(r.duration)} kill`}>
+                          <span className="w-16 text-right tabular-nums text-lime-300" title={`${mmss(r.duration)} kill`}>
                             {fmt(r.amount)}
-                          </a>
-                        </li>
+                          </span>
+                        </PlayerRow>
                       ))}
                     </ol>
                   )}

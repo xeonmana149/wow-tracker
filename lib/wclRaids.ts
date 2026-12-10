@@ -71,7 +71,8 @@ export type Ranking = {
 export type GearItem = { slot: number; id: number; name: string; quality: string; icon: string | null; itemLevel: number | null };
 
 export type BossBoard = { id: number; name: string; dps: Ranking[]; healers: Ranking[]; tanks: Ranking[] };
-export type AllStar = { name: string; cls: string; spec: string; server: string; region: string; points: number; bosses: number };
+// best: the boss they scored most on (their gear and kill come from there)
+export type AllStar = { name: string; cls: string; spec: string; server: string; region: string; points: number; bosses: number; best: number; bestPoints: number };
 export type RaidBoard = {
   zoneId: number;
   zone: string;
@@ -253,8 +254,13 @@ function allStars(bosses: BossBoard[], role: Role): AllStar[] {
       seen.add(key);
       const top = best.get(`${r.cls}/${r.spec}`) ?? 0;
       if (!top) continue;
-      const a = out.get(key) ?? { name: r.name, cls: r.cls, spec: r.spec, server: r.server, region: r.region, points: 0, bosses: 0 };
-      a.points += (ALL_STAR_MAX * r.amount) / top;
+      const a = out.get(key) ?? { name: r.name, cls: r.cls, spec: r.spec, server: r.server, region: r.region, points: 0, bosses: 0, best: b.id, bestPoints: 0 };
+      const pts = (ALL_STAR_MAX * r.amount) / top;
+      a.points += pts;
+      if (pts > a.bestPoints) {
+        a.bestPoints = pts;
+        a.best = b.id;
+      }
       a.bosses += 1;
       out.set(key, a);
     }
@@ -323,6 +329,20 @@ export async function bossRankings(encounterId: number, role: Role, f: RaidFilte
   const keep = (r: Omit<Ranking, "rank">) =>
     roleOf(r.cls, r.spec) === role && (!cls || r.cls === cls) && (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
   return { name: d.name, list: ranked(d.list.filter(keep)) };
+}
+
+// One player's best kill on a boss with their gear, for the name
+// dropdowns (/api/raids/player). From the boss's cached top 100.
+export async function playerKill(
+  encounterId: number,
+  role: Role,
+  who: { name: string; server: string; region: string }
+): Promise<(Ranking & { boss: string }) | null> {
+  const d = await safe(bossDetail(encounterId, role, null));
+  if (!d) return null;
+  const list = ranked(d.list.filter((r) => roleOf(r.cls, r.spec) === role));
+  const r = list.find((x) => x.name === who.name && x.server === who.server && x.region === who.region);
+  return r ? { ...r, boss: d.name } : null;
 }
 
 // Spec icons (Wowhead's icon CDN), class icon when unknown
