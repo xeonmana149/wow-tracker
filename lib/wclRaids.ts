@@ -6,7 +6,7 @@
 // Per boss, Warcraft Logs gives the top 100 of a metric (a page), filtered
 // by class and spec. Asking by region or ruleset returns nothing for
 // Forever (tested 2026-12-10), so those filters work on the top 100 here.
-// One cached request per raid and class asks every boss for:
+// One cached request per boss (and class filter) asks for:
 //   DPS: damage, everyone, minus tank and healer specs
 //   Healers: healing, healer specs only
 //   Tanks: damage of each tank spec (Warcraft Logs ranks Classic tanks by
@@ -20,6 +20,7 @@
 // whose best player isn't in a boss's top 100 is scored against the best
 // that is.
 
+import { unstable_cache } from "next/cache";
 import { RAID_ZONES } from "./warcraftLogs";
 
 const API = "https://www.warcraftlogs.com/api/v2/client";
@@ -104,21 +105,36 @@ async function getToken(): Promise<string | null> {
   }
 }
 
-async function gql<T>(query: string): Promise<T | null> {
+// Throws on any failure, so a failed answer is never cached. Rankings
+// spend Warcraft Logs' "database points", which run out (seen live
+// 2026-12-10: "no database points remaining" inside a 200 response); the
+// caches below then keep serving the last good answer.
+async function gql<T>(query: string): Promise<T> {
   const t = await getToken();
-  if (!t) return null;
+  if (!t) throw new Error("Warcraft Logs: no token");
+  const res = await fetch(API, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
+  const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  if (j.errors?.length || !j.data) throw new Error(`Warcraft Logs: ${j.errors?.[0]?.message ?? "no data"}`);
+  return j.data;
+}
+
+// Cached per call (one boss at a time: Next won't cache an answer over
+// 2 MB, and a whole raid's rankings are bigger, so they were fetched again
+// on every page view)
+const cached = <A extends (string | number | null)[], R>(name: string, fn: (...a: A) => Promise<R>, ttl = TTL) =>
+  unstable_cache(fn, ["wcl-raids", name], { revalidate: ttl });
+async function safe<T>(p: Promise<T>): Promise<T | null> {
   try {
-    const res = await fetch(API, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
-      next: { revalidate: TTL },
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { data?: T };
-    return j.data ?? null;
-  } catch {
+    return await p;
+  } catch (e) {
+    console.error(String(e));
     return null;
   }
 }
@@ -171,40 +187,52 @@ const ranked = (list: Omit<Ranking, "rank">[]): Ranking[] =>
 
 const quote = (s: string) => JSON.stringify(s);
 
-// Encounters in a raid (from Warcraft Logs, cached a day)
-async function encounters(zoneId: number): Promise<{ id: number; name: string }[] | null> {
-  const d = await gql<{ worldData: { zone: { encounters: { id: number; name: string }[] } | null } }>(
-    `{ worldData { zone(id: ${zoneId}) { encounters { id name } } } }`
-  );
-  return d?.worldData?.zone?.encounters ?? null;
-}
+// Encounters in a raid (cached a day)
+const encounters = cached(
+  "encounters",
+  async (zoneId: number): Promise<{ id: number; name: string }[]> => {
+    const d = await gql<{ worldData: { zone: { encounters: { id: number; name: string }[] } | null } }>(
+      `{ worldData { zone(id: ${zoneId}) { encounters { id name } } } }`
+    );
+    return d.worldData.zone?.encounters ?? [];
+  },
+  86400
+);
 
-// Every boss of a raid, unfiltered by region/ruleset (see raidBoard)
-async function rawBoard(zoneId: number, cls: string | null): Promise<BossBoard[] | null> {
-  const enc = await encounters(zoneId);
-  if (!enc) return null;
+type Lists = { dps: Omit<Ranking, "rank">[]; healers: Omit<Ranking, "rank">[]; tanks: Omit<Ranking, "rank">[] };
+
+// One boss's three lists (5 rankings, ~9 points), cached an hour
+const bossLists = cached("boss", async (encounterId: number, cls: string | null): Promise<Lists> => {
   const clsArg = cls ? `, className: ${quote(cls)}` : "";
   const tanks = TANK_SPECS.filter(([c]) => !cls || c === cls);
-  const fields = enc
-    .map((e) => {
-      const parts = [`d: characterRankings(metric: dps${clsArg})`, `h: characterRankings(metric: hps${clsArg})`];
-      tanks.forEach(([c, s], i) => parts.push(`t${i}: characterRankings(metric: dps, className: ${quote(c)}, specName: ${quote(s)})`));
-      return `e${e.id}: encounter(id: ${e.id}) { ${parts.join(" ")} }`;
-    })
-    .join(" ");
-  const d = await gql<{ worldData: Record<string, Record<string, RawPage>> }>(`{ worldData { ${fields} } }`);
-  if (!d) return null;
-  return enc.map((e) => {
-    const raw = d.worldData?.[`e${e.id}`] ?? {};
-    const page = (k: string) => (raw[k]?.rankings ?? []).map(read);
-    return {
-      id: e.id,
-      name: e.name,
-      dps: ranked(page("d").filter((r) => roleOf(r.cls, r.spec) === "dps")),
-      healers: ranked(page("h").filter((r) => roleOf(r.cls, r.spec) === "healers")),
-      tanks: ranked(tanks.flatMap((_, i) => page(`t${i}`))),
-    };
-  });
+  const parts = [`d: characterRankings(metric: dps${clsArg})`, `h: characterRankings(metric: hps${clsArg})`];
+  tanks.forEach(([c, s], i) => parts.push(`t${i}: characterRankings(metric: dps, className: ${quote(c)}, specName: ${quote(s)})`));
+  const d = await gql<{ worldData: { encounter: Record<string, RawPage> | null } }>(
+    `{ worldData { encounter(id: ${encounterId}) { ${parts.join(" ")} } } }`
+  );
+  const raw = d.worldData.encounter ?? {};
+  const page = (k: string) => (raw[k]?.rankings ?? []).map(read);
+  return {
+    dps: page("d").filter((r) => roleOf(r.cls, r.spec) === "dps"),
+    healers: page("h").filter((r) => roleOf(r.cls, r.spec) === "healers"),
+    tanks: tanks.flatMap((_, i) => page(`t${i}`)),
+  };
+});
+
+// Every boss of a raid, unfiltered by region/ruleset (see raidBoard). A
+// boss that can't be had shows empty; null when none can.
+async function rawBoard(zoneId: number, cls: string | null): Promise<BossBoard[] | null> {
+  const enc = await safe(encounters(zoneId));
+  if (!enc?.length) return null;
+  const lists = await Promise.all(enc.map((e) => safe(bossLists(e.id, cls))));
+  if (lists.every((l) => !l)) return null;
+  return enc.map((e, i) => ({
+    id: e.id,
+    name: e.name,
+    dps: ranked(lists[i]?.dps ?? []),
+    healers: ranked(lists[i]?.healers ?? []),
+    tanks: ranked(lists[i]?.tanks ?? []),
+  }));
 }
 
 function allStars(bosses: BossBoard[], role: Role): AllStar[] {
@@ -266,24 +294,32 @@ export async function raidBoard(zoneId: number, f: RaidFilters = {}): Promise<Ra
 
 // One boss's full top 100 for a role, with each player's gear (one cached
 // request; gear makes it too big to ask for every boss at once).
+const bossDetail = cached(
+  "detail",
+  async (encounterId: number, role: string, cls: string | null): Promise<{ name: string; list: Omit<Ranking, "rank">[] }> => {
+    const clsArg = cls ? `, className: ${quote(cls)}` : "";
+    const ci = ", includeCombatantInfo: true";
+    const parts =
+      role === "tanks"
+        ? TANK_SPECS.filter(([c]) => !cls || c === cls).map(([c, s], i) => `t${i}: characterRankings(metric: dps, className: ${quote(c)}, specName: ${quote(s)}${ci})`)
+        : [`r: characterRankings(metric: ${role === "healers" ? "hps" : "dps"}${clsArg}${ci})`];
+    const d = await gql<{ worldData: { encounter: ({ name: string } & Record<string, RawPage>) | null } }>(
+      `{ worldData { encounter(id: ${encounterId}) { name ${parts.join(" ")} } } }`
+    );
+    const e = d.worldData.encounter;
+    if (!e) throw new Error(`Warcraft Logs: no encounter ${encounterId}`);
+    return { name: e.name, list: parts.flatMap((_, i) => (e[role === "tanks" ? `t${i}` : "r"]?.rankings ?? []).map(read)) };
+  }
+);
+
 export async function bossRankings(encounterId: number, role: Role, f: RaidFilters = {}): Promise<{ name: string; list: Ranking[] } | null> {
   const cls = f.cls && WCL_CLASSES.includes(f.cls) ? f.cls : null;
-  const clsArg = cls ? `, className: ${quote(cls)}` : "";
-  const ci = ", includeCombatantInfo: true";
-  const parts =
-    role === "tanks"
-      ? TANK_SPECS.filter(([c]) => !cls || c === cls).map(([c, s], i) => `t${i}: characterRankings(metric: dps, className: ${quote(c)}, specName: ${quote(s)}${ci})`)
-      : [`r: characterRankings(metric: ${role === "healers" ? "hps" : "dps"}${clsArg}${ci})`];
-  if (!parts.length) return { name: "", list: [] };
-  const d = await gql<{ worldData: { encounter: ({ name: string } & Record<string, RawPage>) | null } }>(
-    `{ worldData { encounter(id: ${encounterId}) { name ${parts.join(" ")} } } }`
-  );
-  const e = d?.worldData?.encounter;
-  if (!e) return null;
-  const all = parts.flatMap((_, i) => (e[role === "tanks" ? `t${i}` : "r"]?.rankings ?? []).map(read));
+  if (role === "tanks" && cls && !TANK_SPECS.some(([c]) => c === cls)) return null;
+  const d = await safe(bossDetail(encounterId, role, cls));
+  if (!d) return null;
   const keep = (r: Omit<Ranking, "rank">) =>
     roleOf(r.cls, r.spec) === role && (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
-  return { name: e.name, list: ranked(all.filter(keep)) };
+  return { name: d.name, list: ranked(d.list.filter(keep)) };
 }
 
 // Spec icons (Wowhead's icon CDN), class icon when unknown
