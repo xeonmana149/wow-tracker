@@ -1,5 +1,6 @@
 import cwf from "./bisLists.json";
 import wowhead from "./data/wowhead-bis.json";
+import wcl from "./data/wcl-bis.json";
 import type { PrebuiltItem, PrebuiltSet } from "./bisSlots";
 import { wowheadGuides } from "./wowheadGuides";
 export type { PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
@@ -60,7 +61,25 @@ function wowheadSets(): { cls: string; set: PrebuiltSet }[] {
   }));
 }
 
-const SOURCES = [cwfSets, wowheadSets];
+// What the top raiders of each spec wear on Warcraft Logs Forever
+// (2026-12-10, "steal their list and create our own bis/pre-bis";
+// scripts/import-wcl-bis.mts): the most worn item per slot
+type WclData = { source: string; fetched: string; sets: Record<string, { cls: string; spec: string; players: number; slots: { slot: string; pick: PrebuiltItem; alts: PrebuiltItem[] }[] }> };
+function wclSets(): { cls: string; set: PrebuiltSet }[] {
+  const data = wcl as WclData;
+  return Object.entries(data.sets).map(([key, s]) => ({
+    cls: s.cls,
+    set: {
+      id: `wcl:${key}`,
+      name: `${s.spec} (top raiders)`,
+      source: `Warcraft Logs top ${s.players} raiders, ${data.fetched}`,
+      url: "https://forever.warcraftlogs.com",
+      slots: s.slots,
+    },
+  }));
+}
+
+const SOURCES = [cwfSets, wowheadSets, wclSets];
 let all: { cls: string; set: PrebuiltSet }[] | null = null;
 
 export function prebuiltSetsForClass(cls: string | null | undefined): PrebuiltSet[] {

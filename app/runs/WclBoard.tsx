@@ -21,7 +21,7 @@ export default async function WclBoard({ zoneId, metric, base }: { zoneId: numbe
   return (
     <section className="mt-4 rounded bg-neutral-800 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Raid rankings</h2>
+        <h2 className="font-bold">Our characters</h2>
         <div className="flex flex-wrap gap-1 text-xs">
           {RAID_ZONES.map((z) => (
             <Link

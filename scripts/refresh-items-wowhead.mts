@@ -177,10 +177,16 @@ function diff(row: Row, u: Record<string, unknown>): string[] {
 }
 
 if (addBis) {
-  const bis = JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "data", "wowhead-bis.json"), "utf8")) as {
-    sets: Record<string, { slots: { pick: { id: number }; alts: { id: number }[] }[] }>;
-  };
-  const ids = [...new Set(Object.values(bis.sets).flatMap((s) => s.slots.flatMap((sl) => [sl.pick.id, ...sl.alts.map((a) => a.id)])))];
+  // and lib/data/wcl-bis.json's (the top raiders' sets, 2026-12-10)
+  type BisFile = { sets: Record<string, { slots: { pick: { id: number }; alts: { id: number }[] }[] }> };
+  const read = (f: string) => JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "data", f), "utf8")) as BisFile;
+  const ids = [
+    ...new Set(
+      [read("wowhead-bis.json"), read("wcl-bis.json")].flatMap((bis) =>
+        Object.values(bis.sets).flatMap((s) => s.slots.flatMap((sl) => [sl.pick.id, ...sl.alts.map((a) => a.id)]))
+      )
+    ),
+  ];
   const have = new Set<number>();
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await db.from("items").select("id").in("id", ids.slice(i, i + 200));

@@ -13,6 +13,7 @@ import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../
 import { bossRecords, dangerousBosses } from "../../lib/runRecords";
 import BossPortrait from "./BossPortrait";
 import WclBoard from "./WclBoard";
+import RaidZoneBoard, { type RaidParams } from "./RaidZoneBoard";
 import RowLink from "./RowLink";
 import { RAID_ZONES } from "../../lib/warcraftLogs";
 
@@ -41,7 +42,7 @@ type Tab = "raids" | "dungeons";
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ instance?: string; tab?: string; zone?: string; metric?: string }>;
+  searchParams: Promise<{ instance?: string; tab?: string; zone?: string; metric?: string } & RaidParams>;
 }) {
   const sp = await searchParams;
   const { instance } = sp;
@@ -259,6 +260,7 @@ export default async function PerformancePage({
 
       <KindTabs tab={tab} href={(t) => tabLink(t)} />
 
+      {tab === "raids" && <RaidZoneBoard sp={sp} base="/runs?tab=raids" />}
       {tab === "raids" && <WclBoard zoneId={zoneId} metric={metric} base="/runs?tab=raids" />}
 
       {/* Places as art tiles (2026-12-03, "replicate like this with the art
