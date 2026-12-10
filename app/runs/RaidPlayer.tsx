@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import LocalTime from "../LocalTime";
 import GameIcon from "../GameIcon";
 import { wowIconUrl } from "../../lib/icons";
+import { supabase } from "../../lib/supabase";
 import { fmtAmount, mmss, reportUrl } from "../../lib/raidFormat";
 import type { GearItem, Ranking } from "../../lib/wclRaids";
 
@@ -40,6 +41,116 @@ export function GearList({ gear }: { gear: GearItem[] | undefined }) {
   );
 }
 
+// Warcraft Logs' gear index -> the Pre-BiS card's slots (lib/bisSlots.ts)
+const PREBIS_SLOT: Record<number, string> = {
+  0: "Head", 1: "Neck", 2: "Shoulders", 4: "Chest", 5: "Waist", 6: "Legs", 7: "Feet", 8: "Wrists", 9: "Hands",
+  10: "Ring 1", 11: "Ring 2", 12: "Trinket 1", 13: "Trinket 2", 14: "Back", 15: "Main Hand", 16: "Off Hand", 17: "Ranged / Relic",
+};
+
+// Copies a raider's gear onto one of your characters' Pre-BiS lists
+// (2026-12-10, "wheres my system to add their equipped gear to a
+// pre-bis/bis list?"): fill the empty slots, or replace the whole list.
+// Same table and rules as the Pre-BiS card (app/character/[id]/PreBisCard.tsx).
+function CopyToPrebis({ gear, raiderClass, raider }: { gear: GearItem[]; raiderClass: string; raider: string }) {
+  const [userId, setUserId] = useState<string | null | undefined>(undefined);
+  const [chars, setChars] = useState<{ id: string; name: string; class: string | null }[]>([]);
+  const [charId, setCharId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<ReactNode>(null);
+
+  useEffect(() => {
+    let live = true;
+    supabase.auth.getUser().then(async ({ data }) => {
+      const uid = data.user?.id ?? null;
+      if (!live) return;
+      setUserId(uid);
+      if (!uid) return;
+      const { data: mine } = await supabase.from("characters").select("id, name, class").eq("user_id", uid).order("name");
+      if (!live) return;
+      const list = (mine ?? []) as { id: string; name: string; class: string | null }[];
+      setChars(list);
+      setCharId((list.find((c) => c.class === raiderClass) ?? list[0])?.id ?? "");
+    });
+    return () => {
+      live = false;
+    };
+  }, [raiderClass]);
+
+  if (userId === undefined) return null;
+  if (!userId) return <p className="mt-3 text-xs text-gray-500">Log in to copy this gear to one of your characters&apos; Pre-BiS.</p>;
+  if (!chars.length) return null;
+
+  async function copy(mode: "fill" | "replace") {
+    const char = chars.find((c) => c.id === charId);
+    if (!char) return;
+    if (mode === "replace" && !window.confirm(`Replace ${char.name}'s whole Pre-BiS list with ${raider}'s gear?`)) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const wanted = gear.filter((g) => PREBIS_SLOT[g.slot]).map((g) => ({ slot: PREBIS_SLOT[g.slot], itemId: g.id }));
+      // Only items the site knows (character_prebis needs them in items)
+      const { data: known, error: kErr } = await supabase.from("items").select("id").in("id", wanted.map((w) => w.itemId));
+      if (kErr) throw new Error(kErr.message);
+      const have = new Set((known ?? []).map((k) => k.id as number));
+      const { data: existing, error: eErr } = await supabase.from("character_prebis").select("id, item_id, slot").eq("character_id", char.id);
+      if (eErr) throw new Error(eErr.message);
+      const rows = existing ?? [];
+      const filled = new Set(rows.map((r) => r.slot));
+      const seen = new Set<number>();
+      const put = wanted.filter((w) => have.has(w.itemId) && (mode === "replace" || !filled.has(w.slot)) && !seen.has(w.itemId) && seen.add(w.itemId));
+      const slots = new Set(put.map((p) => p.slot));
+      const ids = new Set(put.map((p) => p.itemId));
+      // Clear what's replaced: every gear slot when replacing, else the same items listed elsewhere
+      const gone = rows.filter((r) => (mode === "replace" ? Object.values(PREBIS_SLOT).includes(r.slot) : false) || slots.has(r.slot) || ids.has(r.item_id));
+      if (gone.length) {
+        const { error } = await supabase.from("character_prebis").delete().in("id", gone.map((r) => r.id));
+        if (error) throw new Error(error.message);
+      }
+      if (put.length) {
+        const { error } = await supabase
+          .from("character_prebis")
+          .insert(put.map((p) => ({ character_id: char.id, user_id: userId, item_id: p.itemId, slot: p.slot })));
+        if (error) throw new Error(error.message);
+      }
+      const missing = wanted.filter((w) => !have.has(w.itemId)).length;
+      setMessage(
+        <>
+          {put.length ? `Copied ${put.length} item${put.length === 1 ? "" : "s"} to ` : "Nothing to copy to "}
+          <a href={`/character/${char.id}`} className="text-blue-400 hover:underline">
+            {char.name}&apos;s Pre-BiS
+          </a>
+          {mode === "fill" && put.length < wanted.length - missing ? " (slots already picked were left alone)" : ""}
+          {missing ? `. ${missing} item${missing === 1 ? " isn't" : "s aren't"} on the site yet and ${missing === 1 ? "was" : "were"} skipped.` : "."}
+        </>
+      );
+    } catch (e) {
+      setMessage(<span className="text-red-400">{e instanceof Error ? e.message : String(e)}</span>);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded bg-neutral-900/70 p-2 text-xs">
+      <span className="text-gray-400">Copy to Pre-BiS of</span>
+      <select value={charId} onChange={(e) => setCharId(e.target.value)} aria-label="Your character" className="rounded border border-neutral-600 bg-neutral-900 px-2 py-1">
+        {chars.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+            {c.class ? ` (${c.class})` : ""}
+          </option>
+        ))}
+      </select>
+      <button type="button" disabled={busy} onClick={() => copy("fill")} className="rounded bg-blue-600 px-2 py-1 text-white disabled:opacity-50">
+        Fill empty slots
+      </button>
+      <button type="button" disabled={busy} onClick={() => copy("replace")} className="rounded bg-neutral-700 px-2 py-1 text-white disabled:opacity-50">
+        Replace my list
+      </button>
+      {message ? <p className="basis-full text-gray-300">{message}</p> : null}
+    </div>
+  );
+}
+
 // The open part of a player's dropdown: who, the kill, their gear
 export function KillPanel({ r, unit, boss, color }: { r: Ranking; unit: string; boss?: string; color: string }) {
   return (
@@ -67,6 +178,7 @@ export function KillPanel({ r, unit, boss, color }: { r: Ranking; unit: string; 
       <div>
         <h4 className="mb-1 text-lg font-semibold">Gear</h4>
         <GearList gear={r.gear} />
+        {r.gear?.length ? <CopyToPrebis gear={r.gear} raiderClass={r.cls} raider={r.name} /> : null}
       </div>
     </div>
   );
