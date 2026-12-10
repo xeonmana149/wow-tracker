@@ -884,11 +884,11 @@ check(not mm.drawer.title and not mm.drawer.rule and M.lib1.fuiDrawerCell.fuiPan
 local openPoint, openRelative, openRelativePoint, openX, openY = mm.open:GetPoint()
 check(openPoint == "TOPLEFT" and openRelative == mm.buttonRow and openRelativePoint == "TOPLEFT"
     and openX == 0 and openY == 0, "addon drawer button starts the row")
-local settingsPoint, settingsOwner, settingsAnchor = mm.settings:GetPoint()
-check(settingsPoint == "TOPLEFT" and settingsOwner == mm.buttonRow and settingsAnchor == "TOPLEFT"
-    and select(4, mm.settings:GetPoint()) == mm.settings:GetWidth() + 4, "encyclopedia occupies the second cell")
-check(mm.gold and mm.gold:GetWidth() == mm.settings:GetWidth() and mm.gold:GetParent() == mm.holder,
-    "Forever Gold has an equal-sized shortcut on the second row")
+local goldPoint, goldOwner, goldAnchor, goldX = mm.gold:GetPoint()
+check(goldPoint == "TOPLEFT" and goldOwner == mm.buttonRow and goldAnchor == "TOPLEFT"
+    and goldX == mm.gold:GetWidth() + 4 and mm.gold:GetWidth() == mm.open:GetWidth() and mm.gold:GetParent() == mm.holder,
+    "Forever Gold occupies the second cell, the same size as the others")
+check(mm.settings == nil and mm.extraButtonRow == nil, "the encyclopedia button and the second row are gone")
 check(mm.instanceGuide == nil, "the minimap has no Dungeon Journal shortcut")
 do
     local oldGold, opened = ForeverGold, false
@@ -897,18 +897,16 @@ do
     check(opened, "Forever Gold shortcut opens the addon")
     ForeverGold = oldGold
 end
-check(mm.settings.icon._texture == "Interface\\AddOns\\ForeverUI\\Art\\encyclopedia.tga",
-    "encyclopedia button uses its own icon")
+check(mm.gold.icon._texture == "Interface\\AddOns\\ForeverGold\\Art\\gold-logo.tga",
+    "the Forever Gold button uses Forever Gold's logo")
 WFTSyncButton = CreateFrame("Button", "WFTSyncButton", UIParent)
 mm.AlignSync()
 local syncPoint, syncOwner, syncAnchor, syncX, syncY = WFTSyncButton:GetPoint()
 check(syncPoint == "TOPLEFT" and syncOwner == mm.buttonRow and syncAnchor == "TOPLEFT"
-    and syncX == 2 * (mm.settings:GetWidth() + 4) and syncY == 0
-    and WFTSyncButton:GetWidth() == mm.settings:GetWidth() and WFTSyncButton.fuiCompact,
+    and syncX == 2 * (mm.gold:GetWidth() + 4) and syncY == 0
+    and WFTSyncButton:GetWidth() == mm.gold:GetWidth() and WFTSyncButton.fuiCompact,
     "sync button occupies the third equal cell")
 WFTSyncButton = nil
-mm.settings:Click()
-check(M.popup and M.popup.which == "FOREVERUI_ENCYCLOPEDIA", "encyclopedia minimap button shows the website link")
 mm.open:Click()
 check(mm.drawer:IsShown(), "+3 opens the drawer")
 local drawerPoint, drawerRelative, drawerRelativePoint, drawerX, drawerY = mm.drawer:GetPoint()

@@ -1,5 +1,12 @@
 # Forever UI continuation
 
+## 2026-12-09 - Forever Gold takes the encyclopedia's minimap spot (Claude) - 0.3.9
+
+User: "remove the enclopedia button in addon and put the wow forever gold button there instead".
+
+- Minimap.lua: the encyclopedia cell (second in the row under the minimap) is gone; the Forever Gold shortcut moved into it from its own second row, which is gone too. The settings window's "Forever Encyclopedia - Show link" button and /fui encyclopedia stay.
+- tests/scenario.lua: the minimap checks now expect Forever Gold in the second cell and no second row. tests/runtest.py all pass. Not tested in game.
+
 ## 2026-12-09 - The Forever Encyclopedia moves to the website (Claude) - 0.3.8
 
 User: "can we remove the forever encylopedia from the game and put it all onto the website", then "Move everything" (the class trainer guide and gear tooltips too). The site has it at https://wow-tracker-amber.vercel.app/encyclopedia (items, NPCs, quests, dungeons, armory sets, professions and recipes, reputations, pet families and abilities, library books, trainers, objects, search).

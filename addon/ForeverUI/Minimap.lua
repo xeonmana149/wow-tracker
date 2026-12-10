@@ -187,23 +187,27 @@ local m = ns.Module("minimap", "Minimap", function(m)
     calendar:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     m.calendar = calendar
 
-    -- The addon drawer starts the row, followed by the encyclopedia.
-    local settings = cornerButton(holder, cellWidth)
-    settings:SetPoint("TOPLEFT", row, "TOPLEFT", cellWidth + gap, 0)
-    settings.icon = settings:CreateTexture(nil, "ARTWORK")
-    settings.icon:SetSize(18, 18)
-    settings.icon:SetPoint("CENTER")
-    settings.icon:SetTexture("Interface\\AddOns\\ForeverUI\\Art\\encyclopedia.tga")
-    settings:SetScript("OnClick", function() if ns.ShowEncyclopediaLink then ns.ShowEncyclopediaLink() end end)
-    settings:SetScript("OnEnter", function(self)
+    -- The addon drawer starts the row, followed by Forever Gold (2026-12-09,
+    -- "remove the enclopedia button ... and put the wow forever gold button
+    -- there instead": the encyclopedia is on the website now, and the
+    -- Forever Gold shortcut moved up from its own second row).
+    local gold = cornerButton(holder, cellWidth)
+    gold:SetPoint("TOPLEFT", row, "TOPLEFT", cellWidth + gap, 0)
+    gold.icon = gold:CreateTexture(nil, "ARTWORK")
+    gold.icon:SetSize(18, 18)
+    gold.icon:SetPoint("CENTER")
+    gold.icon:SetTexture("Interface\\AddOns\\ForeverGold\\Art\\gold-logo.tga")
+    gold:SetScript("OnClick", function()
+        if _G.ForeverGold and _G.ForeverGold.ToggleUI then _G.ForeverGold.ToggleUI() end
+    end)
+    gold:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Forever Encyclopedia", 1, 0.82, 0)
-        GameTooltip:AddLine("Now on the website. Click for the link.", 1, 1, 1)
+        GameTooltip:AddLine("Forever Gold", 1, 0.82, 0)
         GameTooltip:Show()
     end)
-    settings:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    m.settings = settings
+    gold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    m.gold = gold
 
     -- the drawer of addon buttons
     local open = cornerButton(holder, cellWidth)
@@ -239,29 +243,6 @@ local m = ns.Module("minimap", "Minimap", function(m)
     open:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     m.open, m.drawer, m.gathered = open, drawer, {}
 
-    -- A second aligned row can hold more shortcuts as they are added.
-    local extraRow = CreateFrame("Frame", nil, holder)
-    extraRow:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -4)
-    extraRow:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
-    extraRow:SetHeight(22)
-    m.extraButtonRow = extraRow
-    local gold = cornerButton(holder, cellWidth)
-    gold:SetPoint("TOPLEFT", extraRow, "TOPLEFT", 0, 0)
-    gold.icon = gold:CreateTexture(nil, "ARTWORK")
-    gold.icon:SetSize(18, 18)
-    gold.icon:SetPoint("CENTER")
-    gold.icon:SetTexture("Interface\\AddOns\\ForeverGold\\Art\\gold-logo.tga")
-    gold:SetScript("OnClick", function()
-        if _G.ForeverGold and _G.ForeverGold.ToggleUI then _G.ForeverGold.ToggleUI() end
-    end)
-    gold:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Forever Gold", 1, 0.82, 0)
-        GameTooltip:Show()
-    end)
-    gold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    m.gold = gold
 
 
     local function alignSync()
