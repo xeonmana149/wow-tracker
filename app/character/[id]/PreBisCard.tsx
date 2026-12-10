@@ -6,6 +6,7 @@ import { supabase } from "../../../lib/supabase";
 import { CopperCoin, GoldCoin, SilverCoin } from "../../MoneyIcons";
 import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
 import { PREBIS_SELECT, gearTotals, type Total, type TotalsItem } from "../../../lib/gearTotals";
+import LoadoutBar from "./LoadoutBar";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 
 export type PreBisEntry = {
@@ -174,6 +175,8 @@ export default function PreBisCard({
           </span>
         ) : null}
       </div>
+
+      <LoadoutBar characterId={characterId} isOwner={isOwner} onLoaded={reload} />
 
       {isOwner && sets.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-neutral-900/60 p-2 text-xs">
