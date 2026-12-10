@@ -15,6 +15,8 @@ import BossPortrait from "./BossPortrait";
 import WclBoard from "./WclBoard";
 import RaidZoneBoard, { type RaidParams } from "./RaidZoneBoard";
 import RowLink from "./RowLink";
+import RoleIcon from "./RoleIcon";
+import { ROLE_LABEL, groupRoles, type Role } from "../../lib/runRole";
 import { RAID_ZONES } from "../../lib/warcraftLogs";
 
 // Performance (2026-12-03; was Instance Runs, "rename the instance runs
@@ -260,8 +262,25 @@ export default async function PerformancePage({
 
       <KindTabs tab={tab} href={(t) => tabLink(t)} />
 
-      {tab === "raids" && <RaidZoneBoard sp={sp} base="/runs?tab=raids" />}
-      {tab === "raids" && <WclBoard zoneId={zoneId} metric={metric} base="/runs?tab=raids" />}
+      {/* Warcraft Logs in one dropdown (2026-12-11, "put the wow logs
+          under one big wowlogs tab ... part of a drop down"): open when a
+          filter or boss of it is in the link */}
+      {tab === "raids" && (
+        <details
+          open={["zone", "boss", "role", "cls", "region", "ruleset", "metric"].some((k) => (sp as Record<string, string | undefined>)[k])}
+          className="group mt-4 rounded bg-neutral-800"
+        >
+          <summary className="flex cursor-pointer items-center gap-2 p-4 font-bold">
+            Warcraft Logs
+            <span className="text-xs font-normal text-gray-400">All Stars, every boss&apos;s top players and our characters&apos; parses</span>
+            <span className="ml-auto text-gray-400 transition group-open:rotate-180">▾</span>
+          </summary>
+          <div className="px-2 pb-2 md:px-4 md:pb-4">
+            <RaidZoneBoard sp={sp} base="/runs?tab=raids" />
+            <WclBoard zoneId={zoneId} metric={metric} base="/runs?tab=raids" />
+          </div>
+        </details>
+      )}
 
       {/* Places as art tiles (2026-12-03, "replicate like this with the art
           ... more condensed"): the Dungeon Journal picture behind each name,
@@ -293,6 +312,99 @@ export default async function PerformancePage({
         </section>
       ) : (
         <>
+          {tab === "raids" ? (
+            // Who was in each raid and how they did, by role (2026-12-11,
+            // "the raids should also list the other people he did it with
+            // ... tanks, healers, dps how they performed")
+            <section className="mt-4 rounded bg-neutral-800 p-2 md:p-4">
+              <h2 className="px-2 font-bold md:px-0">Raid groups</h2>
+              <p className="px-2 text-xs text-gray-500 md:px-0">Everyone in each raid, by role, with their damage or healing over the whole run. Open the run for each boss.</p>
+              <div className="mt-2 space-y-2">
+                {runs.slice(0, 10).map((r, i) => {
+                  const { roles } = groupRoles(r.data.group, r.data.addon, classOf);
+                  const st = statusOf.get(r.id);
+                  const players = r.data.group.filter((p) => p.name);
+                  return (
+                    <details key={r.id} open={i === 0} className="rounded bg-neutral-900/40">
+                      <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-2 text-sm">
+                        <span className="font-semibold">{r.instance}</span>
+                        <span className="text-xs text-gray-400">
+                          <LocalTime iso={r.started_at} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} /> · {formatDuration(r.duration_s)} ·{" "}
+                          {players.length} players · {r.deaths} deaths
+                        </span>
+                        {st ? (
+                          <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[st.kind]}`}>
+                            {st.kind === "full" ? `Full clear · ${st.killed}` : `${st.kind === "wipe" ? "Wiped" : "Incomplete"} · ${st.killed}${st.total ? `/${st.total}` : ""}`}
+                          </span>
+                        ) : null}
+                        <Link href={runLink(r)} className="ml-auto text-xs text-blue-400 hover:underline">
+                          Full breakdown →
+                        </Link>
+                      </summary>
+                      <div className="grid gap-3 border-t border-neutral-700 p-2 md:grid-cols-3">
+                        {(["tank", "healer", "dps"] as Role[]).map((role) => {
+                          const heals = role === "healer";
+                          const inRole = players
+                            .filter((p) => (roles.get(p.name.toLowerCase()) ?? "dps") === role)
+                            .sort((a, b) => (heals ? b.healing - a.healing : b.damage - a.damage));
+                          const top = Math.max(1, ...inRole.map((p) => (heals ? p.healing : p.damage)));
+                          return (
+                            <div key={role}>
+                              <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase text-gray-400">
+                                <RoleIcon role={role} size={14} />
+                                {ROLE_LABEL[role]}
+                                {role === "dps" ? "" : "s"} ({inRole.length})
+                              </p>
+                              {inRole.length === 0 ? (
+                                <p className="text-xs text-gray-500">None</p>
+                              ) : (
+                                <ul className="space-y-1">
+                                  {inRole.map((p) => {
+                                    const amount = heals ? p.healing : p.damage;
+                                    const tc = byName.get(p.name.toLowerCase());
+                                    const name = (
+                                      <span className="truncate font-semibold" style={{ color: colorOf(p.name) }}>
+                                        {p.name}
+                                      </span>
+                                    );
+                                    return (
+                                      <li key={p.name} className="relative overflow-hidden rounded bg-neutral-800 px-2 py-1 text-sm">
+                                        <span className="absolute inset-y-0 left-0 opacity-20" style={{ width: `${(amount / top) * 100}%`, background: colorOf(p.name) ?? "#888" }} />
+                                        <span className="relative flex items-center gap-2">
+                                          <span className="inline-flex w-5 shrink-0">{iconOf(p.name, 20)}</span>
+                                          <span className="min-w-0 flex-1">
+                                            <span className="block truncate">
+                                              {tc ? (
+                                                <Link href={`/character/${tc.id}`} className="hover:underline">
+                                                  {name}
+                                                </Link>
+                                              ) : (
+                                                name
+                                              )}
+                                            </span>
+                                            <span className="block truncate text-xs text-gray-500">{describe(p.name).text || "Unknown class"}</span>
+                                          </span>
+                                          <span className="shrink-0 text-right tabular-nums">
+                                            {formatAmount(heals ? p.hps : p.dps)} <span className="text-xs text-gray-400">{heals ? "HPS" : "DPS"}</span>
+                                            <span className="block text-xs text-gray-500">{formatAmount(amount)}</span>
+                                          </span>
+                                        </span>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
           <section className="mt-4 rounded bg-neutral-800 p-2 md:p-4">
             <h2 className="px-2 font-bold md:px-0">Instances run</h2>
             <p className="px-2 text-xs text-gray-500 md:px-0">Every run each of our characters was in. Open one to see where they&apos;ve been.</p>
