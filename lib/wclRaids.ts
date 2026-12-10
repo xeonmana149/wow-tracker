@@ -25,7 +25,9 @@ import { RAID_ZONES } from "./warcraftLogs";
 
 const API = "https://www.warcraftlogs.com/api/v2/client";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
-const TTL = 3600;
+// Rankings spend Warcraft Logs' database points, which ran out at ~300
+// spent in an hour (twice, 2026-12-10), so answers are kept 3 hours
+const TTL = 3 * 3600;
 export const ALL_STAR_MAX = 120;
 
 export type Role = "dps" | "healers" | "tanks";
@@ -267,7 +269,9 @@ export type RaidFilters = { cls?: string | null; region?: string | null; ruleset
 export async function raidBoard(zoneId: number, f: RaidFilters = {}): Promise<RaidBoard | null> {
   const zone = RAID_ZONES.find((z) => z.id === zoneId) ?? RAID_ZONES[0];
   const cls = f.cls && WCL_CLASSES.includes(f.cls) ? f.cls : null;
-  const raw = await rawBoard(zone.id, cls);
+  // Class, region and ruleset all filter the top 100s, so every filter
+  // shares one cached set of requests
+  const raw = await rawBoard(zone.id, null);
   if (!raw) return null;
   const rulesets = new Set<string>();
   const regions = new Set<string>();
@@ -275,7 +279,7 @@ export async function raidBoard(zoneId: number, f: RaidFilters = {}): Promise<Ra
     if (r.server) rulesets.add(r.server);
     if (r.region) regions.add(r.region);
   }
-  const keep = (r: Ranking) => (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
+  const keep = (r: Ranking) => (!cls || r.cls === cls) && (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
   const bosses = raw.map((b) => ({
     ...b,
     dps: ranked(b.dps.filter(keep)),
@@ -314,11 +318,10 @@ const bossDetail = cached(
 
 export async function bossRankings(encounterId: number, role: Role, f: RaidFilters = {}): Promise<{ name: string; list: Ranking[] } | null> {
   const cls = f.cls && WCL_CLASSES.includes(f.cls) ? f.cls : null;
-  if (role === "tanks" && cls && !TANK_SPECS.some(([c]) => c === cls)) return null;
-  const d = await safe(bossDetail(encounterId, role, cls));
+  const d = await safe(bossDetail(encounterId, role, null));
   if (!d) return null;
   const keep = (r: Omit<Ranking, "rank">) =>
-    roleOf(r.cls, r.spec) === role && (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
+    roleOf(r.cls, r.spec) === role && (!cls || r.cls === cls) && (!f.region || r.region === f.region) && (!f.ruleset || r.server === f.ruleset);
   return { name: d.name, list: ranked(d.list.filter(keep)) };
 }
 

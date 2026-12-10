@@ -16,7 +16,8 @@
 export const WCL_URL = "https://forever.warcraftlogs.com";
 const API = "https://www.warcraftlogs.com/api/v2/client";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
-const TTL = 1800;
+// 3 hours: rankings spend Warcraft Logs database points (~300 an hour)
+const TTL = 3 * 3600;
 
 // By 2026-12-10, when the raids came out, Warcraft Logs listed each raid
 // twice (3001-3003 and 3004-3006, same bosses, no reports in either yet).

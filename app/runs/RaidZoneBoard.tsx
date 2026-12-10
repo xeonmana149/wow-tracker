@@ -125,7 +125,7 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
             <a href={`${WCL_URL}/zone/rankings/${zone.id}`} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
               Warcraft Logs Forever
             </a>
-            , updated hourly
+            , updated every few hours
           </p>
         </div>
         <nav className="flex flex-wrap gap-1 text-sm">
@@ -169,8 +169,8 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
           </Link>
         ) : null}
       </form>
-      {sp.region || sp.ruleset ? (
-        <p className="text-xs text-gray-500">Region and ruleset filters work on each boss&apos;s overall top 100 (Warcraft Logs can&apos;t filter Forever by them).</p>
+      {sp.cls || sp.region || sp.ruleset ? (
+        <p className="text-xs text-gray-500">Filters narrow each boss&apos;s overall top 100.</p>
       ) : null}
 
       {!board ? (
