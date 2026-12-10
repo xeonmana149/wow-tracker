@@ -18,11 +18,16 @@ const API = "https://www.warcraftlogs.com/api/v2/client";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
 const TTL = 1800;
 
+// By 2026-12-10, when the raids came out, Warcraft Logs listed each raid
+// twice (3001-3003 and 3004-3006, same bosses, no reports in either yet).
+// Both are asked; whichever has a character's kills is shown. `id` stays
+// the one in links.
 export const RAID_ZONES = [
-  { id: 3001, name: "Onyxia" },
-  { id: 3002, name: "Hyjal Summit" },
-  { id: 3003, name: "Barrow Deeps" },
+  { id: 3001, name: "Onyxia", alt: [3004] },
+  { id: 3002, name: "Hyjal Summit", alt: [3005] },
+  { id: 3003, name: "Barrow Deeps", alt: [3006] },
 ] as const;
+const zoneIds = (z: (typeof RAID_ZONES)[number]) => [z.id, ...z.alt];
 
 let token: { value: string; until: number } | null = null;
 
@@ -77,9 +82,9 @@ export function wclConfigured() {
 // Lower-cased name -> Warcraft Logs character id, from the ranked players
 // in the latest reports of each raid
 async function rankedIds(): Promise<Map<string, number> | null> {
-  const fields = RAID_ZONES.map(
-    (z) => `z${z.id}: reports(zoneID: ${z.id}, limit: 100) { data { rankedCharacters { id name } } }`
-  ).join(" ");
+  const fields = RAID_ZONES.flatMap(zoneIds)
+    .map((id) => `z${id}: reports(zoneID: ${id}, limit: 100) { data { rankedCharacters { id name } } }`)
+    .join(" ");
   const data = await gql<{ reportData: Record<string, { data: { rankedCharacters: { id: number; name: string }[] | null }[] }> }>(
     `{ reportData { ${fields} } }`
   );
@@ -162,7 +167,7 @@ function readZone(zoneId: number, zone: string, metric: "dps" | "hps", r: RawRan
 
 const alias = (i: number) => `c${i}`;
 const zoneFields = (metric: string) =>
-  RAID_ZONES.map((z) => `z${z.id}: zoneRankings(zoneID: ${z.id}, metric: ${metric})`).join(" ");
+  RAID_ZONES.flatMap(zoneIds).map((id) => `z${id}: zoneRankings(zoneID: ${id}, metric: ${metric})`).join(" ");
 
 // Raid rankings for many characters. Returns a map by lower-cased name;
 // characters with no ranked raid kill on Warcraft Logs are left out. Null
@@ -188,7 +193,12 @@ export async function wclRankings(
       id: raw.id,
       name: raw.name,
       url: `${WCL_URL}/character/id/${raw.id}`,
-      zones: RAID_ZONES.map((z) => readZone(z.id, z.name, metric, raw[`z${z.id}`])),
+      // the copy of the raid with this character's kills (the most, if both)
+      zones: RAID_ZONES.map((z) =>
+        zoneIds(z)
+          .map((id) => readZone(z.id, z.name, metric, raw[`z${id}`]))
+          .reduce((a, b) => (b.kills > a.kills ? b : a))
+      ),
     });
   });
   return out;

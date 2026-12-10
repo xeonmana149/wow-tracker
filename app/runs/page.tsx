@@ -175,6 +175,15 @@ export default async function PerformancePage({
   // result and their fastest time among their best-result runs.
   type Cell = { runs: Row[]; best: number; total: number | null; fastest: number | null };
   const grid = new Map<string, Map<string, Cell>>();
+  // How many bosses a place has: Wowhead's guide, else Forever Logs'
+  // encounter list - the new raids (Hyjal Summit, Barrow Deeps) only have
+  // the latter (2026-12-10)
+  const bossTotals = new Map<string, number | null>();
+  await Promise.all(
+    [...new Set(runs.map((r) => placeName(r.instance)))].map(async (place) => {
+      bossTotals.set(place, dungeonBossList(place)?.length ?? (await instanceBossList(place))?.length ?? null);
+    })
+  );
   for (const r of runs) {
     const place = placeName(r.instance);
     const killed = summarizeBosses(r).filter((b) => b.killed).length;
@@ -182,7 +191,7 @@ export default async function PerformancePage({
       const c = p.name ? byName.get(p.name.toLowerCase()) : undefined;
       if (!c) continue;
       const row = grid.get(c.id) ?? new Map<string, Cell>();
-      const cell = row.get(place) ?? { runs: [], best: 0, total: dungeonBossList(place)?.length ?? null, fastest: null };
+      const cell = row.get(place) ?? { runs: [], best: 0, total: bossTotals.get(place) ?? null, fastest: null };
       cell.runs.push(r);
       if (killed > cell.best) {
         cell.best = killed;

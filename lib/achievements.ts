@@ -665,7 +665,7 @@ export type StatSelector =
 // Raids by place, as the Boss Kills statistics name them (same list as
 // lib/runs.ts). Upper Blackrock Spire is a 10-player dungeon, not a raid.
 const RAID_PLACES = new Set(
-  ["Onyxia's Lair", "Hyjal Summit", "Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
+  ["Onyxia's Lair", "Hyjal Summit", "Barrow Deeps", "The Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
    "Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple", "Temple of Ahn'Qiraj", "Ahn'Qiraj", "Naxxramas"].map((n) => n.toLowerCase())
 );
 

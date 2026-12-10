@@ -109,7 +109,7 @@ const WHO: [Who, string][] = [
 
 // Everything in Boss Kills that isn't one of these counts as a dungeon
 // (same split as the character page's DungeonsCard).
-const RAIDS = new Set(["Onyxia's Lair", "Molten Core", "Blackwing Lair", "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj", "Ahn'Qiraj", "Naxxramas"]);
+const RAIDS = new Set(["Onyxia's Lair", "Hyjal Summit", "Barrow Deeps", "The Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj", "Ahn'Qiraj", "Naxxramas"]);
 
 async function fetchAll<T>(table: string, columns: string): Promise<T[]> {
   const PAGE = 1000;

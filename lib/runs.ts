@@ -20,7 +20,8 @@ const PART_OF: Record<string, string> = {
 // Blackrock Spire came in as one. Places with a Wowhead dungeon guide are
 // dungeons, these are raids, and only unknown places keep the tray's guess.
 const RAIDS = new Set(
-  ["Onyxia's Lair", "Onyxia", "Hyjal Summit", "Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
+  // Forever Logs and the game may say "The Barrow Deeps" (2026-12-10, raids out)
+  ["Onyxia's Lair", "Onyxia", "Hyjal Summit", "Barrow Deeps", "The Barrow Deeps", "Molten Core", "Blackwing Lair", "Zul'Gurub",
    "Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple", "Temple of Ahn'Qiraj", "Naxxramas"].map((n) => n.toLowerCase())
 );
 export function runKind(instance: string, fallback: "dungeon" | "raid"): "dungeon" | "raid" {
