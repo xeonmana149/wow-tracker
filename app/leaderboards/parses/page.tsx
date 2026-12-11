@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { formatAmount, RUN_CLASS_COLORS } from "../../../lib/runs";
-import { FOREVER_LOGS_URL, parseColor } from "../../../lib/foreverLogs";
+import { parseColor } from "../../../lib/foreverLogs";
+import { WCL_URL } from "../../../lib/warcraftLogs";
 import { loadBestParses, type BestParse } from "../../../lib/parseBoard";
 
 // Parse leaderboard (2026-12-03, "add a parse ranking to leaderboard"): every
 // tracked character's best parse on each boss from uploaded runs, scored
-// against Forever Logs. Ranked by the average of those bests, like a
+// on Warcraft Logs Forever. Ranked by the average of those bests, like a
 // "Best %" - one great kill on one boss doesn't top it on its own.
 // ?boss=Name shows one boss's best parses instead.
 export const dynamic = "force-dynamic";
@@ -64,11 +65,11 @@ export default async function ParseLeaderboard({ searchParams }: { searchParams:
         <Link href="/runs" className="text-blue-400 hover:underline">
           instance runs
         </Link>
-        , as a percentile of every kill by their class on{" "}
-        <a href={FOREVER_LOGS_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
-          Forever Logs
+        : their parse on{" "}
+        <a href={WCL_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+          Warcraft Logs Forever
         </a>
-        . The overall board averages each character&apos;s best parse across the bosses they&apos;ve killed.
+        , for kills someone also uploaded there. The overall board averages each character&apos;s best parse across the bosses they&apos;ve killed.
       </p>
 
       <nav className="mt-4 flex flex-wrap gap-2 text-sm">

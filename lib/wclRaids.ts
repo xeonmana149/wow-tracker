@@ -21,7 +21,7 @@
 // that is.
 
 import { unstable_cache } from "next/cache";
-import { RAID_ZONES } from "./warcraftLogs";
+import { RAID_ZONES, WCL_URL } from "./warcraftLogs";
 
 const API = "https://www.warcraftlogs.com/api/v2/client";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
@@ -379,4 +379,184 @@ const SPEC_ICONS: Record<string, string> = {
 };
 export function specIcon(cls: string, spec: string): string | null {
   return SPEC_ICONS[`${cls}/${spec}`] ?? null;
+}
+
+// ---------------------------------------------------------------------
+// Parses for our own raid runs (2026-12-11, "the parses here should be
+// the wow forever logs and not our own"): when the same kill is on
+// Warcraft Logs Forever, each player's real parse for that fight. The
+// report is found, in order, from:
+//   1. a report link pasted on the run (instance_runs.wcl_report)
+//   2. reports by Warcraft Logs accounts our users linked
+//      (profiles.wcl_user_id) - Warcraft Logs lists only some of them
+//   3. Warcraft Logs' search of Forever's raids - also only some
+// Kills found nowhere get a "vs top" score instead (runVsTop), never a
+// made-up parse.
+
+export type WclParse = {
+  player: string;
+  className: string;
+  spec: string;
+  metric: "dps" | "hps";
+  amount: number; // per second on this boss
+  percent: number; // Warcraft Logs' rank percent, 0..100
+  pool: number; // parses behind it
+};
+export type WclKillParses = { index: number; boss: string; url: string; parses: WclParse[] };
+
+type ReportKill = { code: string; fightId: number; name: string; start: number };
+type RawReport = { code: string; startTime: number; fights: { id: number; name: string; startTime: number }[] };
+const killsOf = (rep: RawReport): ReportKill[] =>
+  rep.fights.map((f) => ({ code: rep.code, fightId: f.id, name: f.name, start: rep.startTime + f.startTime }));
+const REPORT_FIELDS = "code startTime fights(killType: Kills) { id name startTime }";
+
+// A report's code from a link (or the bare code)
+export function reportCode(input: string): string | null {
+  const s = input.trim();
+  const m = s.match(/reports\/([A-Za-z0-9]{16})/) ?? s.match(/^([A-Za-z0-9]{16})$/);
+  return m ? m[1] : null;
+}
+
+// One report: who uploaded it and its kills, cached a day
+export const reportInfo = cached(
+  "report",
+  async (code: string): Promise<{ owner: { id: number; name: string } | null; kills: ReportKill[] } | null> => {
+    const d = await gql<{ reportData: { report: (RawReport & { owner: { id: number; name: string } | null }) | null } }>(
+      `{ reportData { report(code: ${quote(code)}) { owner { id name } ${REPORT_FIELDS} } } }`
+    );
+    const rep = d.reportData.report;
+    return rep ? { owner: rep.owner, kills: killsOf(rep) } : null;
+  },
+  86400
+);
+
+// Raid kills from Warcraft Logs' search of Forever's raids, in a window (ms)
+const searchedKills = cached("kills", async (fromMs: number, toMs: number): Promise<ReportKill[]> => {
+  const zones = RAID_ZONES.flatMap((z) => [z.id, ...z.alt]);
+  const parts = zones.map((id) => `z${id}: reports(zoneID: ${id}, startTime: ${fromMs}, endTime: ${toMs}, limit: 50) { data { ${REPORT_FIELDS} } }`);
+  const d = await gql<{ reportData: Record<string, { data: RawReport[] } | null> }>(`{ reportData { ${parts.join(" ")} } }`);
+  return Object.values(d.reportData ?? {}).flatMap((r) => (r?.data ?? []).flatMap(killsOf));
+});
+
+// Kills in reports a Warcraft Logs account uploaded, in a window (ms)
+const userKills = cached("user-kills", async (userId: number, fromMs: number, toMs: number): Promise<ReportKill[]> => {
+  const d = await gql<{ reportData: { reports: { data: RawReport[] } | null } }>(
+    `{ reportData { reports(userID: ${userId}, startTime: ${fromMs}, endTime: ${toMs}, limit: 25) { data { ${REPORT_FIELDS} } } } }`
+  );
+  return (d.reportData.reports?.data ?? []).flatMap(killsOf);
+});
+
+type RawFightRank = { name: string; class: string; spec: string; amount: number; rankPercent: number; totalParses: number };
+// One fight's parses, cached a day
+const fightParses = cached(
+  "fight",
+  async (code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
+    const d = await gql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
+      `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
+    );
+    const roles = d.reportData.report?.rankings?.data?.[0]?.roles ?? {};
+    return {
+      healers: roles.healers?.characters ?? [],
+      other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
+    };
+  },
+  86400
+);
+
+export const nameKey = (n: string) => n.toLowerCase().replace(/[^a-z]/g, "");
+
+type RunForParses = {
+  instance: string;
+  data: { bosses?: { name: string; kill: boolean; start: number; duration: number }[] };
+};
+const runKills = (run: RunForParses) =>
+  (run.data.bosses ?? []).map((b, index) => ({ ...b, index })).filter((b) => b.kill && b.start && b.duration >= 5);
+
+// Each killed boss of a run (by its index in the run) found on Warcraft
+// Logs, with everyone's parse there
+export async function runWclParses(
+  run: RunForParses,
+  opts: { report?: string | null; wclUserIds?: number[] } = {}
+): Promise<WclKillParses[]> {
+  const kills = runKills(run);
+  if (!kills.length) return [];
+  // Window rounded to the hour, so every view of the run shares one answer
+  const hour = 3600_000;
+  const last = kills[kills.length - 1];
+  const from = Math.floor((kills[0].start * 1000 - hour) / hour) * hour;
+  const to = Math.ceil((last.start * 1000 + last.duration * 1000 + hour) / hour) * hour;
+  const candidates: ReportKill[] = [];
+  if (opts.report) candidates.push(...((await safe(reportInfo(opts.report)))?.kills ?? []));
+  for (const id of [...new Set(opts.wclUserIds ?? [])].slice(0, 10)) candidates.push(...((await safe(userKills(id, from, to))) ?? []));
+  // The search only when nothing better covers every kill
+  const covered = (b: (typeof kills)[number]) => candidates.some((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000);
+  if (!kills.every(covered)) candidates.push(...((await safe(searchedKills(from, to))) ?? []));
+
+  const out: WclKillParses[] = [];
+  for (const b of kills) {
+    // Same boss, pulled within two minutes of ours
+    const fight = candidates
+      .filter((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000)
+      .sort((x, y) => Math.abs(x.start - b.start * 1000) - Math.abs(y.start - b.start * 1000))[0];
+    if (!fight) continue;
+    const ranks = await safe(fightParses(fight.code, fight.fightId));
+    if (!ranks) continue;
+    const parses: WclParse[] = [
+      ...ranks.other.map((r) => ({ r, metric: "dps" as const })),
+      ...ranks.healers.map((r) => ({ r, metric: "hps" as const })),
+    ]
+      .filter(({ r }) => r.name && Number.isFinite(r.rankPercent))
+      .map(({ r, metric }) => ({
+        player: r.name,
+        className: r.class,
+        spec: r.spec,
+        metric,
+        amount: r.amount,
+        percent: Math.round(r.rankPercent),
+        pool: r.totalParses,
+      }));
+    out.push({ index: b.index, boss: b.name, url: `${WCL_URL}/reports/${fight.code}#fight=${fight.fightId}`, parses });
+  }
+  return out;
+}
+
+// "vs top" for kills Warcraft Logs doesn't have: a player's DPS (HPS for
+// healers) as a share of the best of their spec on that boss among
+// Warcraft Logs Forever's top 100 (the Raids board's own lists, already
+// cached). Not a parse, and labelled so.
+export type VsTop = { percent: number; best: number; label: string; metric: "dps" | "hps" };
+export async function runVsTop(
+  run: RunForParses & { data: { bosses?: { players: { name: string; damage: number; healing: number }[] }[] } },
+  infoOf: (name: string) => { cls: string | null; spec: string | null; healer: boolean } | null
+): Promise<Map<string, VsTop>> {
+  const out = new Map<string, VsTop>();
+  const kills = runKills(run);
+  if (!kills.length) return out;
+  const zones = (await Promise.all(RAID_ZONES.map((z) => safe(encounters(z.id))))).flatMap((e) => e ?? []);
+  for (const b of kills) {
+    const enc = zones.find((e) => nameKey(e.name) === nameKey(b.name));
+    if (!enc) continue;
+    const lists = await safe(bossLists(enc.id, null));
+    if (!lists) continue;
+    const players = (run.data.bosses?.[b.index]?.players ?? []) as { name: string; damage: number; healing: number }[];
+    for (const p of players) {
+      const info = infoOf(p.name);
+      if (!info?.cls) continue;
+      const healer = info.healer;
+      const list = healer ? lists.healers : [...lists.dps, ...lists.tanks];
+      const wclSpec = info.spec ? info.spec.replace(/\s+/g, "") : null;
+      const same = list.filter((r) => r.cls === info.cls && (!wclSpec || r.spec.replace(/\s+/g, "") === wclSpec));
+      if (!same.length) continue;
+      const best = Math.max(...same.map((r) => r.amount));
+      const amount = (healer ? p.healing : p.damage) / b.duration;
+      if (best <= 0 || amount <= 0) continue;
+      out.set(`${b.index}:${nameKey(p.name)}`, {
+        percent: Math.min(100, Math.round((amount / best) * 100)),
+        best,
+        label: `${info.spec ? `${info.spec} ` : ""}${info.cls}`,
+        metric: healer ? "hps" : "dps",
+      });
+    }
+  }
+  return out;
 }

@@ -1,9 +1,11 @@
-// Server only (runParses reads FOREVERLOGS_API_KEY). Everyone's best parse
-// per boss from uploaded instance runs (2026-12-03) - shared by the
+// Server only (reads the Warcraft Logs keys). Everyone's best parse per
+// boss from uploaded instance runs (2026-12-03) - shared by the
 // Leaderboards table (/api/leaderboards/runs) and /leaderboards/parses.
+// Since 2026-12-11 the parses are Warcraft Logs Forever's own, for kills
+// someone also uploaded there ("the parses here should be the wow forever
+// logs and not our own").
 import { supabase } from "./supabase";
-import { runParses } from "./foreverLogs";
-import { identify } from "./runClass";
+import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
 
 export type BestParse = {
@@ -40,14 +42,25 @@ export async function loadBestParses(): Promise<{
 
   const best = new Map<string, BestParse>();
   for (const run of runs) {
-    // Class from the tracked character, else worked out from their spells
-    const guessed = new Map(run.data.group.map((p) => [p.name.toLowerCase(), identify(p).cls]));
-    const classOf = (n: string) => byName.get(n.toLowerCase())?.class ?? guessed.get(n.toLowerCase()) ?? null;
-    for (const bp of await runParses(run, classOf)) {
+    // Only the people in this run (a report holds the whole raid)
+    const inRun = new Map(run.data.group.filter((p) => p.name).map((p) => [p.name.toLowerCase().replace(/[^a-z]/g, ""), p.name]));
+    for (const bp of await runWclParses(run)) {
       for (const p of bp.parses) {
-        const key = `${p.player.toLowerCase()}|${bp.boss}`;
+        const player = inRun.get(p.player.toLowerCase().replace(/[^a-z]/g, ""));
+        if (!player) continue;
+        const key = `${player.toLowerCase()}|${bp.boss}`;
         if ((best.get(key)?.percent ?? -1) >= p.percent) continue;
-        best.set(key, { ...p, boss: bp.boss, location: bp.location, runId: run.id, characterId: run.character_id });
+        best.set(key, {
+          player,
+          className: p.className,
+          boss: bp.boss,
+          location: run.instance,
+          percent: p.percent,
+          amount: p.amount,
+          metric: p.metric,
+          runId: run.id,
+          characterId: run.character_id,
+        });
       }
     }
   }

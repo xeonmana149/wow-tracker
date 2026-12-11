@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { AccountView } from "../AccountView";
+import WclAccountLink from "./WclAccountLink";
 import { loadAccountViewData, loadShowcasePickerData, type AccountViewData, type ShowcasePickerData } from "../../lib/accountView";
 import {
   AVATAR_ICON_OPTIONS,
@@ -558,6 +559,8 @@ export default function AccountOverviewPage() {
                 </div>
               </div>
             </div>
+
+            {userId ? <WclAccountLink userId={userId} /> : null}
 
             {profileSaveError && <p className="mt-2 text-sm text-red-400">{profileSaveError}</p>}
 

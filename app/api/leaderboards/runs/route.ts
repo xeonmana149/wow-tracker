@@ -3,7 +3,7 @@ import { supabase } from "../../../../lib/supabase";
 import { loadBestParses } from "../../../../lib/parseBoard";
 
 // Run-based numbers for the Leaderboards table (2026-12-03): each tracked
-// character's best parse per boss (scored against Forever Logs, so it has
+// character's best parse per boss (Warcraft Logs Forever's parse for an uploaded kill, so it has
 // to happen server-side where the API key is) and how many instance runs
 // they've logged. Keyed by character id.
 export const dynamic = "force-dynamic";

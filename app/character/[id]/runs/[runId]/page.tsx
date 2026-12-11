@@ -15,7 +15,10 @@ import {
   type RunRow,
   type RunSpell,
 } from "../../../../../lib/runs";
-import { FOREVER_LOGS_URL, instanceBossList, parseColor, runParses, type Parse } from "../../../../../lib/foreverLogs";
+import { instanceBossList, parseColor } from "../../../../../lib/foreverLogs";
+import { nameKey, runVsTop, runWclParses, type WclParse } from "../../../../../lib/wclRaids";
+import WclReportBox from "./WclReportBox";
+import { WCL_URL } from "../../../../../lib/warcraftLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, timeSplit } from "../../../../../lib/runBosses";
 import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/runRecords";
 import { dropChances, mergeSessions, type AddonGot, type AddonRoll } from "../../../../../lib/runAddon";
@@ -377,7 +380,7 @@ export default async function RunPage({
   // Group members who are tracked here get their class colour and a link
   const names = run.data.group.map((p) => p.name).filter(Boolean);
   const { data: trackedRows } = names.length
-    ? await supabase.from("characters").select("id, name, class, level").in("name", names)
+    ? await supabase.from("characters").select("id, name, class, level, user_id").in("name", names)
     : { data: [] as { id: string; name: string; class: string | null; level: number | null }[] };
   const byName = new Map((trackedRows ?? []).map((c) => [String(c.name).toLowerCase(), c]));
   const tracked = new Map<string, Tracked>();
@@ -405,9 +408,31 @@ export default async function RunPage({
   // Parses for each boss kill, against Forever Logs' numbers
   // Raids only (2026-12-03, "leave parses out of dungeons and only keep it
   // to raids")
-  const bossParses = isRaid(run) ? await runParses(run, (name) => tracked.get(name.toLowerCase())?.class) : [];
-  const parseOf = new Map<string, Parse>();
-  for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${p.player}`, p);
+  // Real Warcraft Logs Forever parses, for kills someone also uploaded
+  // there (2026-12-11, "the parses here should be the wow forever logs")
+  // The report pasted on the run and the Warcraft Logs accounts of the
+  // group's site users (sql/wcl-links.sql; none until that has run)
+  const memberIds = [...new Set((trackedRows ?? []).map((c) => (c as { user_id?: string }).user_id).filter(Boolean) as string[])];
+  const { data: reportRow } = await supabase.from("instance_runs").select("wcl_report").eq("id", runId).maybeSingle();
+  const wclReport = (reportRow as { wcl_report?: string | null } | null)?.wcl_report ?? null;
+  const { data: wclUsers } = memberIds.length ? await supabase.from("profiles").select("wcl_user_id").in("id", memberIds) : { data: [] };
+  const wclUserIds = ((wclUsers ?? []) as { wcl_user_id?: number | null }[]).map((u) => u.wcl_user_id).filter((n): n is number => !!n);
+  const bossParses = isRaid(run) ? await runWclParses(run, { report: wclReport, wclUserIds }) : [];
+  const parseOf = new Map<string, WclParse>();
+  for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${nameKey(p.player)}`, p);
+  const reportOf = new Map(bossParses.map((bp) => [bp.index, bp.url]));
+  // Kills Warcraft Logs doesn't have get a "vs top" score instead: a share
+  // of the best of that spec in its top 100 there (lib/wclRaids runVsTop)
+  const parsedBosses = new Set(bossParses.map((bp) => bp.index));
+  const vsTop = isRaid(run)
+    ? await runVsTop(
+        { ...run, data: { ...run.data, bosses: run.data.bosses.map((b, i) => (parsedBosses.has(i) ? { ...b, kill: false } : b)) } },
+        (n) => {
+          const t = tracked.get(n.toLowerCase());
+          return t ? { cls: t.class, spec: t.spec, healer: t.role === "healer" } : null;
+        }
+      )
+    : new Map<string, never>();
 
   const flBosses = await instanceBossList(run.instance);
   const bossSummaries = summarizeBosses(run, flBosses);
@@ -783,17 +808,29 @@ export default async function RunPage({
                             {formatAmount(p.damage)}
                             <span className="ml-1 text-gray-500">({formatAmount(p.damage / Math.max(1, b.duration))} DPS)</span>
                             {(() => {
-                              const parse = parseOf.get(`${i}:${p.name}`);
+                              const parse = parseOf.get(`${i}:${nameKey(p.name)}`);
                               return parse ? (
                                 <span
                                   className="ml-2 font-semibold"
                                   style={{ color: parseColor(parse.percent) }}
-                                  title={`${parse.percent}th percentile ${parse.metric.toUpperCase()} (${formatAmount(parse.amount)}) for ${parse.className}s on ${b.name}, from ${parse.pool} kills on Forever Logs`}
+                                  title={`Warcraft Logs parse: ${parse.percent} for ${parse.spec} ${parse.className} ${parse.metric.toUpperCase()} (${formatAmount(parse.amount)}) on ${b.name}, out of ${parse.pool} parses`}
                                 >
                                   {parse.percent}
                                   {parse.metric === "hps" ? <span className="text-[10px] font-normal"> heal</span> : null}
                                 </span>
-                              ) : null;
+                              ) : (
+                                (() => {
+                                  const vt = vsTop.get(`${i}:${nameKey(p.name)}`);
+                                  return vt ? (
+                                    <span
+                                      className="ml-2 text-xs text-gray-400"
+                                      title={`Not a parse: this kill isn't on Warcraft Logs. ${vt.percent}% of the best ${vt.label} ${vt.metric.toUpperCase()} (${formatAmount(vt.best)}) on ${b.name} in Warcraft Logs Forever's top 100.`}
+                                    >
+                                      {vt.percent}% vs top
+                                    </span>
+                                  ) : null;
+                                })()
+                              );
                             })()}
                           </span>
                         </li>
@@ -894,14 +931,34 @@ export default async function RunPage({
           )}
           {bossParses.length > 0 ? (
             <p className="mt-2 text-xs text-gray-500">
-              Coloured numbers are parses: each player&apos;s DPS (or HPS for healers) on that boss as a percentile of every
-              kill by their class on{" "}
-              <a href={FOREVER_LOGS_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
-                Forever Logs
+              Coloured numbers are each player&apos;s parse from{" "}
+              <a href={WCL_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+                Warcraft Logs Forever
               </a>
-              . Classes come from the spells each player used, so anyone whose class can&apos;t be told gets none.
+              , for kills someone uploaded there:{" "}
+              {bossParses.map((bp, k) => (
+                <span key={bp.index}>
+                  {k ? ", " : ""}
+                  <a href={reportOf.get(bp.index)} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+                    {bp.boss}
+                  </a>
+                </span>
+              ))}
+              .
             </p>
           ) : null}
+          {isRaid(run) && run.data.bosses.some((b, k) => b.kill && !parsedBosses.has(k)) ? (
+            <p className="mt-2 text-xs text-gray-500">
+              {bossParses.length ? "Some kills aren't" : "These kills aren't"} on{" "}
+              <a href={WCL_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
+                Warcraft Logs Forever
+              </a>{" "}
+              yet, so they have no parses. Grey &quot;vs top&quot; numbers there are each player&apos;s DPS (HPS for healers) as a share of
+              the best of their spec in Warcraft Logs&apos; top 100 for that boss. Upload the combat log to Warcraft Logs and paste the
+              report link below for real parses.
+            </p>
+          ) : null}
+          {isRaid(run) ? <WclReportBox runId={runId} code={wclReport} memberIds={memberIds} /> : null}
         </section>
 
         <section className="rounded bg-neutral-800 p-4">

@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { iconUrlForFileId, wowIconUrl } from "../lib/icons";
 import { avatarIconSrc, findAvatarIconOption } from "../lib/profileCustomization";
 import LeaderChip from "./LeaderChip";
+import LatestDropChip from "./LatestDropChip";
 
 // Top bar (2026-09-28 layout rework) - used to also hold the row of nav
 // buttons (Dashboard/Items/Friends/Leaderboards/Legacy/News); those moved
@@ -246,6 +247,7 @@ export default function SiteNav() {
       </div>
 
       <div className="ml-auto flex min-h-9 items-center gap-3">
+        <LatestDropChip />
         <LeaderChip />
         {ready &&
           (name ? (
