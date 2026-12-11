@@ -417,7 +417,7 @@ export default async function RunPage({
   const wclReport = (reportRow as { wcl_report?: string | null } | null)?.wcl_report ?? null;
   const { data: wclUsers } = memberIds.length ? await supabase.from("profiles").select("wcl_user_id").in("id", memberIds) : { data: [] };
   const wclUserIds = ((wclUsers ?? []) as { wcl_user_id?: number | null }[]).map((u) => u.wcl_user_id).filter((n): n is number => !!n);
-  const bossParses = isRaid(run) ? await runWclParses(run, { report: wclReport, wclUserIds }) : [];
+  const bossParses = isRaid(run) ? await runWclParses(run, { report: wclReport, wclUserIds, memberIds }) : [];
   const parseOf = new Map<string, WclParse>();
   for (const bp of bossParses) for (const p of bp.parses) parseOf.set(`${bp.index}:${nameKey(p.player)}`, p);
   const reportOf = new Map(bossParses.map((bp) => [bp.index, bp.url]));

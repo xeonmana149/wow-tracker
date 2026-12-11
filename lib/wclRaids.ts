@@ -22,6 +22,7 @@
 
 import { unstable_cache } from "next/cache";
 import { RAID_ZONES, WCL_URL } from "./warcraftLogs";
+import { userAccess, userGql } from "./wclUser";
 
 const API = "https://www.warcraftlogs.com/api/v2/client";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
@@ -387,8 +388,9 @@ export function specIcon(cls: string, spec: string): string | null {
 // Warcraft Logs Forever, each player's real parse for that fight. The
 // report is found, in order, from:
 //   1. a report link pasted on the run (instance_runs.wcl_report)
-//   2. reports by Warcraft Logs accounts our users linked
-//      (profiles.wcl_user_id) - Warcraft Logs lists only some of them
+//   2. reports by group members who connected Warcraft Logs (signed in,
+//      lib/wclUser.ts - private reports too), then accounts linked by a
+//      pasted report (profiles.wcl_user_id), which only lists some
 //   3. Warcraft Logs' search of Forever's raids - also only some
 // Kills found nowhere get a "vs top" score instead (runVsTop), never a
 // made-up parse.
@@ -404,7 +406,8 @@ export type WclParse = {
 };
 export type WclKillParses = { index: number; boss: string; url: string; parses: WclParse[] };
 
-type ReportKill = { code: string; fightId: number; name: string; start: number };
+// `via`: the site user whose Warcraft Logs sign-in can read the report
+type ReportKill = { code: string; fightId: number; name: string; start: number; via?: string };
 type RawReport = { code: string; startTime: number; fights: { id: number; name: string; startTime: number }[] };
 const killsOf = (rep: RawReport): ReportKill[] =>
   rep.fights.map((f) => ({ code: rep.code, fightId: f.id, name: f.name, start: rep.startTime + f.startTime }));
@@ -446,12 +449,44 @@ const userKills = cached("user-kills", async (userId: number, fromMs: number, to
   return (d.reportData.reports?.data ?? []).flatMap(killsOf);
 });
 
+// Kills in reports by a group member who connected Warcraft Logs, read
+// with their own sign-in (so private reports count). Throws when they
+// aren't connected, so that isn't cached.
+const signedInKills = cached("signed-in-kills", async (siteUserId: string, fromMs: number, toMs: number): Promise<ReportKill[]> => {
+  const acc = await userAccess(siteUserId);
+  if (!acc) throw new Error("Warcraft Logs: not connected");
+  const d = await userGql<{ reportData: { reports: { data: RawReport[] } | null } }>(
+    acc.token,
+    `{ reportData { reports(userID: ${acc.wclUserId}, startTime: ${fromMs}, endTime: ${toMs}, limit: 25) { data { ${REPORT_FIELDS} } } } }`
+  );
+  return (d.reportData.reports?.data ?? []).flatMap(killsOf).map((k) => ({ ...k, via: siteUserId }));
+});
+
 type RawFightRank = { name: string; class: string; spec: string; amount: number; rankPercent: number; totalParses: number };
 // One fight's parses, cached a day
 const fightParses = cached(
   "fight",
   async (code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
     const d = await gql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
+      `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
+    );
+    const roles = d.reportData.report?.rankings?.data?.[0]?.roles ?? {};
+    return {
+      healers: roles.healers?.characters ?? [],
+      other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
+    };
+  },
+  86400
+);
+
+// The same with a member's sign-in, for their private reports
+const fightParsesAs = cached(
+  "fight-as",
+  async (siteUserId: string, code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
+    const acc = await userAccess(siteUserId);
+    if (!acc) throw new Error("Warcraft Logs: not connected");
+    const d = await userGql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
+      acc.token,
       `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
     );
     const roles = d.reportData.report?.rankings?.data?.[0]?.roles ?? {};
@@ -476,7 +511,7 @@ const runKills = (run: RunForParses) =>
 // Logs, with everyone's parse there
 export async function runWclParses(
   run: RunForParses,
-  opts: { report?: string | null; wclUserIds?: number[] } = {}
+  opts: { report?: string | null; wclUserIds?: number[]; memberIds?: string[] } = {}
 ): Promise<WclKillParses[]> {
   const kills = runKills(run);
   if (!kills.length) return [];
@@ -487,6 +522,7 @@ export async function runWclParses(
   const to = Math.ceil((last.start * 1000 + last.duration * 1000 + hour) / hour) * hour;
   const candidates: ReportKill[] = [];
   if (opts.report) candidates.push(...((await safe(reportInfo(opts.report)))?.kills ?? []));
+  for (const id of [...new Set(opts.memberIds ?? [])].slice(0, 10)) candidates.push(...((await safe(signedInKills(id, from, to))) ?? []));
   for (const id of [...new Set(opts.wclUserIds ?? [])].slice(0, 10)) candidates.push(...((await safe(userKills(id, from, to))) ?? []));
   // The search only when nothing better covers every kill
   const covered = (b: (typeof kills)[number]) => candidates.some((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000);
@@ -499,7 +535,7 @@ export async function runWclParses(
       .filter((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000)
       .sort((x, y) => Math.abs(x.start - b.start * 1000) - Math.abs(y.start - b.start * 1000))[0];
     if (!fight) continue;
-    const ranks = await safe(fightParses(fight.code, fight.fightId));
+    const ranks = (await safe(fightParses(fight.code, fight.fightId))) ?? (fight.via ? await safe(fightParsesAs(fight.via, fight.code, fight.fightId)) : null);
     if (!ranks) continue;
     const parses: WclParse[] = [
       ...ranks.other.map((r) => ({ r, metric: "dps" as const })),

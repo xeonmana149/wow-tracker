@@ -36,15 +36,16 @@ export async function loadBestParses(): Promise<{
   const names = new Set<string>();
   for (const r of runs) for (const p of r.data.group) if (p.name) names.add(p.name);
   const { data: tracked } = names.size
-    ? await supabase.from("characters").select("id, name, class").in("name", [...names].slice(0, 500))
-    : { data: [] as { id: string; name: string; class: string | null }[] };
+    ? await supabase.from("characters").select("id, name, class, user_id").in("name", [...names].slice(0, 500))
+    : { data: [] as { id: string; name: string; class: string | null; user_id: string | null }[] };
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
 
   const best = new Map<string, BestParse>();
   for (const run of runs) {
     // Only the people in this run (a report holds the whole raid)
     const inRun = new Map(run.data.group.filter((p) => p.name).map((p) => [p.name.toLowerCase().replace(/[^a-z]/g, ""), p.name]));
-    for (const bp of await runWclParses(run)) {
+    const memberIds = [...new Set(run.data.group.map((p) => byName.get(p.name.toLowerCase())?.user_id).filter(Boolean) as string[])];
+    for (const bp of await runWclParses(run, { memberIds })) {
       for (const p of bp.parses) {
         const player = inRun.get(p.player.toLowerCase().replace(/[^a-z]/g, ""));
         if (!player) continue;

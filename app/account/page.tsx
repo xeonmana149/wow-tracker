@@ -115,6 +115,16 @@ export default function AccountOverviewPage() {
     }
   }, [editingProfile]);
 
+  // Back from signing in on Warcraft Logs: open the panel with its
+  // Warcraft Logs section, which shows how it went (WclAccountLink)
+  const wclOpened = useRef(false);
+  useEffect(() => {
+    if (!data || wclOpened.current || !new URLSearchParams(window.location.search).has("wcl")) return;
+    wclOpened.current = true;
+    openEditProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   function openEditProfile() {
     if (!data) return;
     setDraftDisplayName(data.displayName);
