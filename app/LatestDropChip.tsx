@@ -55,7 +55,9 @@ export default function LatestDropChip() {
 
   if (!drop) return null;
   const color = QUALITY[drop.item.quality] ?? QUALITY.epic;
-  const itemUrl = drop.item.id ? `/auction/item/${drop.item.id}` : undefined;
+  // The encyclopedia page, not the auction one: big drops are mostly soulbound
+  // and never listed, so the auction page had nothing on them
+  const itemUrl = drop.item.id ? `/encyclopedia/item/${drop.item.id}` : undefined;
   const who = (
     <span className="font-semibold" style={{ color: (drop.playerClass && CLASS_COLORS[drop.playerClass]) || "#fff" }}>
       {drop.player}
