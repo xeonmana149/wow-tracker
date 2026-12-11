@@ -55,9 +55,10 @@ export default function LatestDropChip() {
 
   if (!drop) return null;
   const color = QUALITY[drop.item.quality] ?? QUALITY.epic;
-  // The encyclopedia page, not the auction one: big drops are mostly soulbound
-  // and never listed, so the auction page had nothing on them
-  const itemUrl = drop.item.id ? `/encyclopedia/item/${drop.item.id}` : undefined;
+  // The Items page searched for it (2026-12-11, "it should open to this":
+  // /items?q=Alanna's Embrace) - not the auction page, which is blank for
+  // soulbound drops that are never listed
+  const itemUrl = drop.item.id ? `/items?q=${encodeURIComponent(drop.item.name)}` : undefined;
   const who = (
     <span className="font-semibold" style={{ color: (drop.playerClass && CLASS_COLORS[drop.playerClass]) || "#fff" }}>
       {drop.player}
