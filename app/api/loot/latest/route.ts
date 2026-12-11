@@ -3,7 +3,7 @@ import { supabase } from "../../../../lib/supabase";
 
 // The latest big drop (2026-12-11, "add last big drop won with a name ...
 // with a working tooltip"), for the top bar: the newest epic or legendary
-// someone won or looted, from the Activity feed's item rows
+// one of our characters won or looted, from the Activity feed's item rows
 // (lib/activityExtras.ts itemLabel). Recipes don't count.
 export const revalidate = 120;
 
@@ -24,16 +24,19 @@ export async function GET() {
     if (!m) continue;
     const [, player, verb, itemName, quality, where] = m;
     if (RECIPE.test(itemName)) continue;
+    // Our own characters only (2026-12-11, "only accounts from website
+    // like diyos"), not randoms in their groups
+    const { data: who } = await supabase.from("characters").select("id, class").eq("name", player).limit(1).maybeSingle();
+    if (!who) continue;
     const { data: item } = await supabase.from("items").select("id, name, icon_name").eq("name", itemName).limit(1).maybeSingle();
     // A new item the site doesn't list yet: its id from what the group's
     // addons saw in the raid, its icon from Wowhead
     const id = (item?.id as number | undefined) ?? (await idFromRuns(itemName, row.created_at));
     const icon = (item?.icon_name as string | null | undefined) ?? (id ? await wowheadIcon(id) : null);
-    const { data: who } = await supabase.from("characters").select("id, class").eq("name", player).limit(1).maybeSingle();
     return NextResponse.json({
       player,
-      playerId: who?.id ?? null,
-      playerClass: who?.class ?? null,
+      playerId: who.id,
+      playerClass: who.class ?? null,
       verb,
       item: { id: id ?? null, name: itemName, icon: icon ?? null, quality: quality.toLowerCase() },
       where: where ?? null,
