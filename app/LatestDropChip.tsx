@@ -55,7 +55,7 @@ export default function LatestDropChip() {
 
   if (!drop) return null;
   const color = QUALITY[drop.item.quality] ?? QUALITY.epic;
-  const itemUrl = drop.item.id ? `https://www.wowhead.com/forever/item=${drop.item.id}` : undefined;
+  const itemUrl = drop.item.id ? `/auction/item/${drop.item.id}` : undefined;
   const who = (
     <span className="font-semibold" style={{ color: (drop.playerClass && CLASS_COLORS[drop.playerClass]) || "#fff" }}>
       {drop.player}
@@ -81,9 +81,11 @@ export default function LatestDropChip() {
         )}
         <span className="text-gray-400"> {drop.verb} </span>
         {itemUrl ? (
-          <a href={itemUrl} data-wowhead={`item=${drop.item.id}&domain=forever`} target="_blank" rel="noreferrer" className="font-semibold hover:underline" style={{ color }}>
+          // Our item page (2026-12-11, "should just take to the item page on
+          // our website not wowhead"); the hover tooltip is still Wowhead's
+          <Link href={itemUrl} data-wowhead={`item=${drop.item.id}&domain=forever`} className="font-semibold hover:underline" style={{ color }}>
             [{drop.item.name}]
-          </a>
+          </Link>
         ) : (
           <span className="font-semibold" style={{ color }}>
             [{drop.item.name}]
