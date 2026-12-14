@@ -709,6 +709,27 @@ export async function applyImport(
     }
   }
 
+  // Level badges a character is already past but never got (2026-12-09,
+  // "my friend diyos says he hasn't hit level 10 even though hes sixty"):
+  // the milestones above only run on a sync that raised the level or was
+  // the first, so a character already on the site at 60 before they
+  // existed (or before its first addon sync) never got them. Each sync
+  // fills in any missing, marked "before tracking" with no activity post.
+  const syncedLevel = parsed.basic?.level;
+  if (typeof syncedLevel === "number" && !isFirstSync) {
+    const missing = LEVEL_MILESTONES.filter((m) => syncedLevel >= m.level && syncedLevel <= before.level);
+    if (missing.length) {
+      try {
+        await supabase.from("achievements").upsert(
+          missing.map((m) => ({ character_id: characterId, kind: m.kind, earned_at: new Date().toISOString(), backfilled: true })),
+          { onConflict: "character_id,kind", ignoreDuplicates: true }
+        );
+      } catch {
+        // ignored on purpose - never blocks the sync itself
+      }
+    }
+  }
+
   // Gold milestones - fire once when a sync's new balance crosses a
   // threshold that the previous known balance hadn't reached yet. Uses
   // the "before" row read at the top of this function, so a single sync
@@ -983,6 +1004,7 @@ export async function applyImport(
   }[] = [];
   const emptySlots: string[] = [];
   let equippedNewLegendary = false;
+  const newNotable: { message: string; legendary: boolean }[] = [];
   // Whether the addon reported ANY gear at all this export. GetInventoryItemLink
   // can come back nil for every slot if the export was captured before the
   // client had finished loading inventory data from the server (most likely
@@ -1033,13 +1055,27 @@ export async function applyImport(
     const isNewItem =
       prev?.item_id != null && item.id != null ? prev.item_id !== item.id : prev?.item_link !== item.link;
     if (quality && NOTABLE_GEAR_COLORS.has(quality) && isNewItem && item.name) {
-      events.push({
-        character_id: characterId,
-        user_id: before.user_id,
-        kind: "epic_gear",
-        message: `${before.name} equipped ${item.name}`,
-      });
-      if (quality === LEGENDARY_COLOR) equippedNewLegendary = true;
+      newNotable.push({ message: `${before.name} equipped ${item.name}`, legendary: quality === LEGENDARY_COLOR });
+    }
+  }
+  // Only the first time a character equips each Epic or Legendary
+  // (2026-12-14, "dont list everytime he equips the same epic only new
+  // ones"): swapping between two sets used to post the same pieces every
+  // time they went back on. Anything this character already has an
+  // "equipped" post for is left out.
+  if (newNotable.length > 0) {
+    const { data: posted } = await supabase
+      .from("activity_events")
+      .select("message")
+      .eq("character_id", characterId)
+      .eq("kind", "epic_gear")
+      .in("message", newNotable.map((n) => n.message));
+    const seen = new Set(((posted ?? []) as { message: string }[]).map((p) => p.message));
+    for (const n of newNotable) {
+      if (seen.has(n.message)) continue;
+      seen.add(n.message);
+      events.push({ character_id: characterId, user_id: before.user_id, kind: "epic_gear", message: n.message });
+      if (n.legendary) equippedNewLegendary = true;
     }
   }
 
