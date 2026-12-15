@@ -1,5 +1,5 @@
 import {
-  addressKey, cleanLinkCode, DEVICE_TOKEN, fail, handle, newDeviceToken, newLinkCode, ok, readJson, requireCaller, rpc, sha256,
+  addressKey, cleanLinkCode, DEVICE_TOKEN, fail, forgetDevice, handle, newDeviceToken, newLinkCode, ok, readJson, requireCaller, rpc, sha256,
 } from "../../../../../lib/radio/server";
 
 // Azeroth Radio: signing the desktop app in, for the radio only.
@@ -32,6 +32,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ step: s
       const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
       if (!DEVICE_TOKEN.test(bearer)) fail("not_signed_in", "Not signed in.");
       await rpc("radio_revoke_device", { p_token_hash: sha256(bearer) });
+      forgetDevice(sha256(bearer));
       return ok({ ok: true });
     }
     fail("not_found", "Unknown step.");

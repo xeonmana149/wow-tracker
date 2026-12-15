@@ -36,7 +36,10 @@ export default function RadioHome() {
       }
     };
     load();
-    const id = setInterval(load, 20000);
+    // Only while the tab is in view (2026-12-15, Supabase usage).
+    const id = setInterval(() => {
+      if (!document.hidden) load();
+    }, 20000);
     supabase.auth.getSession().then(({ data }) => {
       if (alive) setSignedIn(!!data.session);
     });

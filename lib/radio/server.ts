@@ -67,6 +67,27 @@ export const cleanLinkCode = (raw: unknown) => {
 
 export type Caller = { userId: string; via: "device" | "website" };
 
+// Desktop-app tokens seen in the last minute, so the app's polling doesn't
+// cost a database lookup (and a last_used_at write) on every request
+// (2026-12-15, Supabase usage). A revoked token stops working within a
+// minute on other server instances, at once on this one.
+const DEVICE_TTL_MS = 60 * 1000;
+const deviceCache = new Map<string, { userId: string; at: number }>();
+export const forgetDevice = (tokenHash: string) => deviceCache.delete(tokenHash);
+
+async function deviceUser(tokenHash: string): Promise<string | null> {
+  const hit = deviceCache.get(tokenHash);
+  if (hit && Date.now() - hit.at < DEVICE_TTL_MS) return hit.userId;
+  const userId = await rpc<string | null>("radio_device_user", { p_token_hash: tokenHash });
+  if (userId) {
+    if (deviceCache.size > 5000) deviceCache.clear();
+    deviceCache.set(tokenHash, { userId, at: Date.now() });
+  } else {
+    deviceCache.delete(tokenHash);
+  }
+  return userId;
+}
+
 // Who's calling: the desktop app's radio token, or the website's Supabase
 // session. Returns null when signed out.
 export async function caller(req: Request): Promise<Caller | null> {
@@ -74,7 +95,7 @@ export async function caller(req: Request): Promise<Caller | null> {
   if (!bearer) return null;
   if (bearer.startsWith("rdt_")) {
     if (!DEVICE_TOKEN.test(bearer)) return null;
-    const userId = await rpc<string | null>("radio_device_user", { p_token_hash: sha256(bearer) });
+    const userId = await deviceUser(sha256(bearer));
     return userId ? { userId, via: "device" } : null;
   }
   if (bearer.length > 4096) return null;

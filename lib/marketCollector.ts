@@ -78,6 +78,13 @@ export type CollectResult = {
   named?: number;
 };
 
+// The house state this server instance last saved, so the next snapshot
+// (usually an hour later, often on the same warm instance) doesn't have to
+// download the multi-MB state file again (2026-12-15: those downloads were
+// about half of the Supabase egress). Only used when it matches the
+// snapshot meta says is stored; dropped on any error.
+const lastState = new Map<number, HouseState>();
+
 // Brings one house up to date if a new snapshot is out. Safe to call as
 // often as you like, and safe if two calls overlap.
 export async function collectHouse(house: number, now = Math.floor(Date.now() / 1000)): Promise<CollectResult> {
@@ -115,7 +122,9 @@ export async function collectHouse(house: number, now = Math.floor(Date.now() / 
     }
     const com = await comRes.json();
 
-    const prev = await getGzJson<HouseState>(`state-${house}.json.gz`);
+    const kept = lastState.get(house);
+    lastState.delete(house); // applySnapshot may change it; re-set after saving
+    const prev = kept && meta.snapT && kept.snapT === meta.snapT ? kept : await getGzJson<HouseState>(`state-${house}.json.gz`);
     const state = applySnapshot(prev, house, snapT, parseSnapshot(gear, com));
     const rates = computeRates(state);
 
@@ -126,8 +135,10 @@ export async function collectHouse(house: number, now = Math.floor(Date.now() / 
     await putGzJson(`site-${house}.json.gz`, computeSite(state, rates));
     await putGzJson(`ladder-${house}.json.gz`, buildLadder(state.a));
     await putJson(`meta-${house}.json`, { snapT, checkedAt: now, last: state.last });
+    lastState.set(house, state);
     return { house, did: "updated", snapT };
   } catch (e) {
+    lastState.delete(house);
     const msg = e instanceof Error ? e.message : String(e);
     await putJson(`meta-${house}.json`, { ...meta, checkedAt: now, error: msg }).catch(() => {});
     return { house, did: "error", detail: msg };
@@ -215,7 +226,8 @@ export async function readAuctionIndex(house: number): Promise<{ snapT: number; 
     hit.checkedAt = Date.now();
     return { snapT: hit.snapT, ids: hit.value };
   }
-  const state = await getGzJson<HouseState>(`state-${house}.json.gz`);
+  const kept = lastState.get(house);
+  const state = kept && meta && kept.snapT === meta.snapT ? kept : await getGzJson<HouseState>(`state-${house}.json.gz`);
   if (!state) return null;
   const ids = new Map<number, [number, number]>();
   for (let i = 0; i < state.a.id.length; i++) ids.set(state.a.id[i], [state.a.price[i], state.a.qty[i]]);
