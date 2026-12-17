@@ -70,7 +70,12 @@ Its state shows at the top right: Idle, Recording (green dot) or Stopped
 shows time, kills, money actually earned (coin plus sales) and the estimated
 value of the loot you're carrying, kept apart, with gold per hour beside the
 buttons: Stop/Start (Start carries on from where you stopped), Save trip
-(keeps a record under Make > Farm) and Reset.
+(keeps it under Farming > History, the last 100) and Reset. In Farming >
+History, click a saved trip for its own page: its gold line, when it started
+and ended, how long, the character and zone, vendor against auction, where
+the gold came from, its mobs and its best loot. Rename names it (blank puts
+the zone back) and Delete removes it, which also takes it out of your usual
+gold an hour. Trips saved before 1.12.16 have no graph or lists.
 "-" folds it into a narrow status strip (time, kills, gold per hour) for while
 you farm. It grows downward as you kill and loot (up to a limit, then it
 scrolls).

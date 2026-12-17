@@ -425,6 +425,63 @@ local function bookMinute(force)
 end
 ns.FarmBookMinute = bookMinute
 
+----------------------------------------------------------------------
+-- Saved sessions (Farming > History): newest first, up to SAVE_KEEP.
+-- Each one: { id, t = started, ended, secs, v = made, zone, who, kills,
+--   cash, coin, vend, auct, from = {..}, tl = {{secs, made}}, top,
+--   mobs = {{name, kills, value}}, items = {{id, n, value}}, name }.
+-- Sessions saved before 1.12.16 only have t, secs, v, zone, top, who,
+-- kills and cash.
+----------------------------------------------------------------------
+
+local SAVE_KEEP, SAVE_POINTS = 100, 150
+
+-- Older saves get an id the first time they're listed.
+function ns.FarmSessions()
+    local list = ns.db.sessions or {}
+    for i, s in ipairs(list) do
+        if not s.id then
+            s.id = (s.t or 0) .. ":" .. (s.who or "?") .. ":" .. i
+        end
+    end
+    return list
+end
+
+function ns.FarmSessionById(id)
+    for i, s in ipairs(ns.FarmSessions()) do
+        if s.id == id then
+            return s, i
+        end
+    end
+end
+
+-- The name you gave it, or where it was.
+function ns.FarmSessionTitle(s)
+    return s.name or s.zone or "Farming session"
+end
+
+-- A blank name puts back the zone. Names are kept to 40 characters.
+function ns.RenameFarmSession(id, name)
+    local s = ns.FarmSessionById(id)
+    if not s then
+        return false
+    end
+    name = type(name) == "string" and name:gsub("^%s+", ""):gsub("%s+$", ""):gsub("|", "") or ""
+    s.name = name ~= "" and name:sub(1, 40) or nil
+    ns.Fire("SESSION")
+    return true
+end
+
+function ns.DeleteFarmSession(id)
+    local s, i = ns.FarmSessionById(id)
+    if not s then
+        return false
+    end
+    table.remove(ns.db.sessions, i)
+    ns.Fire("SESSION")
+    return true
+end
+
 -- Saves the trip to "Your measured farming sessions" and clears the tracker.
 function ns.StopSession()
     bookMinute(true)
@@ -437,10 +494,40 @@ function ns.StopSession()
         top[i] = { s.items[i].id, s.items[i].n }
     end
     if s.secs >= 60 or s.made > 0 then
-        table.insert(ns.db.sessions, 1, { t = T().started, secs = max(1, s.secs), v = floor(s.made),
+        -- Everything the History view shows, kept small: the line thinned
+        -- to at most SAVE_POINTS points, the top mobs and items.
+        local tl, src = { { 0, 0 } }, s.timeline or {}
+        local step = max(1, math.ceil(#src / SAVE_POINTS))
+        for i = 1, #src, step do
+            if src[i][1] > tl[#tl][1] then
+                tl[#tl + 1] = { src[i][1], src[i][2] }
+            end
+        end
+        if s.secs > tl[#tl][1] then
+            tl[#tl + 1] = { s.secs, floor(s.made) }
+        end
+        local from = {}
+        for _, k in ipairs(FROM_KEYS) do
+            from[k] = floor(s.from[k] or 0)
+        end
+        local mobs = {}
+        for i, m in ipairs(ns.TrackerMobs("value")) do
+            if i > 10 then break end
+            mobs[i] = { m.name, m.k, floor(m.value) }
+        end
+        local items = {}
+        for i = 1, min(12, #s.items) do
+            items[i] = { s.items[i].id, s.items[i].n, floor(s.items[i].v) }
+        end
+        local started = T().started or time()
+        table.insert(ns.db.sessions, 1, { id = started .. ":" .. ns.charKey, t = started, ended = time(),
+            secs = max(1, s.secs), v = floor(s.made),
             zone = ns.try(GetRealZoneText) or s.zone, top = top, who = ns.Char().name, kills = s.kills,
-            cash = floor(s.net) })
-        ns.db.sessions[31] = nil
+            cash = floor(s.net), coin = floor(s.coin), vend = floor(s.vendorTotal), auct = floor(s.auctionTotal),
+            from = from, tl = tl, mobs = mobs, items = items })
+        for i = #ns.db.sessions, SAVE_KEEP + 1, -1 do
+            ns.db.sessions[i] = nil
+        end
     end
     ns.db.track[ns.charKey] = nil
     ns.Print("trip saved: " .. ns.Money(s.made) .. " in " .. ns.Duration(max(1, s.secs))

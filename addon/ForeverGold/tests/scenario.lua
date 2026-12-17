@@ -292,8 +292,16 @@ do
             g._scripts.OnUpdate(g)
             return strip((GameTooltip._lines or {})[1] or "")
         end
-        check(hoverAt(0.5) == strip(ns.Money(50000)), "halfway along (2.5 days ago) shows the 3-days-ago balance: " .. hoverAt(0.5))
-        check(hoverAt(0.1) == strip(ns.Money(20000)), "near the start shows the first balance: " .. hoverAt(0.1))
+        -- The line is a smooth curve (1.12.16), so between two records the
+        -- readout is on the line: between the two balances either side.
+        local function copper(text)
+            local g, sv, c = text:match("(%d+)g"), text:match("(%d+)s"), text:match("(%d+)c")
+            return (tonumber(g) or 0) * 10000 + (tonumber(sv) or 0) * 100 + (tonumber(c) or 0)
+        end
+        local mid, early = copper(hoverAt(0.5)), copper(hoverAt(0.1))
+        check(mid >= 45000 and mid <= 50000, "halfway along (2.5 days ago) reads the line between the 3- and 1-day-ago balances: " .. hoverAt(0.5))
+        check(early >= 20000 and early < 50000, "near the start reads the line rising from the first balance: " .. hoverAt(0.1))
+        check(hoverAt(1) == strip(ns.Money(g.drawn[#g.drawn].v)), "the right end shows the balance now: " .. hoverAt(1))
         check(g.cross:IsShown() and g.dot:IsShown(), "with a crosshair at the mouse")
         g._scripts.OnLeave(g)
         M.cursorX = nil
@@ -1904,6 +1912,92 @@ do
     toolbarClick("Outside dungeons")
     toolbarClick("Skip green+")
     pokeRows()
+    -- History (1.12.16): saved trips, open one, rename it, delete it
+    table.insert(ns.db.sessions, { t = 1700000000, secs = 1800, v = 50000, zone = "Old Zone", who = "Oldtimer", kills = 40,
+        cash = 1000, top = { { 2589, 12 } } })
+    check(toolbarClick("History"), "History button")
+    dumpRows("Farming: history", 12)
+    local saved = {}
+    for i = 1, list.count do
+        local d = list.rows[i].d
+        if not d.type and d.key and d.key:find("^hist:") then saved[#saved + 1] = d end
+    end
+    check(#saved == #ns.db.sessions and has("cards") and not ForeverGoldFrame.pane:IsShown(),
+        "History: one row per saved session, under summary cards, full width")
+    pokeRows()
+    local newest = ns.db.sessions[1]
+    check(newest.id and newest.tl and #newest.tl >= 2 and newest.from and newest.mobs and newest.items and newest.ended,
+        "a saved session keeps its line, where the gold came from, its mobs, its loot and when it ended")
+    saved[1].onClick(saved[1])
+    dumpRows("Farming: history > newest", 30)
+    check(has("cards") and has("graph"), "an opened session shows its cards and its gold line")
+    local titles = {}
+    for i = 1, list.count do titles[#titles + 1] = list.rows[i].d.title or "" end
+    local joined = table.concat(titles, "|")
+    check(joined:find("Started", 1, true) and joined:find("Time farming", 1, true) and joined:find("Character", 1, true),
+        "its details: when it started, how long, who")
+    pokeRows()
+    local labels = {}
+    for _, b in ipairs(ForeverGoldFrame.toolbar.buttons) do
+        if b:IsShown() then labels[#labels + 1] = b.text:GetText() end
+    end
+    check(table.concat(labels, "|"):find("Back|Rename|Delete", 1, true), "an open session has Back, Rename and Delete")
+    -- Rename through the popup
+    M.popup = nil
+    check(toolbarClick("Rename") and M.popup and M.popup.which == "FOREVERGOLD_RENAME_SESSION", "Rename asks for a name")
+    local fakeBox = { text = "", SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end }
+    local fakePopup = { editBox = fakeBox, data = M.popup.data }
+    StaticPopupDialogs.FOREVERGOLD_RENAME_SESSION.OnShow(fakePopup, M.popup.data)
+    fakeBox.text = "  Coyote | run  "
+    StaticPopupDialogs.FOREVERGOLD_RENAME_SESSION.OnAccept(fakePopup, M.popup.data)
+    check(newest.name == "Coyote  run" and ns.FarmSessionTitle(newest) == "Coyote  run", "the name is saved, trimmed, without | codes")
+    check(ForeverGoldFrame.toolbar.text:GetText() == "Coyote  run", "and shows on the toolbar")
+    fakeBox.text = "   "
+    StaticPopupDialogs.FOREVERGOLD_RENAME_SESSION.OnAccept(fakePopup, M.popup.data)
+    check(newest.name == nil and ns.FarmSessionTitle(newest) == newest.zone, "a blank name goes back to the zone")
+    ns.RenameFarmSession(newest.id, "Coyote run")
+    -- An old save opens too, without a graph
+    toolbarClick("Back")
+    local old = ns.db.sessions[#ns.db.sessions]
+    check(old.id ~= nil, "older saves get an id when listed")
+    for i = 1, list.count do
+        local d = list.rows[i].d
+        if d.key == "hist:" .. old.id then d.onClick(d) end
+    end
+    local oldText = false
+    for i = 1, list.count do
+        if (list.rows[i].d.text or ""):find("saved before", 1, true) then oldText = true end
+    end
+    check(oldText and not has("graph"), "an old save opens, saying it has no graph")
+    pokeRows()
+    -- Delete through the popup
+    local count = #ns.db.sessions
+    M.popup = nil
+    check(toolbarClick("Delete") and M.popup and M.popup.which == "FOREVERGOLD_DELETE_SESSION", "Delete asks first")
+    StaticPopupDialogs.FOREVERGOLD_DELETE_SESSION.OnAccept({ data = M.popup.data }, M.popup.data)
+    check(#ns.db.sessions == count - 1 and not ns.FarmSessionById(old.id), "Delete removes it")
+    local backToList = false
+    for i = 1, list.count do
+        if list.rows[i].d.key == "hist:" .. newest.id then backToList = true end
+    end
+    check(backToList, "and goes back to the list")
+    -- Graph lines: one smooth curve, joined, never past a point
+    do
+        local xs, ys = { 0, 10, 20, 30, 40, 100 }, { 0, 0, 50, 50, 20, 80 }
+        local poly = ns.GraphCurve(xs, ys)
+        local ok, inside = #poly > #xs, true
+        for i = 2, #poly do
+            if poly[i][1] < poly[i - 1][1] then ok = false end
+        end
+        for i = 1, #xs - 1 do
+            local lo, hi = math.min(ys[i], ys[i + 1]), math.max(ys[i], ys[i + 1])
+            for _, p in ipairs(poly) do
+                if p[1] >= xs[i] and p[1] <= xs[i + 1] and (p[2] < lo - 0.001 or p[2] > hi + 0.001) then inside = false end
+            end
+        end
+        local endsMatch = poly[1][1] == 0 and poly[1][2] == 0 and poly[#poly][1] == 100 and poly[#poly][2] == 80
+        check(ok and inside and endsMatch, "the graph curve goes through every point, left to right, and never overshoots")
+    end
     toolbarClick("This session")
     -- Make > Farm and To do suggest it too
     local realUsual = ns.FarmUsualPerHour

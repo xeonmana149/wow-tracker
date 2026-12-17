@@ -1,5 +1,12 @@
 # Forever UI continuation
 
+## 2026-12-17 - Flight timer removed (Claude) - 0.3.10
+
+User: "remove the flight time from wow forever addon".
+
+- FlightTimer.lua deleted and taken out of the TOC: no more estimated time bar on taxi flights. The routes it learned (ForeverUIDB.flightTimes) are left in saved variables, unused.
+- tests/scenario.lua: the flight timer checks are gone. tests/runtest.py all pass. Backups: wow-tracker/output/forever-ui-backups/2026-12-17-flight-timer/. Not tested in game.
+
 ## 2026-12-09 - Forever Gold takes the encyclopedia's minimap spot (Claude) - 0.3.9
 
 User: "remove the enclopedia button in addon and put the wow forever gold button there instead".

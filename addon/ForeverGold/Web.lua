@@ -64,7 +64,9 @@ function ns.BuildWebExport()
         if i > 30 then
             break
         end
-        sessions[i] = s
+        -- Just the summary: the History view's graph and lists stay in game.
+        sessions[i] = { t = s.t, secs = s.secs, v = s.v, zone = s.zone, top = s.top, who = s.who,
+            kills = s.kills, cash = s.cash, name = s.name }
     end
     -- Your gathering spots, shared with your friends (Shared.lua). Never
     -- friends' spots (f), and nothing when "Friends' spots" is off.

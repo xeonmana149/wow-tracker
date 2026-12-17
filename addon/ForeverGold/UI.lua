@@ -463,6 +463,76 @@ end
 
 local GRAPH_LEFT, GRAPH_BOTTOM, GRAPH_MAX_POINTS = 54, 16, 240
 
+-- Screen points (x rising) -> the points of a smooth line through them:
+-- a monotone cubic (Fritsch-Butland slopes), so it bends between points
+-- but never rises above or dips below them. About one piece every 3 pixels.
+local function graphCurve(xs, ys)
+    local n = #xs
+    local out = {}
+    if n == 0 then
+        return out
+    end
+    if n == 1 then
+        return { { xs[1], ys[1] } }
+    end
+    local d, m = {}, {}
+    for i = 1, n - 1 do
+        d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i])
+    end
+    m[1], m[n] = d[1], d[n - 1]
+    for i = 2, n - 1 do
+        if d[i - 1] * d[i] <= 0 then
+            m[i] = 0
+        else
+            local h0, h1 = xs[i] - xs[i - 1], xs[i + 1] - xs[i]
+            local w1, w2 = 2 * h1 + h0, h1 + 2 * h0
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+        end
+    end
+    -- The ends: flat when the first or last step is flat.
+    if n > 2 then
+        if d[1] == 0 then m[1] = 0 end
+        if d[n - 1] == 0 then m[n] = 0 end
+    end
+    for i = 1, n - 1 do
+        local x0, x1, y0, y1 = xs[i], xs[i + 1], ys[i], ys[i + 1]
+        local h = x1 - x0
+        local k = max(1, min(12, floor(h / 3)))
+        if y0 == y1 then
+            k = 1
+        end
+        for j = 0, k - 1 do
+            local s = j / k
+            local s2, s3 = s * s, s * s * s
+            out[#out + 1] = { x0 + h * s, (2 * s3 - 3 * s2 + 1) * y0 + (s3 - 2 * s2 + s) * h * m[i]
+                + (-2 * s3 + 3 * s2) * y1 + (s3 - s2) * h * m[i + 1] }
+        end
+    end
+    out[#out + 1] = { xs[n], ys[n] }
+    return out
+end
+ns.GraphCurve = graphCurve
+
+-- The line's height at x, from the drawn points.
+local function curveY(poly, x)
+    if not poly or #poly == 0 then
+        return nil
+    end
+    if x <= poly[1][1] then
+        return poly[1][2]
+    end
+    local lo, hi = 1, #poly
+    while lo < hi do
+        local mid = floor((lo + hi + 1) / 2)
+        if poly[mid][1] <= x then lo = mid else hi = mid - 1 end
+    end
+    local a, b = poly[lo], poly[lo + 1]
+    if not b or b[1] <= a[1] then
+        return a[2]
+    end
+    return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1])
+end
+
 local function newGraph(parent)
     local g = CreateFrame("Frame", nil, parent)
     g.bg = tex(g, "BACKGROUND", 0, 0, 0, 0.22)
@@ -497,7 +567,8 @@ local function newGraph(parent)
             return
         end
         self.lastX = cx
-        -- The balance at that moment: the last one recorded at or before it.
+        -- The amount at that moment, read off the line the way it's drawn,
+        -- so the dot sits on it.
         local t = s.t0 + (s.t1 > s.t0 and (cx - GRAPH_LEFT) / s.pw * (s.t1 - s.t0) or 0)
         local all = self.all
         local lo, hi = 1, #all
@@ -505,8 +576,11 @@ local function newGraph(parent)
             local mid = floor((lo + hi + 1) / 2)
             if all[mid][1] <= t then lo = mid else hi = mid - 1 end
         end
-        local v = all[lo][2]
-        local y = s.Y(v)
+        local y = curveY(self.poly, cx) or s.Y(all[lo][2])
+        local v = floor(s.V(y) + 0.5)
+        if lo == #all or all[lo][1] == t then
+            v, y = all[lo][2], s.Y(all[lo][2])
+        end
         self.cross:SetStartPoint("BOTTOMLEFT", self, cx, GRAPH_BOTTOM)
         self.cross:SetEndPoint("BOTTOMLEFT", self, cx, GRAPH_BOTTOM + s.ph)
         self.cross:Show()
@@ -569,7 +643,7 @@ local function newGraph(parent)
         if self.endLabel then self.endLabel:Hide() end
         self.dot:Hide()
         self.cross:Hide()
-        self.drawn, self.scale, self.lastX = {}, nil, nil
+        self.drawn, self.scale, self.lastX, self.poly = {}, nil, nil, nil
         local w, h = self:GetWidth() or 300, self:GetHeight() or 150
         if #points < 2 then
             self.empty:SetText(o.emptyText or "Not enough history yet")
@@ -601,7 +675,8 @@ local function newGraph(parent)
         local pw, ph = w - GRAPH_LEFT - 8, h - GRAPH_BOTTOM - 8
         local function X(t) return GRAPH_LEFT + (t1 > t0 and (t - t0) / (t1 - t0) or 1) * pw end
         local function Y(v) return GRAPH_BOTTOM + (v - vmin) / (vmax - vmin) * ph end
-        self.scale = { t0 = t0, t1 = t1, pw = pw, ph = ph, Y = Y }
+        local function V(y) return vmin + (y - GRAPH_BOTTOM) / ph * (vmax - vmin) end
+        self.scale = { t0 = t0, t1 = t1, pw = pw, ph = ph, Y = Y, V = V }
         for i = 0, 2 do
             local v = vmin + (vmax - vmin) * (0.1 + 0.4 * i)
             local y = Y(v)
@@ -665,31 +740,34 @@ local function newGraph(parent)
         if not up then
             cr, cg, cb = 0.85, 0.42, 0.36
         end
-        -- Steps, not slopes: your gold holds until the next time it's recorded.
-        local used = 0
-        local function seg(x1, y1, x2, y2)
-            used = used + 1
-            local l = line(self.lines, used)
-            l:SetThickness(2)
-            l:SetColorTexture(cr, cg, cb, 1)
-            l:SetStartPoint("BOTTOMLEFT", self, x1, y1)
-            l:SetEndPoint("BOTTOMLEFT", self, x2, y2)
-        end
+        -- One smooth line through every point (2026-12-17, "connect properly
+        -- and not have gaps. like make it smooth"): a curve that never
+        -- overshoots a point (monotone cubic), drawn as short pieces that
+        -- overlap a pixel at each join so no gap shows between them.
+        local xs, ys = {}, {}
         for i, p in ipairs(pts) do
             local x, y = X(p[1]), Y(p[2])
             self.drawn[i] = { x = x, y = y, t = p[1], v = p[2] }
-            if i > 1 then
-                local prev = self.drawn[i - 1]
-                if o.smooth then
-                    seg(prev.x, prev.y, x, y)
-                else
-                    if x > prev.x then
-                        seg(prev.x, prev.y, x, prev.y)
-                    end
-                    if y ~= prev.y then
-                        seg(x, prev.y, x, y)
-                    end
-                end
+            if #xs > 0 and x <= xs[#xs] + 0.01 then
+                ys[#ys] = y -- the same moment twice: the later value
+            else
+                xs[#xs + 1], ys[#ys + 1] = x, y
+            end
+        end
+        local poly = graphCurve(xs, ys)
+        self.poly = poly
+        local used = 0
+        for i = 2, #poly do
+            local x1, y1, x2, y2 = poly[i - 1][1], poly[i - 1][2], poly[i][1], poly[i][2]
+            local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+            if len > 0.01 then
+                local ux, uy = (x2 - x1) / len, (y2 - y1) / len
+                used = used + 1
+                local l = line(self.lines, used)
+                l:SetThickness(2)
+                l:SetColorTexture(cr, cg, cb, 1)
+                l:SetStartPoint("BOTTOMLEFT", self, x1 - ux, y1 - uy)
+                l:SetEndPoint("BOTTOMLEFT", self, x2 + ux, y2 + uy)
             end
         end
     end
@@ -2228,7 +2306,7 @@ local function buildFarm()
                 top[#top + 1] = t[2] .. " " .. ns.ItemName(t[1])
             end
             rows[#rows + 1] = { icon = COIN, id = s.top and s.top[1] and s.top[1][1],
-                title = (s.zone or "?") .. GREY .. "  " .. date("%d %b", s.t or 0) .. "  " .. (s.who or "") .. "|r",
+                title = ns.FarmSessionTitle(s) .. GREY .. "  " .. date("%d %b", s.t or 0) .. "  " .. (s.who or "") .. "|r",
                 sub = #top > 0 and table.concat(top, ", ") or "",
                 r1 = ns.Money((s.v or 0) / max(1, s.secs or 1) * 3600) .. " /hr",
                 r2 = ns.Money(s.v or 0) .. " in " .. ns.Duration(s.secs), onClick = false }
@@ -2256,7 +2334,7 @@ local FROM = {
 
 local function farmView()
     local v = UI.farmView
-    return (v == "overall" or v == "mobs") and v or "session"
+    return (v == "overall" or v == "mobs" or v == "history") and v or "session"
 end
 
 local function vsUsual(perHour, usual)
@@ -2557,10 +2635,216 @@ local function farmMobs(rows)
     end
 end
 
+----------------------------------------------------------------------
+-- Farming > History (2026-12-17): every saved trip, newest first. Click
+-- one for its own page (graph, times, where the gold came from, mobs,
+-- loot); Rename and Delete sit on the toolbar while it's open.
+----------------------------------------------------------------------
+
+local function editBoxOf(popup)
+    return popup and (popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox()))
+end
+
+local function historyPopups()
+    if not StaticPopupDialogs or StaticPopupDialogs.FOREVERGOLD_RENAME_SESSION then
+        return
+    end
+    StaticPopupDialogs.FOREVERGOLD_RENAME_SESSION = {
+        text = "Name this farming session (leave it blank for the zone):",
+        button1 = SAVE or "Save", button2 = CANCEL or "Cancel",
+        hasEditBox = true, maxLetters = 40, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        OnShow = function(self, data)
+            local eb = editBoxOf(self)
+            data = data or self.data
+            if eb then
+                eb:SetText(data and data.name or "")
+                if eb.HighlightText then eb:HighlightText() end
+                if eb.SetFocus then eb:SetFocus() end
+            end
+        end,
+        OnAccept = function(self, data)
+            local eb = editBoxOf(self)
+            data = data or self.data
+            if data and eb then
+                ns.RenameFarmSession(data.id, eb:GetText())
+            end
+        end,
+        EditBoxOnEnterPressed = function(self, data)
+            local popup = self:GetParent()
+            data = data or (popup and popup.data)
+            if data then
+                ns.RenameFarmSession(data.id, self:GetText())
+            end
+            if popup then popup:Hide() end
+        end,
+        EditBoxOnEscapePressed = function(self)
+            local popup = self:GetParent()
+            if popup then popup:Hide() end
+        end,
+    }
+    StaticPopupDialogs.FOREVERGOLD_DELETE_SESSION = {
+        text = "Delete the farming session \"%s\"?\n\nIt stops counting toward your usual gold an hour. This can't be undone.",
+        button1 = DELETE or "Delete", button2 = CANCEL or "Cancel",
+        timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
+        OnAccept = function(self, data)
+            data = data or self.data
+            if data and ns.DeleteFarmSession(data.id) and UI.farmOpen == data.id then
+                UI.farmOpen = nil
+                ns.RefreshUI()
+            end
+        end,
+    }
+end
+
+function ns.RenameFarmSessionPrompt(id)
+    local s = ns.FarmSessionById(id)
+    historyPopups()
+    if s and StaticPopup_Show then
+        StaticPopup_Show("FOREVERGOLD_RENAME_SESSION", nil, nil, { id = id, name = s.name })
+    end
+end
+
+function ns.DeleteFarmSessionPrompt(id)
+    local s = ns.FarmSessionById(id)
+    historyPopups()
+    if s and StaticPopup_Show then
+        StaticPopup_Show("FOREVERGOLD_DELETE_SESSION", ns.FarmSessionTitle(s), nil, { id = id })
+    end
+end
+
+local function detailRow(rows, key, title, value)
+    rows[#rows + 1] = { noIcon = true, key = "hist:d:" .. key, onClick = false, title = title, r1 = value }
+end
+
+local function savedSessionRows(rows, s)
+    local secs = max(1, s.secs or 1)
+    local made = s.v or 0
+    local perHour = secs >= 60 and made / secs * 3600 or nil
+    local usual = ns.FarmUsualPerHour(s.t)
+    local kills = s.kills or 0
+    local started = s.t or 0
+    rows[#rows + 1] = { type = "cards", cards = {
+        { cap = "Gold an hour", value = perHour and ns.Money(perHour) or (GREY .. "under 1 min|r"), sub = vsUsual(perHour, usual) },
+        { cap = "Gold made", value = ns.Money(made), sub = GREY .. "In " .. ns.Duration(secs) .. " of farming|r" },
+        { cap = "Kills", value = tostring(kills),
+            sub = GREY .. (secs >= 60 and (floor(kills / secs * 3600 + 0.5) .. " kills an hour") or "") .. "|r" },
+        { cap = "When", value = date("%d %b %Y", started),
+            sub = GREY .. date("%a %H:%M", started) .. (s.ended and (" to " .. date("%H:%M", s.ended)) or "") .. "|r" },
+    } }
+    Hd(rows, "Gold over the session", usual and "Your gold over time vs. your usual pace" or "Your gold over time")
+    if s.tl and #s.tl > 1 then
+        rows[#rows + 1] = { type = "graph", points = s.tl, height = 170,
+            graph = { duration = true, smooth = true, ref = usual and usual / 3600 or nil,
+                endText = ns.StripCodes(ns.Money(made)) .. " made" } }
+    else
+        Tx(rows, nil, "This session was saved before Forever Gold kept each session's graph. Sessions you save from now on have one.")
+    end
+    Hd(rows, "Details")
+    detailRow(rows, "name", "Name", s.name or (GREY .. "none - click Rename to give it one|r"))
+    detailRow(rows, "who", "Character", s.who or "?")
+    detailRow(rows, "zone", "Zone", s.zone or "?")
+    detailRow(rows, "start", "Started", date("%A %d %B %Y, %H:%M", started))
+    if s.ended then
+        detailRow(rows, "end", "Saved", date("%A %d %B %Y, %H:%M", s.ended))
+    end
+    detailRow(rows, "secs", "Time farming", ns.Duration(secs) .. GREY .. "  (paused time not counted)|r")
+    if s.coin then
+        detailRow(rows, "coin", "Coin looted", ns.Money(s.coin))
+    end
+    if s.cash then
+        detailRow(rows, "cash", "Money in minus money out", ns.Profit and ns.Profit(s.cash) or ns.Money(s.cash))
+    end
+    if s.vend and s.auct then
+        Hd(rows, "Vendor or auction", "Everything looted, both ways, at the prices when it was saved")
+        rows[#rows + 1] = { icon = COIN, key = "hist:vendor", onClick = false, title = "Sell it all to a vendor",
+            sub = "Coin plus what shopkeepers pay for every item",
+            r1 = ns.Money(s.vend), r2 = secs >= 60 and (ns.Money(s.vend / secs * 3600) .. GREY .. " an hour|r") or "" }
+        rows[#rows + 1] = { icon = AUCTION, key = "hist:auction", onClick = false, title = "Auction it (vendor what has no price)",
+            sub = "Coin plus the lowest auction price after the 5% cut",
+            r1 = ns.Money(s.auct), r2 = secs >= 60 and (ns.Money(s.auct / secs * 3600) .. GREY .. " an hour|r") or "" }
+    end
+    if s.from then
+        Hd(rows, "Where your gold came from", "This session")
+        fromRows(rows, s.from)
+    end
+    if s.mobs and #s.mobs > 0 then
+        Hd(rows, "Mobs killed", "Most gold first")
+        for i, m in ipairs(s.mobs) do
+            local k = m[2] or 0
+            rows[#rows + 1] = { icon = SKULL, key = "hist:mob:" .. i, onClick = false, title = m[1] or "?",
+                sub = k .. " kills" .. (k > 0 and ("  ·  " .. ns.StripCodes(ns.Money((m[3] or 0) / k)) .. " a kill") or ""),
+                r1 = ns.Money(m[3] or 0) }
+        end
+    end
+    local loot = s.items or s.top
+    if loot and #loot > 0 then
+        Hd(rows, "Best loot", s.items and "Most valuable first" or "Top items")
+        for i, it in ipairs(loot) do
+            rows[#rows + 1] = { id = it[1], key = "hist:item:" .. i, onClick = false, title = ns.ItemName(it[1]),
+                r1 = (it[2] or 0) .. "x", r2 = it[3] and ns.Money(it[3]) or "" }
+        end
+    end
+end
+
+local function farmHistory(rows)
+    local open = UI.farmOpen and ns.FarmSessionById(UI.farmOpen)
+    if open then
+        savedSessionRows(rows, open)
+        return
+    end
+    UI.farmOpen = nil
+    local list = ns.FarmSessions()
+    if #list == 0 then
+        Tx(rows, "No saved sessions yet", "Start a session on the Farming Session window and press Save trip when you're done. "
+            .. "Each one is kept here with its graph, when you farmed, how long, and what you got. You can name and delete them.")
+        return
+    end
+    local made, secs = 0, 0
+    for _, s in ipairs(list) do
+        made, secs = made + (s.v or 0), secs + (s.secs or 0)
+    end
+    rows[#rows + 1] = { type = "cards", cards = {
+        { cap = "Saved sessions", value = tostring(#list), sub = GREY .. "the last 100 are kept|r" },
+        { cap = "Gold made", value = ns.Money(made), sub = GREY .. "In " .. ns.Duration(max(1, secs)) .. " of farming|r" },
+        { cap = "Gold an hour", value = secs >= 60 and ns.Money(made / secs * 3600) or (GREY .. "-|r"), sub = GREY .. "across them all|r" },
+        { cap = "Best session", value = "", sub = "" },
+    } }
+    local best
+    for _, s in ipairs(list) do
+        if (s.secs or 0) >= 300 and (not best or (s.v or 0) / s.secs > (best.v or 0) / best.secs) then
+            best = s
+        end
+    end
+    local card = rows[#rows].cards[4]
+    if best then
+        card.value = ns.Money((best.v or 0) / best.secs * 3600)
+        card.sub = GREY .. "an hour: " .. ns.FarmSessionTitle(best) .. "|r"
+    else
+        card.value, card.sub = GREY .. "-|r", GREY .. "after a 5 minute session|r"
+    end
+    Hd(rows, "Saved farming sessions", plural(#list, "session") .. "  ·  newest first  ·  click one to open it")
+    for _, s in ipairs(list) do
+        local secsOne = max(1, s.secs or 1)
+        local id = s.id
+        rows[#rows + 1] = { icon = COIN, key = "hist:" .. id,
+            title = ns.FarmSessionTitle(s) .. ((s.name and s.zone) and (GREY .. "  " .. s.zone .. "|r") or ""),
+            sub = date("%a %d %b %Y, %H:%M", s.t or 0) .. "  ·  " .. ns.Duration(secsOne) .. "  ·  " .. (s.who or "?")
+                .. "  ·  " .. (s.kills or 0) .. " kills",
+            r1 = ns.Money(s.v or 0),
+            r2 = secsOne >= 60 and (ns.Money((s.v or 0) / secsOne * 3600) .. GREY .. " an hour|r") or "",
+            onClick = function()
+                UI.farmOpen = id
+                ns.RefreshUI()
+            end }
+    end
+end
+
 local function buildFarming()
     local rows = {}
     local v = farmView()
-    if v == "overall" then
+    if v == "history" then
+        farmHistory(rows)
+    elseif v == "overall" then
         farmOverall(rows)
     elseif v == "mobs" then
         farmMobs(rows)
@@ -2572,15 +2856,30 @@ end
 
 local function farmingToolbar()
     local bar = {}
-    for _, m in ipairs({ { "session", "This session" }, { "overall", "Overall" }, { "mobs", "Mobs" } }) do
+    for _, m in ipairs({ { "session", "This session" }, { "overall", "Overall" }, { "mobs", "Mobs" }, { "history", "History" } }) do
         local key = m[1]
         bar[#bar + 1] = { label = m[2], width = 92, on = farmView() == key, onClick = function()
             UI.farmView = key
+            if key == "history" then
+                UI.farmOpen = nil
+            end
             ns.RefreshUI()
         end }
     end
     bar[#bar].gap = 24
-    if farmView() == "mobs" then
+    local open = farmView() == "history" and UI.farmOpen and ns.FarmSessionById(UI.farmOpen)
+    if open then
+        local id = open.id
+        bar[#bar + 1] = { label = "Back", width = 60, onClick = function()
+            UI.farmOpen = nil
+            ns.RefreshUI()
+        end }
+        bar[#bar + 1] = { label = "Rename", width = 70, onClick = function() ns.RenameFarmSessionPrompt(id) end }
+        bar[#bar + 1] = { label = "Delete", width = 64, onClick = function() ns.DeleteFarmSessionPrompt(id) end }
+        bar.text = ns.FarmSessionTitle(open)
+    elseif farmView() == "history" then
+        bar.text = "Your saved trips. Click one to open it."
+    elseif farmView() == "mobs" then
         bar[#bar + 1] = { label = "Outside dungeons", width = 120, on = UI.mobOutside and true or false, onClick = function()
             UI.mobOutside = not UI.mobOutside or nil
             ns.RefreshUI()

@@ -2344,22 +2344,6 @@ do
     C_AddOnProfiler, C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded = oldProf, oldNum, oldInfo, oldLoaded
 end
 
-M.testFlightTimer = function()
-    local flight, oldTaxi, oldClock = ns.FlightTimer, UnitOnTaxi, M.clock
-    local riding = false
-    UnitOnTaxi = function() return riding end
-    M.clock = 100; flight:Select("Orgrimmar", "Thunder Bluff"); riding = true; flight:Update()
-    check(flight.frame:IsShown() and flight.frame.time:GetText():find("learning", 1, true), "first flight displays elapsed time while learning")
-    M.clock = 160; riding = false; flight:Update()
-    check(not flight.frame:IsShown() and flight.active == nil, "arrival hides the flight timer and records the route")
-    M.clock = 200; flight:Select("Orgrimmar", "Thunder Bluff"); riding = true; flight:Update(); M.clock = 210; flight:Update()
-    check(flight.frame.time:GetText():find("~0:50 remaining", 1, true), "repeat flight shows a learned remaining time")
-    riding = false; M.clock = 260; flight:Update()
-    flight:Select("Thunder Bluff", "Orgrimmar"); riding = true; M.clock = 300; flight:Update()
-    check(flight.frame.time:GetText():find("learning", 1, true), "reverse direction learns independently")
-    riding = false; flight:Update(); UnitOnTaxi, M.clock = oldTaxi, oldClock
-end
-M.testFlightTimer(); M.testFlightTimer = nil
 -- Loot feed (2026-12-01): what you pick up, as fading lines.
 do
     local L = ns.LootFeed
