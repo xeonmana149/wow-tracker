@@ -7,6 +7,8 @@ import GameIcon from "./GameIcon";
 import ActivityAchievementIcon from "./ActivityAchievementIcon";
 import type { AchievementTier } from "../lib/achievements";
 import { condenseBattlegrounds } from "../lib/condenseBattlegrounds";
+import { useActivityItems } from "../lib/activityItems";
+import ActivityText, { ItemTooltips } from "./ActivityText";
 
 type ActivityKind =
   | "level_up"
@@ -168,6 +170,7 @@ export default function ActivityFeed({
 } = {}) {
   const [events, setEvents] = useState<Event[]>([]);
   const shown = useMemo(() => condenseBattlegrounds(events).slice(0, FEED_LIMIT), [events]);
+  const items = useActivityItems(shown.map((e) => ({ kind: e.kind, text: e.message })));
   const [loading, setLoading] = useState(true);
   const [legacyIcons, setLegacyIcons] = useState<Map<string, number>>(new Map());
   // Account names for account-wide rows (Legacy Challenges, account
@@ -284,6 +287,7 @@ export default function ActivityFeed({
       <h2 className="shrink-0 text-sm font-semibold uppercase tracking-wide text-gray-400">
         Activity feed
       </h2>
+      <ItemTooltips />
 
       {loading && <p className="mt-3 text-sm text-gray-500">Loading...</p>}
 
@@ -309,7 +313,7 @@ export default function ActivityFeed({
                     <span className="text-gray-500"> · </span>
                   </>
                 )}
-                {e.message}
+                <ActivityText kind={e.kind} text={e.message} items={items} />
               </span>
               <span className="shrink-0 text-xs text-gray-500">{timeAgo(e.created_at)}</span>
             </li>

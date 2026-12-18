@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useActivityItems } from "../../../../lib/activityItems";
+import ActivityText, { ItemTooltips } from "../../../ActivityText";
 import { ACTIVITY_TYPES, loadActivityPage, type ActivityFilters, type ActivityRow } from "../../../../lib/activityLog";
 import { supabase } from "../../../../lib/supabase";
 import { formatDate, formatDateTime } from "../../../../lib/accountView";
@@ -53,6 +55,12 @@ export default function ActivityFeed({ accountUserId, accountName }: { accountUs
   const requestRef = useRef(0);
   const rowsRef = useRef<ActivityRow[]>([]);
   rowsRef.current = rows;
+  const items = useActivityItems(
+    rows.map((r) => ({
+      kind: r.kind,
+      text: r.character_name && r.label.startsWith(`${r.character_name} `) ? r.label.slice(r.character_name.length + 1) : r.label,
+    }))
+  );
 
   // Search filters (2026-11-09). `filters` is what the inputs show; the
   // search box waits a moment after typing stops before it reloads, so
@@ -286,6 +294,7 @@ export default function ActivityFeed({ accountUserId, accountName }: { accountUs
         )}
       </div>
 
+      <ItemTooltips />
       {rows.map((r, i) => (
         <div key={r.id} className="contents">
         {/* The launch banner sits where the timeline crosses launch: just
@@ -316,9 +325,15 @@ export default function ActivityFeed({ accountUserId, accountName }: { accountUs
             {/* Most labels already start with the character's name - drop
                 it there so it isn't shown twice next to the highlighted one */}
             <span className="text-white">
-              {r.character_name && r.label.startsWith(`${r.character_name} `)
-                ? r.label.slice(r.character_name.length + 1)
-                : r.label}
+              <ActivityText
+                kind={r.kind}
+                text={
+                  r.character_name && r.label.startsWith(`${r.character_name} `)
+                    ? r.label.slice(r.character_name.length + 1)
+                    : r.label
+                }
+                items={items}
+              />
             </span>
           </span>
           <span className="shrink-0 text-xs text-gray-500">{formatDateTime(r.created_at)}</span>
