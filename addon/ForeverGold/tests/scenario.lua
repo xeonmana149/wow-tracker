@@ -4556,6 +4556,19 @@ do
     check(win:IsShown(), "and B opens it again")
     ToggleAllBags(); M.advance(0.2)
     check(not win:IsShown(), "and closes it")
+    -- a shop or the bank left only some of the game's bags open: B still closes
+    if not ContainerFrame1 then ContainerFrame1 = CreateFrame("Frame", "ContainerFrame1", UIParent); ContainerFrame1:Hide() end
+    BU.Install()
+    ToggleAllBags(); M.advance(0.2)
+    check(win:IsShown(), "B opens it (partial-bags check)")
+    ContainerFrameCombinedBags:Hide(); ContainerFrame1:Show()
+    ToggleAllBags(); M.advance(0.2)
+    check(not win:IsShown() and not ContainerFrameCombinedBags:IsShown() and not ContainerFrame1:IsShown(),
+        "with only some of the game's bags open, B closes everything instead of reopening")
+    ToggleAllBags(); M.advance(0.2)
+    check(win:IsShown(), "and B opens it again after")
+    ToggleAllBags(); M.advance(0.2)
+    check(not win:IsShown(), "and closes it again")
     -- switching it off gives the game its bags back
     ns.db.opts.bagUI = false; BU.Uninstall()
     check(ContainerFrameCombinedBags:GetParent() == UIParent, "turned off, the game's bags are back where they were")

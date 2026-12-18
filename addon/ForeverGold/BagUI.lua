@@ -3400,6 +3400,40 @@ function BU.Install()
             hooksecurefunc(name, later)
         end
     end
+    -- B (2026-12-18): the game's toggle closes whatever bags are open and
+    -- then opens them all again if any were closed. After a shop, bank or
+    -- mailbox only some of its (hidden) bags can be open, so B reopened
+    -- them and our window stayed up. B now goes by our window: shown means
+    -- close everything, hidden means open. This runs right after the
+    -- game's toggle and before the window follows it (BU.Sync is a frame later).
+    if type(ToggleAllBags) == "function" then
+        hooksecurefunc("ToggleAllBags", function()
+            if not BU.Enabled() or BU.syncing then
+                return
+            end
+            local wasShown = BU.win ~= nil and BU.win:IsShown()
+            local nowOpen = gameBagsOpen()
+            if wasShown and nowOpen then
+                BU.syncing = true
+                if CloseAllBags then
+                    pcall(CloseAllBags)
+                end
+                -- anything the game kept open (a bag a shop or the bank holds)
+                for _, f in ipairs(gameBagFrames()) do
+                    if f:IsShown() then
+                        pcall(f.Hide, f)
+                    end
+                end
+                BU.syncing = false
+            elseif not wasShown and not nowOpen then
+                BU.syncing = true
+                if OpenAllBags then
+                    pcall(OpenAllBags)
+                end
+                BU.syncing = false
+            end
+        end)
+    end
 end
 
 ns.Listen("READY", function()
