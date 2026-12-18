@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "../../../../lib/supabase";
+import { cachedRuns } from "../../../../lib/runCache";
 
 // The latest big drop (2026-12-11, "add last big drop won with a name ...
 // with a working tooltip"), for the top bar: the newest epic or legendary
@@ -49,12 +50,10 @@ export async function GET() {
 // The item's id from the addon loot of runs around the time it dropped
 async function idFromRuns(name: string, at: string): Promise<number | null> {
   const t = Date.parse(at);
-  const { data } = await supabase
-    .from("instance_runs")
-    .select("addon:data->addon")
-    .lte("started_at", new Date(t + 3600_000).toISOString())
-    .gte("ended_at", new Date(t - 3600_000).toISOString())
-    .limit(10);
+  // From the in-memory copy of every run (lib/runCache: egress)
+  const data = (
+    await cachedRuns((r) => Date.parse(r.started_at) <= t + 3600_000 && Date.parse(r.ended_at) >= t - 3600_000, 10)
+  ).map((r) => ({ addon: (r.data?.addon ?? null) as Record<string, { got?: { id?: number; item?: string }[] }> | null }));
   for (const r of (data ?? []) as { addon: Record<string, { got?: { id?: number; item?: string }[] }> | null }[]) {
     for (const s of Object.values(r.addon ?? {})) {
       const hit = (s.got ?? []).find((g) => g.item === name && g.id);

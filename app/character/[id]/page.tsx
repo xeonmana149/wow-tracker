@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import { cachedRuns } from "../../../lib/runCache";
 import { RACE_FACTION } from "../../../lib/options";
 import { pointsForLevel } from "../../../lib/talents";
 import { LEGACY_CAP } from "../../../lib/legacy";
@@ -126,12 +127,7 @@ export default async function CharacterPage({
 
   // Dungeon and raid runs from the combat log (sql/instance-runs.sql). Before
   // that table exists the query just errors and the card shows its hint.
-  const { data: runRows } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .eq("character_id", id)
-    .order("started_at", { ascending: false })
-    .limit(20);
+  const runRows = await cachedRuns((r) => r.character_id === id, 20); // lib/runCache (egress)
 
   const { data: prebisRows } = await supabase
     .from("character_prebis")

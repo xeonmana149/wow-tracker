@@ -2,6 +2,7 @@ import LocalTime from "../LocalTime";
 import KindTabs from "./KindTabs";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { cachedRuns } from "../../lib/runCache";
 import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, placeZones, RUN_CLASS_COLORS, type RunRow } from "../../lib/runs";
 import { identify, type PlayerIdentity } from "../../lib/runClass";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
@@ -53,25 +54,16 @@ export default async function PerformancePage({
   const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
   const metric = sp.metric === "hps" ? "hps" : "dps";
   const tabLink = (t: Tab, place?: string) => `/runs?tab=${t}${place ? `&instance=${encodeURIComponent(place)}` : ""}`;
-  let query = supabase
-    .from("instance_runs")
-    .select(
-      "id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data, characters(name, class)"
-    )
-    .order("started_at", { ascending: false })
-    .limit(600);
-  if (instance) query = query.in("instance", placeZones(instance));
-  const { data } = await query;
+  // From the in-memory copy of every run (lib/runCache: egress)
+  const inPlace = instance ? new Set(placeZones(instance)) : null;
+  const data = await cachedRuns((r) => !inPlace || inPlace.has(r.instance), 600);
   // Raid or dungeon by place (lib/runs.ts isRaid), not the stored kind
   // and the same run logged by several of us counted once (mergeSameRuns)
   const runs = mergeSameRuns(joinSplitRuns((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid"))).slice(0, 400);
 
   // Every place with runs, for the filter (from an unfiltered count)
   // (the same run logged by several of us counted once)
-  const { data: placeRows } = await supabase
-    .from("instance_runs")
-    .select("id, character_id, instance, kind, started_at, ended_at, duration_s, bosses_killed, group:data->group")
-    .limit(3000);
+  const placeRows = (await cachedRuns(undefined, 3000)).map((r) => ({ ...r, group: (r.data as RunRow["data"] | null)?.group }));
   const placeCounts = new Map<string, number>();
   const placeRuns = ((placeRows ?? []) as unknown as (RunRow & { group: RunRow["data"]["group"] })[]).map((r) => ({ ...r, data: { group: r.group ?? [] } as RunRow["data"] }));
   for (const r of mergeSameRuns(joinSplitRuns(placeRuns).filter((x) => isRaid(x) === (kind === "raid")))) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);

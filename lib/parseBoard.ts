@@ -5,6 +5,7 @@
 // someone also uploaded there ("the parses here should be the wow forever
 // logs and not our own").
 import { supabase } from "./supabase";
+import { cachedRuns } from "./runCache";
 import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
 
@@ -24,12 +25,7 @@ export async function loadBestParses(): Promise<{
   best: BestParse[];
   byName: Map<string, { id: string; name: string; class: string | null }>;
 }> {
-  const { data } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .gt("bosses_killed", 0)
-    .order("started_at", { ascending: false })
-    .limit(300);
+  const data = await cachedRuns((r) => r.bosses_killed > 0, 300); // lib/runCache (egress)
   // Raids only (2026-12-03): dungeons have no parses
   const runs = joinSplitRuns((data ?? []) as RunRow[]).filter((r) => isRaid(r));
 

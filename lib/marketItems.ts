@@ -36,15 +36,27 @@ type InfoFile = { v: 1; items: Record<string, ItemInfo>; miss: Record<string, nu
 // Entries worth asking Blizzard about again now and then.
 const incomplete = (i: ItemInfo | undefined) => !!i && (!vendorTrusted(i) || !i[5]);
 
-let mem: { file: InfoFile; at: number } | null = null;
-const MEM_TTL = 10 * 60 * 1000;
+// Egress (2026-12-18, Supabase free plan over its 5 GB): the 0.6 MB file was
+// downloaded ~250 times a day - every 10 minutes per server copy, plus on
+// every name top-up. A tiny version file now says when it last changed, and
+// it's only downloaded again when that moves.
+const VER_FILE = "item-info-ver.json";
+const VER_CHECK = 60 * 1000;
+const MEM_MAX = 6 * 3600 * 1000; // re-read now and then even if no version file
+let mem: { file: InfoFile; ver: number; at: number; checked: number } | null = null;
 
-export async function loadItemInfo(): Promise<InfoFile> {
-  if (mem && Date.now() - mem.at < MEM_TTL) return mem.file;
+export async function loadItemInfo(fresh = false): Promise<InfoFile> {
+  const now = Date.now();
+  if (mem && !fresh && now - mem.checked < VER_CHECK) return mem.file;
+  const ver = (await getJson<{ v: number }>(VER_FILE))?.v ?? 0;
+  if (mem && ver && mem.ver === ver && now - mem.at < MEM_MAX) {
+    mem.checked = now;
+    return mem.file;
+  }
   const file = (await getJson<InfoFile>(FILE)) ?? { v: 1, items: {}, miss: {} };
   file.items ??= {};
   file.miss ??= {};
-  mem = { file, at: Date.now() };
+  mem = { file, ver, at: now, checked: now };
   return file;
 }
 
@@ -151,13 +163,15 @@ export async function topUpItemInfo(ids: number[], limit = 150, concurrency = 8)
   // Apply our answers to the newest copy of the file, not the (possibly
   // minutes old) one this server instance had cached, so two servers topping
   // up at once don't undo each other's work.
-  const latest = (await getJson<InfoFile>(FILE)) ?? file;
+  const latest = await loadItemInfo(true);
   latest.items ??= {};
   latest.miss ??= {};
   const latestChk = (latest.chk ??= {});
   const added = applyResults(latest, latestChk, results, fromTable, now);
   await putJson(FILE, latest);
-  mem = { file: latest, at: Date.now() };
+  const ver = Date.now();
+  await putJson(VER_FILE, { v: ver });
+  mem = { file: latest, ver, at: ver, checked: ver };
   return added;
 }
 

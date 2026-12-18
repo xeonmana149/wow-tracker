@@ -4,6 +4,7 @@ import Link from "next/link";
 import RowLink from "../../../runs/RowLink";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
+import { cachedRuns } from "../../../../lib/runCache";
 import { formatAmount, formatDuration, isRaid, joinSplitRuns, mergeSameRuns, placeName, type RunRow } from "../../../../lib/runs";
 import { companions } from "../../../../lib/runRecords";
 import { characterDamage } from "../../../../lib/charPerformance";
@@ -145,11 +146,7 @@ export default async function PerformancePage({
 
   // Every run from everyone's uploads; this character's are the ones they
   // were in (they can be in a run someone else logged)
-  const { data: allRows } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .order("started_at", { ascending: false })
-    .limit(1000);
+  const allRows = await cachedRuns(undefined, 1000); // lib/runCache (egress)
   const all = (allRows ?? []) as RunRow[];
   const me = character.name.toLowerCase();
   // The same run logged by several of us counts once, their own copy first

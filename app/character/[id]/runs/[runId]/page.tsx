@@ -2,6 +2,7 @@ import LocalTime from "../../../../LocalTime";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
+import { cachedRuns } from "../../../../../lib/runCache";
 import {
   environmentDeath,
   isRaid,
@@ -358,22 +359,18 @@ export default async function RunPage({
 }) {
   const { id, runId } = await params;
   const { pull: pullParam } = await searchParams;
-  const { data } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .eq("id", runId)
-    .eq("character_id", id)
-    .maybeSingle();
+  // From the in-memory copy of every run (lib/runCache: egress)
+  const data = (await cachedRuns((r) => r.id === runId && r.character_id === id, 1))[0] ?? null;
   if (!data) notFound();
   // A run cut into back-to-back pieces is shown whole (joinSplitRuns)
   const near = new Date(Date.parse((data as RunRow).started_at) - 6 * 3600_000).toISOString();
   const later = new Date(Date.parse((data as RunRow).started_at) + 6 * 3600_000).toISOString();
-  const { data: pieceRows } = await supabase
-    .from("instance_runs")
-    .select("id, run_key, character_id, instance, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, data")
-    .eq("character_id", id)
-    .gte("started_at", near)
-    .lte("started_at", later);
+  const nearT = Date.parse(near);
+  const laterT = Date.parse(later);
+  const pieceRows = await cachedRuns((r) => {
+    const t = Date.parse(r.started_at);
+    return r.character_id === id && t >= nearT && t <= laterT;
+  });
   const run: RunRow = joinSplitRuns((pieceRows ?? [data]) as RunRow[]).find((r) => r.parts.includes(runId)) ?? (data as RunRow);
   const { data: owner } = await supabase.from("characters").select("id, name").eq("id", id).single();
 
@@ -458,12 +455,8 @@ export default async function RunPage({
   const split = timeSplit(run);
 
   // Records at this place, to mark the ones this run holds
-  const { data: placeRows } = await supabase
-    .from("instance_runs")
-    .select("id, character_id, instance, started_at, ended_at, duration_s, kills, deaths, group_size, bosses_killed, data")
-    .in("instance", [...new Set([...placeZones(run.instance), (data as RunRow).instance])])
-    .order("started_at", { ascending: false })
-    .limit(500);
+  const samePlace = new Set([...placeZones(run.instance), (data as unknown as RunRow).instance]);
+  const placeRows = await cachedRuns((r) => samePlace.has(r.instance), 500);
   const placeRuns = mergeSameRuns(joinSplitRuns((placeRows ?? []) as unknown as RunRow[]));
   // The top-DPS record counts our characters only
   const { data: ours } = await supabase.from("characters").select("name");

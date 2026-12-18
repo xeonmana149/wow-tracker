@@ -158,8 +158,11 @@ async function nameSome(house: number): Promise<number> {
   }
 }
 
-export async function readRates(house: number): Promise<HouseRates | null> {
-  return getJson<HouseRates>(`rates-${house}.json`);
+// Kept in memory per snapshot like the website files below (egress,
+// 2026-12-18: every tray's /api/market call downloaded this 0.27 MB file,
+// ~240 times a day). Declared as a function so it can use cachedRead below.
+export function readRates(house: number): Promise<HouseRates | null> {
+  return cachedRead(ratesCache, house, `rates-${house}.json`, getJson);
 }
 
 // ---------------------------------------------------------------------
@@ -168,11 +171,17 @@ export async function readRates(house: number): Promise<HouseRates | null> {
 // ---------------------------------------------------------------------
 
 type Cached<T> = { snapT: number; value: T; checkedAt: number };
+const ratesCache = new Map<number, Cached<HouseRates>>();
 const siteCache = new Map<number, Cached<SiteData>>();
 const ladderCache = new Map<number, Cached<Ladder>>();
 const META_TTL = 60 * 1000;
 
-async function cachedRead<T>(cache: Map<number, Cached<T>>, house: number, file: string): Promise<T | null> {
+async function cachedRead<T>(
+  cache: Map<number, Cached<T>>,
+  house: number,
+  file: string,
+  read: <U>(name: string) => Promise<U | null> = getGzJson
+): Promise<T | null> {
   const hit = cache.get(house);
   if (hit && Date.now() - hit.checkedAt < META_TTL) return hit.value;
   const meta = await getJson<Meta>(`meta-${house}.json`);
@@ -181,7 +190,7 @@ async function cachedRead<T>(cache: Map<number, Cached<T>>, house: number, file:
     hit.checkedAt = Date.now();
     return hit.value;
   }
-  const value = await getGzJson<T>(file);
+  const value = await read<T>(file);
   if (!value) return hit?.value ?? null;
   cache.set(house, { snapT, value, checkedAt: Date.now() });
   return value;
