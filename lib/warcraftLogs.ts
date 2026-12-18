@@ -1,21 +1,25 @@
+import { unstable_cache } from "next/cache";
+
 // Server only (reads WCL_CLIENT_ID / WCL_CLIENT_SECRET). Raid rankings from
 // Warcraft Logs Forever (2026-12-03, "I want to use this one for all the
 // parse and info ... leave parses out of dungeons and only keep it to
 // raids"), for the Performance pages.
 //
-// Forever is on the main API (www.warcraftlogs.com/api/v2; there is no
-// forever. API host). Its ranked zones are the raids; the "Dungeons" zone
+// Forever's data is on its own host (forever.warcraftlogs.com/api/v2). The
+// main www. API still lists Forever reports but with no ranked players and
+// can't find Forever characters (2026-12-18, a Barrow Deeps parse that
+// Warcraft Logs showed never reached the site). Its ranked zones are the raids; the "Dungeons" zone
 // lists every dungeon but has no character rankings. Rankings only exist
 // for kills someone uploaded, and on 2026-12-03 no Forever raid had any yet.
 //
-// Looking a Forever character up by name and server returns nothing (their
-// names have spaces and the servers are rulesets), but by id works. So ids
-// come from the characters ranked in recent raid reports, which is everyone
-// who can have a ranking.
+// Characters are looked up by name and server: the server is the ruleset
+// ("pvp" or "pve", region us), as in Warcraft Logs' own character links.
 
 export const WCL_URL = "https://forever.warcraftlogs.com";
-const API = "https://www.warcraftlogs.com/api/v2/client";
-const TOKEN = "https://www.warcraftlogs.com/oauth/token";
+export const WCL_API = `${WCL_URL}/api/v2/client`;
+export const WCL_TOKEN = `${WCL_URL}/oauth/token`;
+const API = WCL_API;
+const TOKEN = WCL_TOKEN;
 // 3 hours: rankings spend Warcraft Logs database points (~300 an hour)
 const TTL = 3 * 3600;
 
@@ -57,44 +61,31 @@ async function getToken(): Promise<string | null> {
   }
 }
 
-async function gql<T>(query: string): Promise<T | null> {
+// Throws when the answer can't be used, so a failed one is never cached:
+// rankings spend Warcraft Logs' "database points", and when they run out
+// every field comes back empty with "no database points remaining" (seen
+// 2026-12-18 - the character page then showed 0 kills). A field-level error
+// for one zone (Forever's spare raid ids now answer "Unable to load rankings
+// data for this zone") doesn't spoil the rest.
+async function gql<T>(query: string): Promise<T> {
   const t = await getToken();
-  if (!t) return null;
-  try {
-    const res = await fetch(API, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
-      next: { revalidate: TTL },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { data?: T };
-    return j.data ?? null;
-  } catch {
-    return null;
-  }
+  if (!t) throw new Error("Warcraft Logs: no token");
+  const res = await fetch(API, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
+  const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  const fatal = (j.errors ?? []).find((e) => /points|rate|throttl|auth/i.test(e.message));
+  if (fatal || !j.data) throw new Error(`Warcraft Logs: ${fatal?.message ?? j.errors?.[0]?.message ?? "no data"}`);
+  return j.data;
 }
 
 export function wclConfigured() {
   return !!process.env.WCL_CLIENT_ID && !!process.env.WCL_CLIENT_SECRET;
-}
-
-// Lower-cased name -> Warcraft Logs character id, from the ranked players
-// in the latest reports of each raid
-async function rankedIds(): Promise<Map<string, number> | null> {
-  const fields = RAID_ZONES.flatMap(zoneIds)
-    .map((id) => `z${id}: reports(zoneID: ${id}, limit: 100) { data { rankedCharacters { id name } } }`)
-    .join(" ");
-  const data = await gql<{ reportData: Record<string, { data: { rankedCharacters: { id: number; name: string }[] | null }[] }> }>(
-    `{ reportData { ${fields} } }`
-  );
-  if (!data) return null;
-  const out = new Map<string, number>();
-  for (const z of Object.values(data.reportData ?? {})) {
-    for (const r of z?.data ?? []) for (const c of r.rankedCharacters ?? []) out.set(c.name.toLowerCase(), c.id);
-  }
-  return out;
 }
 
 export type WclBossRank = {
@@ -166,31 +157,58 @@ function readZone(zoneId: number, zone: string, metric: "dps" | "hps", r: RawRan
   };
 }
 
-const alias = (i: number) => `c${i}`;
 const zoneFields = (metric: string) =>
   RAID_ZONES.flatMap(zoneIds).map((id) => `z${id}: zoneRankings(zoneID: ${id}, metric: ${metric})`).join(" ");
 
+// Warcraft Logs' server slug for a ruleset ("PVP" -> "pvp"); both when unknown
+function serverSlugs(ruleset: string | null | undefined): string[] {
+  const r = String(ruleset ?? "").toLowerCase();
+  return r === "pvp" || r === "pve" ? [r] : ["pvp", "pve"];
+}
+const gqlString = (v: string) => JSON.stringify(v);
+
+type RawChar = ({ id: number; name: string } & Record<string, RawRanks>) | null;
+
+// One character on one server, cached (3 hours); a failed ask throws, so it
+// isn't kept and the last good answer is served meanwhile
+const charRanks = unstable_cache(
+  async (name: string, slug: string, metric: string): Promise<RawChar> => {
+    const data = await gql<{ characterData: { c: RawChar } }>(
+      `{ characterData { c: character(name: ${gqlString(name)}, serverSlug: "${slug}", serverRegion: "us") { id name ${zoneFields(metric)} } } }`
+    );
+    return data.characterData?.c ?? null;
+  },
+  ["wcl-char-ranks"],
+  { revalidate: TTL }
+);
+
 // Raid rankings for many characters. Returns a map by lower-cased name;
 // characters with no ranked raid kill on Warcraft Logs are left out. Null
-// when the API isn't set up or can't be reached.
+// when the API isn't set up or nothing could be read.
 export async function wclRankings(
-  chars: { name: string }[],
+  chars: { name: string; ruleset?: string | null }[],
   metric: "dps" | "hps" = "dps"
 ): Promise<Map<string, WclCharacter> | null> {
-  const ids = await rankedIds();
-  if (!ids) return null;
-  const found = chars.map((c) => ({ name: c.name, id: ids.get(c.name.toLowerCase()) })).filter((c) => c.id).slice(0, 40);
   const out = new Map<string, WclCharacter>();
-  if (!found.length) return out;
-  const parts = found.map((c, i) => `${alias(i)}: character(id: ${c.id}) { id name ${zoneFields(metric)} }`);
-  const data = await gql<{ characterData: Record<string, ({ id: number; name: string } & Record<string, RawRanks>) | null> }>(
-    `{ characterData { ${parts.join(" ")} } }`
+  const asks = chars
+    .slice(0, 60)
+    .flatMap((c) => serverSlugs(c.ruleset).map((slug) => ({ name: c.name, slug })));
+  if (!asks.length) return out;
+  let failed = 0;
+  const answers = await Promise.all(
+    asks.map((a) =>
+      charRanks(a.name, a.slug, metric).catch((e) => {
+        failed += 1;
+        console.error(String(e));
+        return null;
+      })
+    )
   );
-  if (!data) return null;
-  found.forEach((c, i) => {
-    const raw = data.characterData?.[alias(i)];
+  if (failed === asks.length) return null;
+  asks.forEach((a, i) => {
+    const raw = answers[i];
     if (!raw) return;
-    out.set(c.name.toLowerCase(), {
+    const char: WclCharacter = {
       id: raw.id,
       name: raw.name,
       url: `${WCL_URL}/character/id/${raw.id}`,
@@ -198,9 +216,13 @@ export async function wclRankings(
       zones: RAID_ZONES.map((z) =>
         zoneIds(z)
           .map((id) => readZone(z.id, z.name, metric, raw[`z${id}`]))
-          .reduce((a, b) => (b.kills > a.kills ? b : a))
+          .reduce((b, c) => (c.kills > b.kills ? c : b))
       ),
-    });
+    };
+    const key = a.name.toLowerCase();
+    const kills = (w: WclCharacter) => w.zones.reduce((n, z) => n + z.kills, 0);
+    const had = out.get(key);
+    if (!had || kills(char) > kills(had)) out.set(key, char);
   });
   return out;
 }

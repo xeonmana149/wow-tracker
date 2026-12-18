@@ -21,11 +21,12 @@
 // that is.
 
 import { unstable_cache } from "next/cache";
-import { RAID_ZONES, WCL_URL } from "./warcraftLogs";
+import { RAID_ZONES, WCL_API, WCL_TOKEN, WCL_URL } from "./warcraftLogs";
 import { userAccess, userGql } from "./wclUser";
 
-const API = "https://www.warcraftlogs.com/api/v2/client";
-const TOKEN = "https://www.warcraftlogs.com/oauth/token";
+// Forever's own API host (see lib/warcraftLogs)
+const API = WCL_API;
+const TOKEN = WCL_TOKEN;
 // Rankings spend Warcraft Logs' database points, which ran out at ~300
 // spent in an hour (twice, 2026-12-10), so answers are kept 3 hours
 const TTL = 3 * 3600;

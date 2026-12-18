@@ -12,7 +12,8 @@ import { supabaseAdmin } from "./supabaseAdmin";
 
 const AUTHORIZE = "https://www.warcraftlogs.com/oauth/authorize";
 const TOKEN = "https://www.warcraftlogs.com/oauth/token";
-export const USER_API = "https://www.warcraftlogs.com/api/v2/user";
+// Forever's reports are on its own host; a login from www. works there (2026-12-18)
+export const USER_API = "https://forever.warcraftlogs.com/api/v2/user";
 
 const secret = () => process.env.WCL_CLIENT_SECRET ?? "";
 const basic = () => `Basic ${Buffer.from(`${process.env.WCL_CLIENT_ID}:${process.env.WCL_CLIENT_SECRET}`).toString("base64")}`;

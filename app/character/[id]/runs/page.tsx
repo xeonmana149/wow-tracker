@@ -40,9 +40,9 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
   );
 }
 
-async function WclPanel({ name, base, zoneId, metric }: { name: string; base: string; zoneId: number; metric: "dps" | "hps" }) {
+async function WclPanel({ name, ruleset, base, zoneId, metric }: { name: string; ruleset: string | null; base: string; zoneId: number; metric: "dps" | "hps" }) {
   const zone = RAID_ZONES.find((z) => z.id === zoneId) ?? RAID_ZONES[0];
-  const ranks = wclConfigured() ? await wclRankings([{ name }], metric) : null;
+  const ranks = wclConfigured() ? await wclRankings([{ name, ruleset }], metric) : null;
   const w = ranks?.get(name.toLowerCase());
   const z = w?.zones.find((x) => x.zoneId === zone.id);
   const pill = (on: boolean) =>
@@ -140,7 +140,7 @@ export default async function PerformancePage({
   const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
   const metric = sp.metric === "hps" ? "hps" : "dps";
 
-  const { data: character } = await supabase.from("characters").select("id, name, class").eq("id", id).single();
+  const { data: character } = await supabase.from("characters").select("id, name, class, ruleset").eq("id", id).single();
   if (!character) notFound();
 
   // Every run from everyone's uploads; this character's are the ones they
@@ -190,7 +190,7 @@ export default async function PerformancePage({
 
       <KindTabs tab={tab} href={(t) => `/character/${id}/runs?tab=${t}`} counts={counts} />
 
-      {tab === "raids" && <WclPanel name={character.name} base={base} zoneId={zoneId} metric={metric} />}
+      {tab === "raids" && <WclPanel name={character.name} ruleset={character.ruleset ?? null} base={base} zoneId={zoneId} metric={metric} />}
 
       {places.length > 1 ? (
         <div className="mt-4 flex flex-wrap gap-1 text-xs">

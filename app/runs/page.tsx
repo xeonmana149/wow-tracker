@@ -218,7 +218,7 @@ export default async function PerformancePage({
       ) : (
         <ol className="mt-3 flex flex-col gap-1">
           {rows.map((b, i) => (
-            <li key={b.name}>
+            <li key={`${b.name}-${i}`}>
               <Link
                 href={runLink(b.run)}
                 className="flex items-center justify-between gap-2 rounded bg-neutral-900/40 px-2 py-1.5 text-sm hover:bg-neutral-700/50"
