@@ -669,8 +669,19 @@ export async function applyImport(
       });
     }
 
+    // Level badges carry the time the level was really reached (2026-12-18,
+    // "I got the level cap achievement ages after I actually hit level
+    // 60"): the addon's note for that level when it has one, else now.
+    const levelReachedAt = (lvl: number): string | undefined => {
+      const t = parsed.levelTimes?.[String(lvl)]?.t;
+      if (isFirstSync || typeof t !== "number" || t <= 0) return undefined;
+      const ms = t * 1000;
+      return ms <= Date.now() + 60 * 60 * 1000 ? new Date(ms).toISOString() : undefined;
+    };
+
     if (parsed.basic.level >= MAX_CHARACTER_LEVEL) {
-      const earned = await awardAchievement(supabase, characterId, "max_level");
+      const capAt = levelReachedAt(MAX_CHARACTER_LEVEL);
+      const earned = await awardAchievement(supabase, characterId, "max_level", capAt);
       if (earned) {
         events.push({
           character_id: characterId,
@@ -679,6 +690,7 @@ export async function applyImport(
           achievement_kind: "max_level",
           achievement_tier: null,
           message: ACHIEVEMENT_MESSAGE.max_level(before.name),
+          ...(capAt ? { created_at: capAt } : {}),
         });
       }
     }
@@ -694,7 +706,8 @@ export async function applyImport(
     // correctly awards every one crossed, not just the highest.
     for (const milestone of LEVEL_MILESTONES) {
       if ((before.level < milestone.level || isFirstSync) && parsed.basic.level >= milestone.level) {
-        const milestoneEarned = await awardAchievement(supabase, characterId, milestone.kind);
+        const milestoneAt = levelReachedAt(milestone.level);
+        const milestoneEarned = await awardAchievement(supabase, characterId, milestone.kind, milestoneAt);
         if (milestoneEarned) {
           events.push({
             character_id: characterId,
@@ -703,6 +716,7 @@ export async function applyImport(
             achievement_kind: milestone.kind,
             achievement_tier: null,
             message: ACHIEVEMENT_MESSAGE[milestone.kind](before.name),
+            ...(milestoneAt ? { created_at: milestoneAt } : {}),
           });
         }
       }
@@ -1664,6 +1678,53 @@ export async function applyImport(
     };
     const dated = realLegacyAchievements.filter((a) => a.completed && gameDateToTimestamp(a.completedDate));
     const undated = realLegacyAchievements.filter((a) => !dated.includes(a));
+
+    // Class level challenges ("Reach level 60 for the first time on a
+    // Paladin") happen the moment that level is reached (2026-12-18, "all 3
+    // should be same time"). The game only gives a date, so these take the
+    // exact time of that class's first "reached level N" on this account
+    // when it falls within a day and a half of the game's date.
+    const exactLegacyTime = new Map<number, string>();
+    try {
+      const classLevel = (a: (typeof dated)[number]) => {
+        const m = (a.description ?? "").match(/^Reach level (\d+) for the first time on an? ([A-Za-z]+)\.?$/i);
+        return m && m[2].toLowerCase() === (a.category ?? "").toLowerCase()
+          ? { level: Number(m[1]), cls: m[2].toLowerCase() }
+          : null;
+      };
+      const wanted = dated.filter((a) => classLevel(a));
+      if (wanted.length > 0) {
+        const { data: accountChars } = await supabase
+          .from("characters")
+          .select("id, class")
+          .eq("user_id", before.user_id);
+        const classOf = new Map((accountChars ?? []).map((c) => [c.id as string, String(c.class ?? "").toLowerCase()]));
+        const { data: levelRows } = await supabase
+          .from("activity_log")
+          .select("character_id, label, created_at")
+          .eq("kind", "level_up")
+          .in("character_id", [...classOf.keys()]);
+        const thisClass = String(parsed.basic?.class ?? classOf.get(characterId) ?? "").toLowerCase();
+        for (const a of wanted) {
+          const { level, cls } = classLevel(a)!;
+          const day = Date.parse(gameDateToTimestamp(a.completedDate)!);
+          const times: number[] = [];
+          const own = parsed.levelTimes?.[String(level)]?.t;
+          if (thisClass === cls && typeof own === "number" && own > 0) times.push(own * 1000);
+          const label = new RegExp(`reached level ${level}(?!\\d)`);
+          for (const r of levelRows ?? []) {
+            if (classOf.get(r.character_id as string) === cls && label.test(String(r.label))) {
+              times.push(Date.parse(String(r.created_at)));
+            }
+          }
+          const near = times.filter((t) => Number.isFinite(t) && Math.abs(t - day) <= 36 * 60 * 60 * 1000);
+          if (near.length > 0) exactLegacyTime.set(a.id, new Date(Math.min(...near)).toISOString());
+        }
+      }
+    } catch {
+      // ignored on purpose - the game's date is used instead
+    }
+    const legacyWhen = (a: (typeof dated)[number]) => exactLegacyTime.get(a.id) ?? gameDateToTimestamp(a.completedDate);
     for (const [group, withDate] of [
       [dated, true],
       [undated, false],
@@ -1671,7 +1732,7 @@ export async function applyImport(
       if (group.length === 0) continue;
       const rows = group.map((a) => ({
         ...completionRow(a),
-        ...(withDate ? { completed_at: gameDateToTimestamp(a.completedDate) } : {}),
+        ...(withDate ? { completed_at: legacyWhen(a) } : {}),
       }));
       const { error: completionError } = await supabase
         .from("account_legacy_achievements")
@@ -1683,9 +1744,14 @@ export async function applyImport(
     // were stamped with whatever sync first noticed them - move those
     // entries back to the day they really happened, the first time a date
     // turns up for them. Best-effort, never blocks the sync.
+    // Also when a class level challenge's exact time turns up later (its
+    // level-up synced after the challenge did).
+    const previousAt = new Map(previousRows.map((r) => [r.achievement_id, r.completed_at]));
     for (const a of dated) {
-      if (!previouslyCompleted.has(a.id) || previouslyDated.has(a.id)) continue;
-      const when = gameDateToTimestamp(a.completedDate)!;
+      if (!previouslyCompleted.has(a.id)) continue;
+      const when = legacyWhen(a)!;
+      const prevAt = previousAt.get(a.id);
+      if (previouslyDated.has(a.id) && !(exactLegacyTime.has(a.id) && prevAt && Date.parse(prevAt) !== Date.parse(when))) continue;
       const label = `Completed Legacy Challenge: ${a.name}`;
       try {
         await supabase
@@ -1726,7 +1792,7 @@ export async function applyImport(
         kind: "legacy_completed",
         message: `Completed Legacy Challenge: ${achievement.name}`,
         // The real day it was done, when the addon reports it (1.9.2+)
-        created_at: gameDateToTimestamp(achievement.completedDate) ?? undefined,
+        created_at: (achievement.completed ? legacyWhen(achievement) : gameDateToTimestamp(achievement.completedDate)) ?? undefined,
       });
     }
   }
