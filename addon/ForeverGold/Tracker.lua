@@ -33,6 +33,7 @@ local function blank()
         guid = ns.charKey,
         started = time(),
         secs = 0,
+        act = 0,
         kills = 0,
         mobs = {},
         loot = loot,
@@ -102,6 +103,79 @@ function ns.TrackerSeconds()
 end
 
 ----------------------------------------------------------------------
+-- Farming time (1.12.18): the clock that gold an hour is worked out on
+-- only runs while you're actually farming. It stops IDLE seconds after
+-- your last kill, loot, gather or coin, and never runs in a city or inn
+-- (resting), so breaks, the Auction House and flying home don't count.
+-- secs above is still the whole trip, breaks included.
+----------------------------------------------------------------------
+
+local IDLE = 180
+ns.FARM_IDLE = IDLE
+local lastAct = 0 -- GetTime() of the last kill, loot, gather or coin
+
+function ns.TrackerActivity()
+    lastAct = GetTime()
+end
+
+-- Farming time from a minute-by-minute line { {secs, made}, ... }, for
+-- trips from before the live clock: each stretch where gold came in
+-- counts, plus up to IDLE seconds after it.
+function ns.FarmActiveFromTimeline(tl)
+    if type(tl) ~= "table" or #tl < 2 then
+        return nil
+    end
+    local act, grace = 0, 0
+    for i = 2, #tl do
+        local dt = max(0, (tl[i][1] or 0) - (tl[i - 1][1] or 0))
+        if (tl[i][2] or 0) > (tl[i - 1][2] or 0) then
+            act, grace = act + dt, IDLE
+        elseif grace > 0 then
+            local use = min(dt, grace)
+            act, grace = act + use, grace - use
+        end
+    end
+    return act
+end
+
+-- Farming time of a saved trip (older ones from their line, or the whole trip).
+function ns.FarmSessionActive(e)
+    if not e then
+        return 0
+    end
+    local a = e.act or ns.FarmActiveFromTimeline(e.tl)
+    if not a or a <= 0 then
+        a = e.secs or 0
+    end
+    return max(1, min(a, e.secs or a))
+end
+
+function ns.TrackerActiveSeconds()
+    local t = T()
+    if not t then
+        return 0
+    end
+    if t.act == nil then
+        -- A trip started before 1.12.18: start from its line.
+        t.act = ns.FarmActiveFromTimeline(t.tl) or 0
+    end
+    return floor(t.act)
+end
+
+local function accrue(dt)
+    local t = T()
+    if not t or not t.runAt or dt <= 0 then
+        return
+    end
+    if t.act == nil then
+        ns.TrackerActiveSeconds()
+    end
+    if GetTime() - lastAct <= IDLE and not ns.try(IsResting) then
+        t.act = t.act + dt
+    end
+end
+
+----------------------------------------------------------------------
 -- Controls
 ----------------------------------------------------------------------
 
@@ -119,6 +193,7 @@ function ns.TrackerStart()
     end
     t.runAt = t.runAt or time()
     t.autoPaused = nil
+    ns.TrackerActivity()
     lastMoney = ns.try(GetMoney) or lastMoney
     ns.Fire("SESSION")
 end
@@ -152,6 +227,8 @@ function ns.TrackerReset()
     local fresh = blank()
     if wasRunning then
         fresh.runAt = time()
+        fresh.act = 0
+        ns.TrackerActivity()
     end
     ns.db.track[ns.charKey] = wasRunning and fresh or nil
     lastMoney = ns.try(GetMoney) or lastMoney
@@ -200,7 +277,10 @@ function ns.TrackerSummary()
     table.sort(s.items, function(a, b) return a.v > b.v end)
     s.lootValue = lootValue
     s.made = lootValue + s.coin
-    s.perHour = s.secs > 60 and s.made / s.secs * 3600 or nil
+    -- Per hour of farming time, not of the whole trip (see TrackerActivity).
+    s.active = min(s.secs, ns.TrackerActiveSeconds())
+    s.perHour = s.active > 60 and s.made / s.active * 3600 or nil
+    s.perHourAll = s.secs > 60 and s.made / s.secs * 3600 or nil
     -- Vendor everything, or auction it (vendoring only what has no
     -- auction price); coin counts in both. And where it all came from.
     local c = ns.Char()
@@ -225,8 +305,8 @@ function ns.TrackerSummary()
         end
     end
     s.vendorTotal, s.auctionTotal, s.from = vend, auct, from
-    s.vendorPerHour = s.secs > 60 and vend / s.secs * 3600 or nil
-    s.auctionPerHour = s.secs > 60 and auct / s.secs * 3600 or nil
+    s.vendorPerHour = s.active > 60 and vend / s.active * 3600 or nil
+    s.auctionPerHour = s.active > 60 and auct / s.active * 3600 or nil
     s.inc, s.out = t.inc, t.out
     s.cashIn = (t.inc.ah or 0) + (t.inc.vendor or 0) + (t.inc.mail or 0) + (t.inc.other or 0) + s.coin
     s.cashOut = (t.out.ah or 0) + (t.out.vendor or 0) + (t.out.other or 0)
@@ -398,12 +478,19 @@ local function bookMinute(force)
     end
     -- What's new since the last booking.
     local booked = t.booked or { secs = 0, made = 0, kills = 0, from = {} }
+    -- (a trip booked before 1.12.18 has no act yet: its farming time so far counts from here on)
+    booked.act = booked.act or s.active
     local ds, dv, dk = max(0, secs - booked.secs), max(0, made - booked.made), max(0, s.kills - booked.kills)
+    local da = max(0, s.active - booked.act)
     if ds > 0 or dv > 0 or dk > 0 then
         ns.db.farmDays = ns.db.farmDays or {}
         local key = dayKey()
         local d = ns.db.farmDays[key] or { s = 0, v = 0, k = 0 }
         d.s, d.v, d.k = d.s + ds, d.v + dv, (d.k or 0) + dk
+        if d.a or da > 0 then
+            -- Farming time; days from before 1.12.18 have none and fall back to d.s.
+            d.a = (d.a or 0) + da
+        end
         ns.db.farmDays[key] = d
         ns.db.farmFrom = ns.db.farmFrom or {}
         local from = {}
@@ -413,7 +500,7 @@ local function bookMinute(force)
             local add = max(0, now - (booked.from[k] or 0))
             ns.db.farmFrom[k] = (ns.db.farmFrom[k] or 0) + add
         end
-        t.booked = { secs = secs, made = made, kills = s.kills, from = from }
+        t.booked = { secs = secs, made = made, kills = s.kills, from = from, act = s.active }
     end
     -- Only the last DAY_KEEP days are kept.
     local cutoff = dayKey(time() - DAY_KEEP * 86400)
@@ -521,7 +608,7 @@ function ns.StopSession()
         end
         local started = T().started or time()
         table.insert(ns.db.sessions, 1, { id = started .. ":" .. ns.charKey, t = started, ended = time(),
-            secs = max(1, s.secs), v = floor(s.made),
+            secs = max(1, s.secs), act = max(1, s.active), v = floor(s.made),
             zone = ns.try(GetRealZoneText) or s.zone, top = top, who = ns.Char().name, kills = s.kills,
             cash = floor(s.net), coin = floor(s.coin), vend = floor(s.vendorTotal), auct = floor(s.auctionTotal),
             from = from, tl = tl, mobs = mobs, items = items })
@@ -530,7 +617,7 @@ function ns.StopSession()
         end
     end
     ns.db.track[ns.charKey] = nil
-    ns.Print("trip saved: " .. ns.Money(s.made) .. " in " .. ns.Duration(max(1, s.secs))
+    ns.Print("trip saved: " .. ns.Money(s.made) .. " in " .. ns.Duration(max(1, s.active)) .. " of farming"
         .. (s.perHour and (" - that's " .. ns.Money(s.perHour) .. " per hour") or "") .. ", " .. s.kills .. " kills.")
     ns.Fire("SESSION")
 end
@@ -641,6 +728,7 @@ local function addKill(guid, name, level)
         name = nameOf(guid)
     end
     t.kills = (t.kills or 0) + 1
+    ns.TrackerActivity()
     t.streak = (t.streak or 0) + 1
     if t.streak > (t.best or 0) then
         t.best = t.streak
@@ -860,6 +948,7 @@ local function onLootReady()
             e.n = e.n + 1
             e.at = time()
             t.gathers = (t.gathers or 0) + 1
+            ns.TrackerActivity()
             local ln = Life().nodes
             ln[node] = ln[node] or { n = 0, v = 0 }
             ln[node].n = ln[node].n + 1
@@ -883,6 +972,7 @@ ns.On("LOOT_SLOT_CLEARED", function(slot)
     if not p or not t or not t.runAt then
         return
     end
+    ns.TrackerActivity()
     local bucket = t.loot[p.cat] or t.loot.other
     bucket[p.id] = (bucket[p.id] or 0) + p.n
     local it = ns.Item(p.id)
@@ -980,6 +1070,7 @@ ns.On("PLAYER_MONEY", function()
     if delta > 0 then
         if looting then
             t.coin = (t.coin or 0) + delta
+            ns.TrackerActivity()
             if coinMob then
                 local m = mobEntry(t, coinMob)
                 m.coin = m.coin + delta
@@ -1043,6 +1134,7 @@ ns.Listen("READY", function()
     if t and t.autoPaused then
         t.autoPaused = nil
         t.runAt = time()
+        ns.TrackerActivity()
     end
     -- The once-a-minute booking (see bookMinute).
     local f = CreateFrame("Frame")
@@ -1052,6 +1144,7 @@ ns.Listen("READY", function()
         if since < 5 then
             return
         end
+        pcall(accrue, since)
         since = 0
         local ok, err = pcall(bookMinute)
         if not ok then

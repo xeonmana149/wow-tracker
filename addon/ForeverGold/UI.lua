@@ -421,10 +421,13 @@ end
 local function renderChips(r, d, width, compact)
     local x = d.indent or (compact and 24 or 44)
     local w = d.chipW or 56
-    local n = 0
+    -- Every chip is shown, wrapping onto more lines (1.12.18: they used to
+    -- stop at the edge with "+3").
+    local x0, lineH = x, compact and 18 or 20
+    local line = 0
     for i, cd in ipairs(d.chips or {}) do
-        if x + w > width - 4 then
-            break
+        if x + w > width - 4 and x > x0 then
+            x, line = x0, line + 1
         end
         local c = chip(r, i)
         c.c = cd
@@ -432,18 +435,12 @@ local function renderChips(r, d, width, compact)
         c.text:SetText(cd.text or "")
         c:SetSize(w - 4, 16)
         c:ClearAllPoints()
-        c:SetPoint("LEFT", r, "LEFT", x, 0)
+        c:SetPoint("TOPLEFT", r, "TOPLEFT", x, -((compact and 2 or 4) + line * lineH))
         c:Show()
         x = x + w
-        n = i
-    end
-    if n < #(d.chips or {}) then
-        r.r1:SetPoint("RIGHT", -6, 0)
-        r.r1:SetWidth(40)
-        r.r1:SetText(GREY .. "+" .. (#d.chips - n) .. "|r")
     end
     r:EnableMouse(false)
-    return compact and 20 or 24
+    return (compact and 20 or 24) + line * lineH
 end
 
 -- A line graph of { {time, copper}, ... }: account gold over time.
@@ -2308,8 +2305,8 @@ local function buildFarm()
             rows[#rows + 1] = { icon = COIN, id = s.top and s.top[1] and s.top[1][1],
                 title = ns.FarmSessionTitle(s) .. GREY .. "  " .. date("%d %b", s.t or 0) .. "  " .. (s.who or "") .. "|r",
                 sub = #top > 0 and table.concat(top, ", ") or "",
-                r1 = ns.Money((s.v or 0) / max(1, s.secs or 1) * 3600) .. " /hr",
-                r2 = ns.Money(s.v or 0) .. " in " .. ns.Duration(s.secs), onClick = false }
+                r1 = ns.Money((s.v or 0) / ns.FarmSessionActive(s) * 3600) .. " /hr",
+                r2 = ns.Money(s.v or 0) .. " in " .. ns.Duration(ns.FarmSessionActive(s)), onClick = false }
         end
     end
     return rows
@@ -2450,12 +2447,15 @@ local function farmSession(rows)
     local most = s.mobs[1]
     rows[#rows + 1] = { type = "cards", cards = {
         { cap = "Gold an hour", value = s.perHour and ns.Money(s.perHour) or (GREY .. "after 1 min|r"), sub = vsUsual(s.perHour, usual),
-            tip = { "Gold an hour", "What you've made (coin plus loot at today's prices) for the time recorded.",
+            tip = { "Gold an hour", "What you've made (coin plus loot at today's prices) per hour of farming time.",
+                "The farming clock stops " .. floor(ns.FARM_IDLE / 60) .. " minutes after your last kill, loot, gather or coin, and doesn't run in cities or inns.",
+                s.perHourAll and ("Over the whole trip, breaks included: " .. ns.StripCodes(ns.Money(s.perHourAll)) .. " an hour.") or nil,
                 usual and ("Your usual: " .. ns.StripCodes(ns.Money(usual)) .. " an hour, from your saved trips.") or nil } },
-        { cap = "Gold this session", value = ns.Money(s.made), sub = GREY .. "In " .. ns.Duration(max(1, s.secs)) .. " of farming|r",
+        { cap = "Gold this session", value = ns.Money(s.made), sub = GREY .. "In " .. ns.Duration(max(1, s.active)) .. " of farming"
+            .. (s.secs - s.active >= 60 and (" (" .. ns.Duration(s.secs) .. " in all)") or "") .. "|r",
             tip = { "Gold this session", "Coin looted plus everything looted, valued the better way to sell it." } },
         { cap = "Kills this session", value = tostring(s.kills),
-            sub = GREY .. (s.secs > 60 and (floor(s.kills / s.secs * 3600 + 0.5) .. " kills an hour") or "kills an hour after 1 min") .. "|r" },
+            sub = GREY .. (s.active > 60 and (floor(s.kills / s.active * 3600 + 0.5) .. " kills an hour") or "kills an hour after 1 min") .. "|r" },
         { cap = "Killed most", value = most and most.name or (GREY .. "nobody yet|r"), sub = most and (GREY .. most.n .. " kills|r") or "" },
     } }
     Hd(rows, "Gold this session", usual and "Your gold so far vs. your usual pace" or "Your gold so far")
@@ -2518,7 +2518,7 @@ local function farmOverall(rows)
     local o = ns.FarmOverall()
     rows[#rows + 1] = { type = "cards", cards = {
         { cap = "Gold an hour", value = o.perHour and ns.Money(o.perHour) or (GREY .. "-|r"),
-            sub = GREY .. "every recorded minute|r" },
+            sub = GREY .. "of farming time|r" },
         { cap = "Gold farmed", value = ns.Money(o.value), sub = GREY .. "In " .. ns.Duration(max(1, o.secs)) .. " of farming|r",
             tip = { "Gold farmed", "Everything the tracker recorded over the last 120 days." } },
         { cap = "Kills", value = tostring(o.kills), sub = GREY .. "recorded|r" },
@@ -2580,7 +2580,7 @@ local function mobDetail(m)
         { "Killed", m.k .. " times" },
         " ",
     }
-    for i = 1, min(8, #m.drops) do
+    for i = 1, #m.drops do
         local d = m.drops[i]
         lines[#lines + 1] = { ns.ItemName(d.id), floor(d.rate * 100 + 0.5) .. "%  " .. GREY .. ns.StripCodes(ns.Money(d.each)) .. "|r" }
     end
@@ -2717,7 +2717,7 @@ local function detailRow(rows, key, title, value)
 end
 
 local function savedSessionRows(rows, s)
-    local secs = max(1, s.secs or 1)
+    local secs = ns.FarmSessionActive(s)
     local made = s.v or 0
     local perHour = secs >= 60 and made / secs * 3600 or nil
     local usual = ns.FarmUsualPerHour(s.t)
@@ -2747,7 +2747,10 @@ local function savedSessionRows(rows, s)
     if s.ended then
         detailRow(rows, "end", "Saved", date("%A %d %B %Y, %H:%M", s.ended))
     end
-    detailRow(rows, "secs", "Time farming", ns.Duration(secs) .. GREY .. "  (paused time not counted)|r")
+    detailRow(rows, "secs", "Time farming", ns.Duration(secs) .. GREY .. "  (breaks not counted)|r")
+    if (s.secs or 0) - secs >= 60 then
+        detailRow(rows, "whole", "Whole trip", ns.Duration(s.secs) .. GREY .. "  (" .. ns.StripCodes(ns.Money(made / s.secs * 3600)) .. " an hour with breaks)|r")
+    end
     if s.coin then
         detailRow(rows, "coin", "Coin looted", ns.Money(s.coin))
     end
@@ -2801,7 +2804,7 @@ local function farmHistory(rows)
     end
     local made, secs = 0, 0
     for _, s in ipairs(list) do
-        made, secs = made + (s.v or 0), secs + (s.secs or 0)
+        made, secs = made + (s.v or 0), secs + ns.FarmSessionActive(s)
     end
     rows[#rows + 1] = { type = "cards", cards = {
         { cap = "Saved sessions", value = tostring(#list), sub = GREY .. "the last 100 are kept|r" },
@@ -2811,20 +2814,20 @@ local function farmHistory(rows)
     } }
     local best
     for _, s in ipairs(list) do
-        if (s.secs or 0) >= 300 and (not best or (s.v or 0) / s.secs > (best.v or 0) / best.secs) then
+        if ns.FarmSessionActive(s) >= 300 and (not best or (s.v or 0) / ns.FarmSessionActive(s) > (best.v or 0) / ns.FarmSessionActive(best)) then
             best = s
         end
     end
     local card = rows[#rows].cards[4]
     if best then
-        card.value = ns.Money((best.v or 0) / best.secs * 3600)
+        card.value = ns.Money((best.v or 0) / ns.FarmSessionActive(best) * 3600)
         card.sub = GREY .. "an hour: " .. ns.FarmSessionTitle(best) .. "|r"
     else
         card.value, card.sub = GREY .. "-|r", GREY .. "after a 5 minute session|r"
     end
     Hd(rows, "Saved farming sessions", plural(#list, "session") .. "  ·  newest first  ·  click one to open it")
     for _, s in ipairs(list) do
-        local secsOne = max(1, s.secs or 1)
+        local secsOne = ns.FarmSessionActive(s)
         local id = s.id
         rows[#rows + 1] = { icon = COIN, key = "hist:" .. id,
             title = ns.FarmSessionTitle(s) .. ((s.name and s.zone) and (GREY .. "  " .. s.zone .. "|r") or ""),

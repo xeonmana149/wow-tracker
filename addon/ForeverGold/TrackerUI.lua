@@ -43,6 +43,21 @@ local function pct(r)
     return floor(r * 100 + 0.5) .. "%"
 end
 
+-- "Vendor 12c  ·  Auction 1s 20c" for n of an item (auction after the 5% cut;
+-- "no auction" when it can't be sold there or has no price yet).
+local function priceLine(id, n)
+    n = max(1, n or 1)
+    local G = kit().GREY
+    local ve = ns.VendorSell(id)
+    local c = ns.Char()
+    local tradeable = not (c.bound and c.bound[id]) and not ns.Untradeable(id)
+    local ah = tradeable and ns.AHNet and ns.AHNet(id) or nil
+    local each = n > 1 and " each" or ""
+    local v = "Vendor " .. (ve and ve > 0 and ns.StripCodes(ns.Money(ve)) or "none")
+    local a = "Auction " .. (ah and ns.StripCodes(ns.Money(ah)) or (tradeable and "no price yet" or "can't be sold"))
+    return G .. v .. "  ·  " .. a .. each .. "|r", ve, ah
+end
+
 local SORT_NEXT = { recent = "kills", kills = "value", value = "recent" }
 local SORT_LABEL = { recent = "Sort: Recent", kills = "Sort: Kills", value = "Sort: Gold" }
 
@@ -110,22 +125,33 @@ local function buildKills()
         K.Tx(rows, nil, "Start a session, then go farm: kills, loot and gold per hour are counted as you go. Quests aren't counted.")
         return rows
     end
-    K.Hd(rows, plural(s.kills, "kill") .. (s.secs > 60 and (K.GREY .. "  " .. floor(s.kills / s.secs * 3600 + 0.5) .. "/hr|r") or ""),
+    K.Hd(rows, plural(s.kills, "kill") .. (s.active > 60 and (K.GREY .. "  " .. floor(s.kills / s.active * 3600 + 0.5) .. "/hr|r") or ""),
         "streak " .. s.streak .. K.GREY .. ", best " .. s.best .. "|r")
+    -- Each mob is a dropdown: click it for every item it dropped this trip.
     for _, m in ipairs(ns.TrackerMobs(view.sort)) do
         local name = m.name
+        local open = view.open[name]
         rows[#rows + 1] = { icon = m.drops[1] and ns.Icon(m.drops[1].id) or SKULL,
-            title = (view.open[name] and "|cffffd100" or "") .. name .. "|r" .. K.GREY .. " x" .. m.k .. "|r",
+            title = K.GREY .. (open and "- " or "+ ") .. "|r" .. (open and "|cffffd100" or "") .. name .. "|r" .. K.GREY .. " x" .. m.k .. "|r",
+            sub = #m.drops > 0 and (#m.drops == 1 and "1 kind of drop" or (#m.drops .. " kinds of drop")) or "no drops yet",
             r2 = ns.Money(m.perKill) .. K.GREY .. "/kill|r", r1 = ns.Money(m.value),
-            tipTitle = name, tip = function() return { mobDetail(m), " ", K.GREY .. "Click to show or hide the details.|r" } end,
+            tipTitle = name, tip = function() return { mobDetail(m), " ", K.GREY .. "Click to show or hide its loot.|r" } end,
             onClick = function()
                 view.open[name] = not view.open[name] or nil
                 ns.RefreshTrackerWindow(true)
             end }
-        if #m.drops > 0 then
-            rows[#rows + 1] = { type = "chips", chips = dropChips(m) }
-        end
-        if view.open[name] then
+        if open then
+            for _, d in ipairs(m.drops) do
+                local line = priceLine(d.id)
+                local tip = dropChips({ drops = { d }, k = m.k, name = m.name, life = m.life })[1].tip
+                rows[#rows + 1] = { id = d.id,
+                    title = "   " .. ns.ItemName(d.id) .. K.GREY .. "  " .. pct(d.rate) .. " of kills|r",
+                    sub = "   " .. (d.n > 0 and ("Looted " .. d.n .. "  ·  ") or "") .. line,
+                    r1 = ns.Money(d.v), r2 = K.GREY .. "each|r", tipTitle = ns.ItemName(d.id), tip = tip, onClick = false }
+            end
+            if #m.drops == 0 then
+                K.Tx(rows, nil, "Nothing dropped yet.")
+            end
             K.Tx(rows, nil, mobDetail(m))
         end
     end
@@ -180,8 +206,15 @@ local function buildLoot()
             tip = { "From mobs and chests." } }
     end
     for _, it in ipairs(s.items) do
-        rows[#rows + 1] = { id = it.id, title = it.n .. " x " .. ns.ItemName(it.id),
-            r2 = it.n > 1 and (ns.Money(it.v / it.n) .. K.GREY .. " ea|r") or "", r1 = ns.Money(it.v) }
+        local line, ve, ah = priceLine(it.id, it.n)
+        local best = (ah and (not ve or ah > ve)) and "auction" or "vendor"
+        rows[#rows + 1] = { id = it.id, title = it.n .. " x " .. ns.ItemName(it.id), sub = line,
+            r2 = it.n > 1 and (ns.Money(it.v / it.n) .. K.GREY .. " ea|r") or "", r1 = ns.Money(it.v),
+            tipTitle = ns.ItemName(it.id),
+            tip = { it.n .. " looted",
+                "Vendor: " .. (ve and ns.StripCodes(ns.Money(ve * it.n)) or "won't buy it"),
+                "Auction: " .. (ah and ns.StripCodes(ns.Money(ah * it.n)) or "no price"),
+                "Counted at the " .. best .. " price." } }
     end
     if #s.items == 0 and s.coin == 0 then
         K.Tx(rows, nil, "Nothing yet.")
@@ -271,7 +304,8 @@ local function tickSummary()
     end
     local secs = ns.TrackerSeconds()
     tick.secs = secs
-    tick.perHour = secs > 60 and tick.made / secs * 3600 or nil
+    tick.active = min(secs, ns.TrackerActiveSeconds())
+    tick.perHour = tick.active > 60 and tick.made / tick.active * 3600 or nil
     return tick
 end
 
@@ -280,7 +314,7 @@ local function headline(s)
     if not s then
         return kit().GREY .. "Idle|r"
     end
-    return ns.Duration(max(1, s.secs)) .. "  ·  " .. plural(s.kills, "kill")
+    return ns.Duration(max(1, s.active or s.secs)) .. "  ·  " .. plural(s.kills, "kill")
         .. (s.perHour and ("  ·  |cffffd100" .. ns.Money(s.perHour) .. "/hr|r") or "")
 end
 
@@ -290,7 +324,7 @@ local function fillStats(s)
         return
     end
     local c = win.cells
-    c[1].value:SetText(ns.Duration(max(1, s.secs)))
+    c[1].value:SetText(ns.Duration(max(1, s.active or s.secs)))
     c[2].value:SetText(tostring(s.kills))
     c[3].value:SetText(ns.Money(s.cashIn or s.coin))
     c[4].value:SetText(ns.Money(max(0, s.made - s.coin)))
@@ -526,7 +560,7 @@ local function create()
     -- Short captions, each clipped to its own cell, so they can't run into
     -- the next one at a large UI scale. The tooltip on each says it in full.
     local CAPS = {
-        { "Time", "How long this session has been recording." },
+        { "Time", "Farming time: the clock stops 3 minutes after your last kill, loot, gather or coin, and doesn't run in cities or inns." },
         { "Kills", "Mobs you've killed this session." },
         { "Earned", "Money actually earned: coin looted plus vendor and auction sales." },
         { "Loot, est.", "Estimated value of the items you've looted (not sold yet)." },

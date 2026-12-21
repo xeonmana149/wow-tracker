@@ -36,12 +36,14 @@ end
 -- Your usual pace
 ----------------------------------------------------------------------
 
--- Gold an hour over your saved sessions (at least five minutes long), or nil.
+-- Gold an hour of farming time over your saved sessions (at least five
+-- minutes of farming each), or nil.
 function ns.FarmUsualPerHour(exceptStarted)
     local v, s = 0, 0
     for _, e in ipairs(ns.db.sessions or {}) do
-        if (e.secs or 0) >= 300 and e.t ~= exceptStarted then
-            v, s = v + (e.v or 0), s + e.secs
+        local a = ns.FarmSessionActive(e)
+        if a >= 300 and e.t ~= exceptStarted then
+            v, s = v + (e.v or 0), s + a
         end
     end
     if s < 300 then
@@ -327,9 +329,10 @@ end
 
 function ns.FarmOverall()
     local days = ns.db.farmDays or {}
+    -- secs is farming time (d.a, since 1.12.18; older days only have the whole trip, d.s).
     local secs, value, kills = 0, 0, 0
     for _, d in pairs(days) do
-        secs, value, kills = secs + (d.s or 0), value + (d.v or 0), kills + (d.k or 0)
+        secs, value, kills = secs + (d.a or d.s or 0), value + (d.v or 0), kills + (d.k or 0)
     end
     local most
     for name, m in pairs(ns.TrackerLife().mobs) do

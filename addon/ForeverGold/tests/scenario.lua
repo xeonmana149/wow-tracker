@@ -1729,7 +1729,16 @@ do
             break
         end
     end
-    check(TW.list.count == before + 1 and view.open["Kolkar Drudge"], "clicking a mob shows its details")
+    check(TW.list.count >= before + 2 and view.open["Kolkar Drudge"], "clicking a mob opens its loot and details")
+    do
+        local dropRow
+        for i = 1, TW.list.count do
+            local d = TW.list.rows[i].d
+            if d.id == 2589 and strip(d.title or ""):find("of kills") then dropRow = d end
+        end
+        check(dropRow and strip(dropRow.sub or ""):find("Vendor") and strip(dropRow.sub or ""):find("Auction"),
+            "each drop in the dropdown shows its vendor and auction price: " .. tostring(dropRow and strip(dropRow.sub or "")))
+    end
     dumpRows("Kills (Kolkar Drudge open)", 40, TW.list)
     for _ = 1, 3 do
         TW.sort._scripts.OnClick(TW.sort)
@@ -1754,6 +1763,9 @@ do
     check(not TW.headerRule:IsShown() and not TW.titleIcon:IsShown(), "the folded strip avoids a doubled border and hides the expanded title icon")
     TW.fold._scripts.OnClick(TW.fold)
     check(not ns.db.opts.trackerCollapsed and TW:GetHeight() > 22, "and back")
+    -- 90 s of farming right after a kill: the farming clock runs.
+    ns.TrackerActivity()
+    M.update(90)
     M.update(1.1)
     out("  window: " .. strip(TW.head:GetText()))
     check(strip(TW.head:GetText()):find("/hr"), "gold per hour in the window's top line")
@@ -1809,7 +1821,7 @@ do
         for i = 1, #M.loot do M.fire("LOOT_SLOT_CLEARED", i) end
         M.fire("LOOT_CLOSED")
         M.advance(30)
-        M.update(6)
+        M.update(30)
     end
     ns.TrackerStart()
     for _ = 1, 22 do killCoyote(true) end
@@ -1825,6 +1837,28 @@ do
     check(today and today.s >= 600 and today.v > 0 and today.k >= 21, "today's farming is booked: "
         .. tostring(today and today.s) .. "s, " .. tostring(today and today.v) .. ", " .. tostring(today and today.k) .. " kills")
     check((ns.db.farmFrom.kills or 0) > 0 and (ns.db.farmFrom.coin or 0) >= 400, "and where it came from")
+    -- Farming time: idle and resting don't count
+    do
+        local a0 = ns.TrackerActiveSeconds()
+        ns.TrackerActivity()
+        M.update(60)
+        check(ns.TrackerActiveSeconds() >= a0 + 59, "farming time runs while you're farming")
+        local a1 = ns.TrackerActiveSeconds()
+        M.advance(600)
+        M.update(600)
+        check(ns.TrackerActiveSeconds() == a1, "10 idle minutes add no farming time")
+        local oldResting = IsResting
+        IsResting = function() return true end
+        ns.TrackerActivity()
+        M.update(60)
+        check(ns.TrackerActiveSeconds() == a1, "time in a city or inn doesn't count")
+        IsResting = oldResting
+        local s2 = ns.TrackerSummary()
+        check(s2.secs > s2.active and s2.perHour and s2.perHourAll and s2.perHour > s2.perHourAll,
+            "gold an hour is per farming hour, higher than over the whole trip")
+        check(ns.FarmActiveFromTimeline({ { 0, 0 }, { 60, 10 }, { 120, 10 }, { 900, 10 }, { 960, 20 } }) == 60 + 60 + 120 + 60,
+            "older trips: farming time worked out from their gold line")
+    end
     local s = ns.TrackerSummary()
     check(s.vendorTotal >= 440 + 22 * 13 and s.auctionTotal >= 440 and s.vendorPerHour and s.auctionPerHour,
         "vendor or auction, total and per hour: " .. s.vendorTotal .. " / " .. s.auctionTotal)
