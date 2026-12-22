@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { findRun, kindOf, pickPlayer, reviewDetail, reviewRuns, runSummaries, trackedCharacters } from "../../lib/runReview";
+import { runsLoaded } from "../../lib/runCache";
 import Leaderboards, { type BoardParams } from "./Leaderboards";
 import RunReview from "./review/RunReview";
 import type { Kind } from "./review/model";
@@ -44,5 +45,5 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     runSummaries(runs.slice(0, 200), tracked),
     run && player ? reviewDetail(run, all, player, tracked) : null,
   ]);
-  return <RunReview kind={kind} runs={list} characters={characters} character={character} detail={detail} missing={!!sp.run && !asked} />;
+  return <RunReview kind={kind} runs={list} characters={characters} character={character} detail={detail} missing={!!sp.run && !asked} failed={!runsLoaded()} />;
 }

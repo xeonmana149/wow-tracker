@@ -26,6 +26,7 @@ export default function RunReview({
   character,
   detail,
   missing,
+  failed,
 }: {
   kind: Kind;
   runs: Summary[];
@@ -33,6 +34,7 @@ export default function RunReview({
   character: string | null;
   detail: Detail | null;
   missing: boolean;
+  failed: boolean; // the stored runs couldn't be read
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -142,7 +144,7 @@ export default function RunReview({
               })}
               {!shown.length ? (
                 <li className="wr-note">
-                  {runs.length ? "No run matches that." : "No runs here yet."}
+                  {failed ? "Couldn't load the runs." : runs.length ? "No run matches that." : "No runs here yet."}
                   {query ? (
                     <button type="button" className="wr-text" onClick={() => setQuery("")}>
                       Clear search
@@ -155,7 +157,7 @@ export default function RunReview({
         </aside>
 
         <div className={`wr-main ${pending ? "wr-pending" : ""}`} aria-busy={pending}>
-          {missing ? <Note>That run isn&apos;t stored any more, so here is the latest one.</Note> : null}
+          {missing && detail ? <Note>That run isn&apos;t stored any more, so here is the latest one.</Note> : null}
           {detail ? (
             <Report
               key={`${detail.id}|${detail.focus.name}`}
@@ -170,7 +172,9 @@ export default function RunReview({
             />
           ) : (
             <Note>
-              {kind === "raids"
+              {failed
+                ? "The runs didn't load just now. They're still stored: refresh the page in a moment."
+                : kind === "raids"
                 ? "No raid runs logged yet. Raid with the tray app open and it shows up here about an hour after."
                 : "No dungeon runs logged yet. Run one with the tray app open and it shows up here about 10 minutes after you leave."}
             </Note>

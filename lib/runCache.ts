@@ -8,14 +8,23 @@
 // Uploads only ever insert new runs (api/runs ignores duplicates); edits made
 // by hand are picked up within MAX_AGE.
 
+import { unstable_cache } from "next/cache";
 import { supabase } from "./supabase";
 
 // Every column but user_id, plus the character it was logged by
 const COLUMNS =
-  "id, run_key, character_id, instance, instance_id, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, created_at, data, characters(name, class)";
+  "id, run_key, character_id, instance, instance_id, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, created_at, characters(name, class)";
 const CHECK_EVERY = 60 * 1000;
 const MAX_AGE = 30 * 60 * 1000;
-const PAGE = 500;
+// The combat data (2026-12-22): a run's never changes once stored, so it is
+// read from the database once and kept in Vercel's data cache, which every
+// server copy and release shares. All of it in one query had grown to 9.7 MB,
+// and the database cut it off when several new servers asked at once after a
+// release, leaving pages with no runs. A few runs to an entry, oldest first
+// so new runs don't reshuffle them; an entry can hold 2 MB.
+const PER_ENTRY = 4;
+const AT_ONCE = 4;
+const TRIES = 3;
 
 // A row as stored, newest first. Callers cast to their own row type.
 export type CachedRun = Record<string, unknown> & {
@@ -41,22 +50,67 @@ async function signature(): Promise<string | null> {
   return `${count ?? 0}|${(data?.[0] as { created_at?: string } | undefined)?.created_at ?? ""}`;
 }
 
+const runData = unstable_cache(
+  async (ids: string) => {
+    const { data, error } = await supabase.from("instance_runs").select("id, data").in("id", ids.split(","));
+    if (error) throw new Error(error.message); // not cached
+    return (data ?? []) as { id: string; data: CachedRun["data"] }[];
+  },
+  ["run-data"],
+  { revalidate: 30 * 86400 }
+);
+
+async function entry(ids: string) {
+  for (let n = 1; n <= TRIES; n++) {
+    try {
+      return await runData(ids);
+    } catch (e) {
+      console.error(`Run data didn't load (try ${n}): ${String(e)}`);
+      if (n < TRIES) await new Promise((r) => setTimeout(r, 500 * n));
+    }
+  }
+  return null;
+}
+
 async function load(sig: string): Promise<Mem | null> {
-  const rows: CachedRun[] = [];
-  for (let from = 0; ; from += PAGE) {
+  const list: CachedRun[] = [];
+  for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("instance_runs")
       .select(COLUMNS)
-      .order("started_at", { ascending: false })
+      .order("created_at", { ascending: true })
       .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
+      .range(from, from + 999);
     if (error) return null;
-    rows.push(...((data ?? []) as unknown as CachedRun[]));
-    if (!data || data.length < PAGE) break;
+    list.push(...((data ?? []) as unknown as CachedRun[]));
+    if (!data || data.length < 1000) break;
   }
+  const entries: string[] = [];
+  for (let i = 0; i < list.length; i += PER_ENTRY) entries.push(list.slice(i, i + PER_ENTRY).map((r) => r.id).join(","));
+  const byId = new Map<string, CachedRun["data"]>();
+  let failed = false;
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      while (next < entries.length && !failed) {
+        const got = await entry(entries[next++]);
+        if (!got) failed = true;
+        else for (const r of got) byId.set(r.id, r.data);
+      }
+    })
+  );
+  // What did load stays cached, so the next try only needs the rest
+  if (failed) return null;
+  const rows = list
+    .filter((r) => byId.has(r.id))
+    .map((r) => ({ ...r, data: byId.get(r.id)! }))
+    .sort((a, b) => b.started_at.localeCompare(a.started_at) || a.id.localeCompare(b.id));
   const now = Date.now();
   return { rows, sig, at: now, checked: now };
 }
+
+// False when the runs have never loaded here, which isn't "no runs"
+export const runsLoaded = () => mem !== null;
 
 async function current(): Promise<CachedRun[]> {
   const now = Date.now();
