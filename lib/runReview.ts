@@ -388,8 +388,14 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     };
   }
 
+  const meters: Detail["meters"] = Object.fromEntries(
+    group.map((p) => [p.name, { damage: spells(p.damageSpells, 12), healing: spells(p.healingSpells, 12), taken: spells(p.takenFrom, 12) }])
+  );
   const session = loot?.players.find((p) => same(p.name, player.name));
-  const used = [whole, ...Object.values(scopes)].flatMap((s) => [...(s.damageSpells ?? []), ...(s.healingSpells ?? []), ...(s.takenFrom ?? [])]);
+  const used = [
+    ...[whole, ...Object.values(scopes)].flatMap((s) => [...(s.damageSpells ?? []), ...(s.healingSpells ?? []), ...(s.takenFrom ?? [])]),
+    ...Object.values(meters).flatMap((m) => [...m.damage, ...m.healing, ...m.taken]),
+  ];
   const [icons, itemIcons] = await Promise.all([
     spellIconUrls(used.flatMap((s) => s.id ?? [])),
     itemIconUrls(lootIds),
@@ -428,6 +434,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     icons: fixed,
     itemIcons: Object.fromEntries(itemIcons),
     roster: group.map(member),
+    meters,
     deaths: [...(run.data.deaths ?? [])].sort((a, b) => a.t - b.t).slice(0, 200).map((d) => ({ into: Math.max(0, d.t - start / 1000), name: d.name, killer: d.killer, spell: d.spell, boss: d.boss })),
     kicks: [...kicks.values()].sort((a, b) => b.n - a.n).slice(0, 60),
     loot: lootRows,

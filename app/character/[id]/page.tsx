@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
@@ -26,6 +27,7 @@ import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
 import { normalizeLootStats } from "../../../lib/lootStats";
 import DungeonsCard from "./DungeonsCard";
+import RaidParseChip from "./RaidParseChip";
 import RecentRunsCard from "./RecentRunsCard";
 import { joinSplitRuns, type RunRow } from "../../../lib/runs";
 import { characterTitle, shownTitle, titleParts } from "../../../lib/titles";
@@ -303,6 +305,12 @@ export default async function CharacterPage({
                 </span>
               )}
               {activeIsSecondary && <span className="chip chip-active">Active</span>}
+              {/* Raiders only; loads after the page (Warcraft Logs) */}
+              {character.level >= 58 && (
+                <Suspense fallback={null}>
+                  <RaidParseChip id={character.id} name={character.name} ruleset={character.ruleset ?? null} role={character.main_role ?? null} />
+                </Suspense>
+              )}
             </div>
 
             {armory && (

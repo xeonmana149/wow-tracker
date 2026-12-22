@@ -314,8 +314,9 @@ function MetricCard({
                     <NameCell p={p} tracked={tracked} />
                     <span className="ml-auto whitespace-nowrap tabular-nums text-gray-200">
                       {formatAmount(value)}
-                      {rate != null ? <span className="ml-2 text-gray-400">{formatAmount(rate)} {metric.rate}</span> : null}
-                      <span className="ml-2 text-gray-500">{total > 0 ? Math.round((value / total) * 100) : 0}%</span>
+                      {/* Narrow cards keep the name instead (2026-12-22) */}
+                      {rate != null ? <span className="ml-2 hidden text-gray-400 @[18rem]:inline">{formatAmount(rate)} {metric.rate}</span> : null}
+                      <span className="ml-2 hidden text-gray-500 @[16rem]:inline">{total > 0 ? Math.round((value / total) * 100) : 0}%</span>
                     </span>
                     {/* 2026-12-08 ("make it more obvious you can click this"):
                         a Performance button that turns into Hide when open */}
@@ -327,8 +328,8 @@ function MetricCard({
                         <path d="M2 10.5V7M6 10.5V2M10 10.5V5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                       </svg>
                       {/* The word only where the card has room; narrow cards get the icons */}
-                      <span className="hidden @[20rem]:inline @[20rem]:group-open:hidden">{metric.key === "taken" ? "Sources" : "Performance"}</span>
-                      <span className="hidden @[20rem]:group-open:inline">Hide</span>
+                      <span className="hidden @[27rem]:inline @[27rem]:group-open:hidden">{metric.key === "taken" ? "Sources" : "Performance"}</span>
+                      <span className="hidden @[27rem]:group-open:inline">Hide</span>
                     </span>
                   </span>
                 </summary>
@@ -654,7 +655,7 @@ export default async function RunPage({
           )}
         </nav>
       ) : null}
-      <div className="mt-3 grid gap-4 lg:grid-cols-3">
+      <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {METRICS.map((m) => (
           <MetricCard
             key={m.key}

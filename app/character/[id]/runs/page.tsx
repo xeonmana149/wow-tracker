@@ -10,7 +10,7 @@ import { companions } from "../../../../lib/runRecords";
 import { characterDamage } from "../../../../lib/charPerformance";
 import { roleIn } from "../../../../lib/runRole";
 import RoleIcon from "../../../runs/RoleIcon";
-import { RAID_ZONES, WCL_URL, wclColor, wclConfigured, wclRankings } from "../../../../lib/warcraftLogs";
+import { allRaids, RAID_ZONES, WCL_URL, wclColor, wclConfigured, wclRankings } from "../../../../lib/warcraftLogs";
 
 // A character's Performance (2026-12-03, "show the page like this with
 // parse breakdown, kills etc, avg and have that on each characters page
@@ -44,6 +44,7 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 async function WclPanel({ name, ruleset, base, zoneId, metric }: { name: string; ruleset: string | null; base: string; zoneId: number | null; metric: "dps" | "hps" }) {
   const ranks = wclConfigured() ? await wclRankings([{ name, ruleset }], metric, 20) : null;
   const w = ranks?.get(name.toLowerCase());
+  const all = allRaids(w);
   // Opens on the raid they have the most kills in
   const most = w?.zones.reduce((a, b) => (b.kills > a.kills ? b : a)).zoneId;
   const zone = RAID_ZONES.find((z) => z.id === (zoneId ?? most)) ?? RAID_ZONES[0];
@@ -83,7 +84,19 @@ async function WclPanel({ name, ruleset, base, zoneId, metric }: { name: string;
         </p>
       ) : (
         <>
-          <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {all?.best != null && (
+            <p className="mt-3 rounded bg-neutral-900/50 p-3 text-sm">
+              Average parse, all raids:{" "}
+              <b className="text-xl tabular-nums" style={{ color: wclColor(all.best) }}>
+                {all.best.toFixed(1)}
+              </b>{" "}
+              <span className="text-xs text-gray-400">
+                best parse on each boss, over {all.bosses} {all.bosses === 1 ? "boss" : "bosses"}
+              </span>
+            </p>
+          )}
+          <h3 className="mt-3 font-semibold">{zone.name}</h3>
+          <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="Best perf. avg" value={z.best != null ? z.best.toFixed(1) : "-"} color={wclColor(z.best)} />
             <Stat label="Median perf. avg" value={z.median != null ? z.median.toFixed(1) : "-"} color={wclColor(z.median)} />
             <Stat label="Kills logged" value={String(z.kills)} />

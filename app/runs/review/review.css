@@ -181,6 +181,25 @@ button.wr-tr:hover, a.wr-tr:hover { background: rgba(242, 198, 90, 0.06); }
 .wr-log li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0.5rem; padding: 0.2rem 0; }
 .wr-log time { color: var(--muted); }
 
+/* Meters: the group's damage, healing and damage taken side by side */
+.wr-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; padding: 0.9rem 1.1rem; }
+.wr-meters h3 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.4rem; }
+.wr-meters h3 small { font-family: var(--font-sans, inherit); font-size: 0.75rem; font-weight: 400; color: var(--muted); text-transform: none; }
+.wr-gbar { position: relative; display: flex; align-items: center; gap: 0.45rem; overflow: hidden; margin-bottom: 0.25rem; border-radius: 5px; background: rgba(0, 0, 0, 0.25); padding: 0.35rem 0.5rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; cursor: pointer; list-style: none; }
+.wr-gbar::-webkit-details-marker { display: none; }
+.wr-gbar:hover, details[open] > .wr-gbar { box-shadow: inset 0 0 0 1px var(--gold-soft); }
+.wr-gbar > * { position: relative; flex-shrink: 0; }
+.wr-gbar > i { position: absolute; inset: 0 auto 0 0; align-self: stretch; opacity: 0.25; }
+.wr-gbar > b, .wr-meters li > b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-meters .wr-rate, .wr-meters .wr-pct { color: var(--muted); }
+.wr-meters .wr-pct { min-width: 2.2rem; text-align: right; }
+.wr-caret { color: var(--gold); transition: transform 0.15s; }
+details[open] > .wr-gbar .wr-caret { transform: rotate(180deg); }
+.wr-meters ul { margin: 0 0 0.5rem; padding: 0.2rem 0.5rem; list-style: none; }
+.wr-meters li { display: flex; align-items: center; gap: 0.45rem; padding: 0.18rem 0; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.wr-meters li > b { font-weight: 400; }
+.wr-meters .wr-noicon { width: 1rem; height: 1rem; }
+
 @container review (max-width: 820px) {
   .wr-layout { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
   .wr-side { position: static; }

@@ -21,7 +21,7 @@ import type { Attempt, Boss, Detail, KillRank, Loot, Mark, Member, Parses, Scope
 // are worked out from the tray app's combat log, and parses are Warcraft
 // Logs' own. Nothing stands in for a parse Warcraft Logs doesn't have.
 
-export const TABS = ["Bosses", "Breakdown", "Loot", "Group", "History"] as const;
+export const TABS = ["Bosses", "Meters", "Breakdown", "Loot", "Group", "History"] as const;
 export type Tab = (typeof TABS)[number];
 type ParseState = Parses | "loading" | "failed" | null;
 type Follow = (e: MouseEvent, url: string) => void;
@@ -223,6 +223,8 @@ export default function Report({
 
       {tab === "Bosses" ? (
         <Bosses d={d} parses={parses} runUrl={runUrl} follow={follow} />
+      ) : tab === "Meters" ? (
+        <Meters key={d.id} d={d} playerUrl={playerUrl} follow={follow} />
       ) : tab === "Breakdown" ? (
         <Breakdown d={d} playerUrl={playerUrl} follow={follow} />
       ) : tab === "Loot" ? (
@@ -685,6 +687,123 @@ function Breakdown({ d, playerUrl, follow }: { d: Detail; playerUrl: (n: string)
       {at === "all" && d.consumables.length ? <p className="wr-note">Used: {d.consumables.map((c) => (c.n > 1 ? `${c.name} ×${c.n}` : c.name)).join(", ")}.</p> : null}
       <p className="wr-note">
         From the tray app&apos;s combat log. {at === "all" ? "Over the whole run, only the time they were actually fighting counts." : "Rates here are over the length of this fight."}
+      </p>
+    </>
+  );
+}
+
+/* ---------- Meters ---------- */
+
+// The whole group side by side (2026-12-22, "can we have this for the raids
+// too?" about the full report's three cards): damage, healing and damage
+// taken, for the run or one fight. A name opens their abilities in place.
+const METERS = [
+  { key: "damage", title: "Damage done", unit: "DPS" },
+  { key: "healing", title: "Healing", unit: "HPS" },
+  { key: "taken", title: "Damage taken", unit: "" },
+] as const;
+
+function Meters({ d, playerUrl, follow }: { d: Detail; playerUrl: (n: string) => string; follow: Follow }) {
+  const [at, setAt] = useState("all");
+  const fight = at === "all" ? null : d.pulls[Number(at)] ?? null;
+  const who = new Map(d.roster.map((p) => [p.name, p]));
+  const people = fight ? fight.group : d.roster;
+  return (
+    <>
+      <div className="wr-bar">
+        <label className="wr-field">
+          <span>Fight</span>
+          <select value={at} onChange={(e) => setAt(e.target.value)}>
+            <option value="all">Whole run, trash included</option>
+            {d.bosses.flatMap((b) =>
+              b.attempts.map((a) => (
+                <option key={a.index} value={a.index}>
+                  {b.name}
+                  {b.attempts.length > 1 ? ` #${a.n}` : ""} ({a.kill ? "kill" : "wipe"}, {formatDuration(a.duration)})
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+      </div>
+      <div className="wr-meters">
+        {METERS.map((m) => {
+          const rows = people.filter((p) => p[m.key] > 0).sort((a, b) => b[m.key] - a[m.key]);
+          const total = rows.reduce((n, p) => n + p[m.key], 0);
+          return (
+            <section key={m.key}>
+              <h3>
+                {m.title} <small>{formatAmount(total)} total</small>
+              </h3>
+              {rows.length === 0 ? <p className="wr-dash">None.</p> : null}
+              {rows.map((p) => {
+                const info = who.get(p.name);
+                const color = colorOf(info?.cls ?? null);
+                const rate = !m.unit ? null : fight ? p[m.key] / Math.max(1, fight.seconds) : (m.key === "damage" ? info?.dps : info?.hps) ?? null;
+                const list = d.meters[p.name]?.[m.key] ?? [];
+                const url = playerUrl(p.name);
+                const line = (
+                  <>
+                    <i style={{ width: `${pct(p[m.key], rows[0][m.key])}%`, background: color ?? "#8a8a8a" }} />
+                    {info?.role ? <RoleIcon role={info.role} size={14} /> : <span className="wr-noicon" />}
+                    <b style={{ color }}>{p.name}</b>
+                    <span>{formatAmount(p[m.key])}</span>
+                    {rate != null ? (
+                      <span className="wr-rate">
+                        {Math.round(rate).toLocaleString("en-US")} {m.unit}
+                      </span>
+                    ) : null}
+                    <span className="wr-pct">{Math.round(pct(p[m.key], total))}%</span>
+                  </>
+                );
+                return fight ? (
+                  <Link key={p.name} href={url} prefetch={false} scroll={false} onClick={(e) => follow(e, url)} className="wr-gbar" title={`See how ${p.name} did`}>
+                    {line}
+                  </Link>
+                ) : (
+                  <details key={p.name}>
+                    <summary className="wr-gbar" title={`Show ${p.name}'s ${m.key === "taken" ? "damage taken by source" : "abilities"}`}>
+                      {line}
+                      <span className="wr-caret">▾</span>
+                    </summary>
+                    <ul>
+                      {list.map((s, i) => {
+                        const icon = (s.id ? d.icons[s.id] : undefined) ?? fixedSpellIcon(s.name);
+                        return (
+                          <li key={`${s.id}|${s.name}|${i}`} title={`${plural(s.hits, "hit")}, ${Math.round(pct(s.crits, s.hits))}% crit, biggest ${formatAmount(s.max)}`}>
+                            {icon ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={icon} alt="" width={18} height={18} loading="lazy" />
+                            ) : (
+                              <i className="wr-noicon" />
+                            )}
+                            <b>
+                              {s.name}
+                              {s.pet && !s.name.includes(s.pet) ? <small> ({s.pet})</small> : null}
+                            </b>
+                            <span>{formatAmount(s.amount)}</span>
+                            <span className="wr-pct">{Math.round(pct(s.amount, p[m.key]))}%</span>
+                          </li>
+                        );
+                      })}
+                      <li>
+                        <Link href={url} prefetch={false} scroll={false} onClick={(e) => follow(e, url)} className="wr-link">
+                          Inspect {p.name}
+                        </Link>
+                      </li>
+                    </ul>
+                  </details>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+      <p className="wr-note">
+        {fight
+          ? "This fight only, over its full length. Click a player to inspect them."
+          : "Click a player for their biggest abilities, or pick a fight above. DPS and HPS count only the time each player was actually fighting."}{" "}
+        From the tray app&apos;s combat log.
       </p>
     </>
   );

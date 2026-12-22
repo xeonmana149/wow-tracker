@@ -124,6 +124,8 @@ export type Detail = Summary & {
   icons: Record<number, string>;
   itemIcons: Record<number, string>;
   roster: Member[];
+  // Everyone's biggest abilities over the whole run, by name (Meters tab)
+  meters: Record<string, { damage: Spell[]; healing: Spell[]; taken: Spell[] }>;
   deaths: { into: number; name: string; killer: string | null; spell: string | null; boss: string | null }[];
   kicks: { by: string; kind: "interrupt" | "dispel"; spell: string; n: number }[];
   loot: Loot[] | null; // null: nobody's addon recorded this run

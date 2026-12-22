@@ -250,6 +250,27 @@ export async function wclRankings(
   return out;
 }
 
+export type WclAllRaids = { best: number | null; median: number | null; kills: number; bosses: number };
+
+// Every raid together (2026-12-22): the best parse on each boss, averaged
+// over all the bosses with one. Each boss counts the same, so a one-boss
+// raid doesn't weigh as much as a big one. Our own sum of Warcraft Logs'
+// parses; it has no such number itself.
+export function allRaids(w: WclCharacter | null | undefined): WclAllRaids | null {
+  if (!w) return null;
+  const avg = (v: (number | null)[]) => {
+    const n = v.filter((x): x is number => x != null);
+    return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null;
+  };
+  const bosses = w.zones.flatMap((z) => z.bosses).filter((b) => b.rankPercent != null);
+  return {
+    best: avg(bosses.map((b) => b.rankPercent)),
+    median: avg(bosses.map((b) => b.medianPercent)),
+    kills: w.zones.reduce((n, z) => n + z.kills, 0),
+    bosses: bosses.length,
+  };
+}
+
 // Warcraft Logs' colour for a percentile (grey .. orange, gold at 100)
 export function wclColor(p: number | null | undefined) {
   if (p == null) return "#9d9d9d";
