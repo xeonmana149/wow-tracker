@@ -1,4 +1,4 @@
-import { unstable_cache } from "next/cache";
+import { stableCache } from "./stableCache";
 
 // Server only (reads WCL_CLIENT_ID / WCL_CLIENT_SECRET). Raid rankings from
 // Warcraft Logs Forever (2026-12-03, "I want to use this one for all the
@@ -171,7 +171,8 @@ type RawChar = ({ id: number; name: string } & Record<string, RawRanks>) | null;
 
 // One character on one server, cached (3 hours); a failed ask throws, so it
 // isn't kept and the last good answer is served meanwhile
-const charRanks = unstable_cache(
+const charRanks = stableCache(
+  "wcl-char-ranks",
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- `slot` is only part of the cache key
   async (name: string, slug: string, metric: string, slot: number): Promise<RawChar> => {
     const data = await gql<{ characterData: { c: RawChar } }>(
@@ -179,8 +180,7 @@ const charRanks = unstable_cache(
     );
     return data.characterData?.c ?? null;
   },
-  ["wcl-char-ranks"],
-  { revalidate: TTL }
+  TTL
 );
 
 // The answer from the current slot of `minutes`, so it's never older than

@@ -8,7 +8,7 @@
 // Uploads only ever insert new runs (api/runs ignores duplicates); edits made
 // by hand are picked up within MAX_AGE.
 
-import { unstable_cache } from "next/cache";
+import { stableCache } from "./stableCache";
 import { supabase } from "./supabase";
 
 // Every column but user_id, plus the character it was logged by
@@ -50,14 +50,14 @@ async function signature(): Promise<string | null> {
   return `${count ?? 0}|${(data?.[0] as { created_at?: string } | undefined)?.created_at ?? ""}`;
 }
 
-const runData = unstable_cache(
+const runData = stableCache(
+  "run-data",
   async (ids: string) => {
     const { data, error } = await supabase.from("instance_runs").select("id, data").in("id", ids.split(","));
     if (error) throw new Error(error.message); // not cached
     return (data ?? []) as { id: string; data: CachedRun["data"] }[];
   },
-  ["run-data"],
-  { revalidate: 30 * 86400 }
+  30 * 86400
 );
 
 async function entry(ids: string) {

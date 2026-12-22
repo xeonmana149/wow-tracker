@@ -20,7 +20,7 @@
 // whose best player isn't in a boss's top 100 is scored against the best
 // that is.
 
-import { unstable_cache } from "next/cache";
+import { stableCache } from "./stableCache";
 import { RAID_ZONES, WCL_API, WCL_TOKEN, WCL_URL } from "./warcraftLogs";
 import { userAccess, userGql } from "./wclUser";
 
@@ -141,7 +141,7 @@ async function gql<T>(query: string): Promise<T> {
 // 2 MB, and a whole raid's rankings are bigger, so they were fetched again
 // on every page view)
 const cached = <A extends (string | number | null)[], R>(name: string, fn: (...a: A) => Promise<R>, ttl = TTL) =>
-  unstable_cache(fn, ["wcl-raids", name], { revalidate: ttl });
+  stableCache(`wcl-raids-${name}`, fn, ttl);
 async function safe<T>(p: Promise<T>): Promise<T | null> {
   try {
     return await p;
