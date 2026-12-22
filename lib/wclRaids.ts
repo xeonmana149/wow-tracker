@@ -114,7 +114,13 @@ async function getToken(): Promise<string | null> {
 // spend Warcraft Logs' "database points", which run out (seen live
 // 2026-12-10: "no database points remaining" inside a 200 response); the
 // caches below then keep serving the last good answer.
+// Once they've run out, nothing is asked for 5 minutes (2026-12-22): a
+// refused question still costs a point, and pages kept asking.
+const OUT = "no database points remaining";
+const REST = 5 * 60_000;
+let restUntil = 0;
 async function gql<T>(query: string): Promise<T> {
+  if (Date.now() < restUntil) throw new Error(`Warcraft Logs: ${OUT} (waiting)`);
   const t = await getToken();
   if (!t) throw new Error("Warcraft Logs: no token");
   const res = await fetch(API, {
@@ -126,6 +132,7 @@ async function gql<T>(query: string): Promise<T> {
   });
   if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
   const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  if (j.errors?.some((e) => e.message.includes(OUT))) restUntil = Date.now() + REST;
   if (j.errors?.length || !j.data) throw new Error(`Warcraft Logs: ${j.errors?.[0]?.message ?? "no data"}`);
   return j.data;
 }
@@ -206,7 +213,8 @@ const encounters = cached(
 
 type Lists = { dps: Omit<Ranking, "rank">[]; healers: Omit<Ranking, "rank">[]; tanks: Omit<Ranking, "rank">[] };
 
-// One boss's three lists (5 rankings, ~9 points), cached an hour
+// One boss's three lists (5 rankings, ~9 points), cached 6 hours: all 23
+// bosses cost most of an hour's points, which left none for our own parses
 const bossLists = cached("boss", async (encounterId: number, cls: string | null): Promise<Lists> => {
   const clsArg = cls ? `, className: ${quote(cls)}` : "";
   const tanks = TANK_SPECS.filter(([c]) => !cls || c === cls);
@@ -222,7 +230,7 @@ const bossLists = cached("boss", async (encounterId: number, cls: string | null)
     healers: page("h").filter((r) => roleOf(r.cls, r.spec) === "healers"),
     tanks: tanks.flatMap((_, i) => page(`t${i}`)),
   };
-});
+}, 6 * 3600);
 
 // Every boss of a raid, unfiltered by region/ruleset (see raidBoard). A
 // boss that can't be had shows empty; null when none can.
@@ -484,7 +492,7 @@ const signedInKills = cached("signed-in-kills-2", async (siteUserId: string, fro
 });
 
 type RawFightRank = { name: string; class: string; spec: string; amount: number; rankPercent: number; totalParses: number };
-// One fight's parses, cached a day
+// One fight's parses, cached 3 days (~2 points each)
 const fightParses = cached(
   "fight",
   async (code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
@@ -499,7 +507,7 @@ const fightParses = cached(
       other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
     };
   },
-  86400
+  3 * 86400
 );
 
 // The same with a member's sign-in, for their private reports
