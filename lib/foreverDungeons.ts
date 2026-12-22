@@ -130,9 +130,19 @@ export function isBossPull(instance: string, boss: string, also?: string[] | nul
 // Whether a pulled name is the boss a list entry names
 export function sameBoss(entry: string, pulled: string): boolean {
   const b = key(bossName(pulled));
+  if (LISTED_AS[b] === key(entry)) return true;
   const parts = [entry, ...entry.split(/\s+(?:and|&)\s+|\s*\/\s*|\s+-\s+/i)].map(key).filter((p) => p.length >= 3);
   return b.length >= 3 && parts.some((p) => p === b || p.includes(b) || b.includes(p));
 }
+
+// Hyjal Summit encounters whose name in the game is not the boss's name in
+// the lists (2026-12-22): the same encounter ids, 3340 to 3342, on Warcraft
+// Logs. They used to count as extra bosses, with these three "not killed".
+const LISTED_AS: Record<string, string> = {
+  sylvestrisandstormwraith: "sylvestrisdusksong",
+  priestessoftheeclipse: "anarachillwind",
+  therestorationofalaro: "elderminderel",
+};
 
 // Encounters the combat log names differently from Wowhead's guide. The
 // Shaper's Terrace's "Ravasaur Hunters" encounter (id 3499) is Izha'Rel and

@@ -392,7 +392,7 @@ export function specIcon(cls: string, spec: string): string | null {
 //   2. reports by group members who connected Warcraft Logs (signed in,
 //      lib/wclUser.ts - private reports too), then accounts linked by a
 //      pasted report (profiles.wcl_user_id), which only lists some
-//   3. Warcraft Logs' search of Forever's raids - also only some
+//   3. public reports the run's group members show up in
 // Kills found nowhere get a "vs top" score instead (runVsTop), never a
 // made-up parse.
 
@@ -408,11 +408,11 @@ export type WclParse = {
 export type WclKillParses = { index: number; boss: string; url: string; parses: WclParse[] };
 
 // `via`: the site user whose Warcraft Logs sign-in can read the report
-type ReportKill = { code: string; fightId: number; name: string; start: number; via?: string };
-type RawReport = { code: string; startTime: number; fights: { id: number; name: string; startTime: number }[] };
+type ReportKill = { code: string; fightId: number; enc?: number; name: string; start: number; via?: string };
+type RawReport = { code: string; startTime: number; fights: { id: number; encounterID: number; name: string; startTime: number }[] };
 const killsOf = (rep: RawReport): ReportKill[] =>
-  rep.fights.map((f) => ({ code: rep.code, fightId: f.id, name: f.name, start: rep.startTime + f.startTime }));
-const REPORT_FIELDS = "code startTime fights(killType: Kills) { id name startTime }";
+  rep.fights.map((f) => ({ code: rep.code, fightId: f.id, enc: f.encounterID, name: f.name, start: rep.startTime + f.startTime }));
+const REPORT_FIELDS = "code startTime fights(killType: Kills) { id encounterID name startTime }";
 
 // A report's code from a link (or the bare code)
 export function reportCode(input: string): string | null {
@@ -423,7 +423,7 @@ export function reportCode(input: string): string | null {
 
 // One report: who uploaded it and its kills, cached a day
 export const reportInfo = cached(
-  "report",
+  "report-2",
   async (code: string): Promise<{ owner: { id: number; name: string } | null; kills: ReportKill[] } | null> => {
     const d = await gql<{ reportData: { report: (RawReport & { owner: { id: number; name: string } | null }) | null } }>(
       `{ reportData { report(code: ${quote(code)}) { owner { id name } ${REPORT_FIELDS} } } }`
@@ -434,16 +434,36 @@ export const reportInfo = cached(
   86400
 );
 
-// Raid kills from Warcraft Logs' search of Forever's raids, in a window (ms)
-const searchedKills = cached("kills", async (fromMs: number, toMs: number): Promise<ReportKill[]> => {
-  const zones = RAID_ZONES.flatMap((z) => [z.id, ...z.alt]);
-  const parts = zones.map((id) => `z${id}: reports(zoneID: ${id}, startTime: ${fromMs}, endTime: ${toMs}, limit: 50) { data { ${REPORT_FIELDS} } }`);
-  const d = await gql<{ reportData: Record<string, { data: RawReport[] } | null> }>(`{ reportData { ${parts.join(" ")} } }`);
-  return Object.values(d.reportData ?? {}).flatMap((r) => (r?.data ?? []).flatMap(killsOf));
-});
+// Raid kills from the reports a run's group shows up in, in a window (ms)
+// (2026-12-22: searching every raid's reports was refused as too big, and
+// only ever saw the newest 50). `who` is "name|server" per member, joined
+// by commas; a report has to list two of them. `slot` is only part of the
+// cache key, so a report uploaded later is found.
+const groupKills = cached(
+  "group-kills",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (who: string, fromMs: number, toMs: number, slot: number): Promise<ReportKill[]> => {
+    const parts = who.split(",").map((w, i) => {
+      const [name, server] = w.split("|");
+      return `c${i}: character(name: ${quote(name)}, serverSlug: ${quote(server)}, serverRegion: "us") { recentReports(limit: 40) { data { code startTime endTime } } }`;
+    });
+    type Recent = { recentReports: { data: { code: string; startTime: number; endTime: number }[] } | null } | null;
+    const d = await gql<{ characterData: Record<string, Recent> }>(`{ characterData { ${parts.join(" ")} } }`);
+    const seen = new Map<string, number>();
+    for (const c of Object.values(d.characterData ?? {}))
+      for (const r of c?.recentReports?.data ?? [])
+        if (r.startTime <= toMs && r.endTime >= fromMs) seen.set(r.code, (seen.get(r.code) ?? 0) + 1);
+    const codes = [...seen].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code]) => code);
+    if (!codes.length) return [];
+    const reps = await gql<{ reportData: Record<string, RawReport | null> }>(
+      `{ reportData { ${codes.map((c, i) => `r${i}: report(code: ${quote(c)}) { ${REPORT_FIELDS} }`).join(" ")} } }`
+    );
+    return Object.values(reps.reportData ?? {}).flatMap((r) => (r ? killsOf(r) : []));
+  }
+);
 
 // Kills in reports a Warcraft Logs account uploaded, in a window (ms)
-const userKills = cached("user-kills", async (userId: number, fromMs: number, toMs: number): Promise<ReportKill[]> => {
+const userKills = cached("user-kills-2", async (userId: number, fromMs: number, toMs: number): Promise<ReportKill[]> => {
   const d = await gql<{ reportData: { reports: { data: RawReport[] } | null } }>(
     `{ reportData { reports(userID: ${userId}, startTime: ${fromMs}, endTime: ${toMs}, limit: 25) { data { ${REPORT_FIELDS} } } } }`
   );
@@ -453,7 +473,7 @@ const userKills = cached("user-kills", async (userId: number, fromMs: number, to
 // Kills in reports by a group member who connected Warcraft Logs, read
 // with their own sign-in (so private reports count). Throws when they
 // aren't connected, so that isn't cached.
-const signedInKills = cached("signed-in-kills", async (siteUserId: string, fromMs: number, toMs: number): Promise<ReportKill[]> => {
+const signedInKills = cached("signed-in-kills-2", async (siteUserId: string, fromMs: number, toMs: number): Promise<ReportKill[]> => {
   const acc = await userAccess(siteUserId);
   if (!acc) throw new Error("Warcraft Logs: not connected");
   const d = await userGql<{ reportData: { reports: { data: RawReport[] } | null } }>(
@@ -471,7 +491,9 @@ const fightParses = cached(
     const d = await gql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
       `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
     );
-    const roles = d.reportData.report?.rankings?.data?.[0]?.roles ?? {};
+    const roles = d.reportData.report?.rankings?.data?.[0]?.roles;
+    // A fresh report isn't scored for a few minutes: not an answer to keep
+    if (!roles) throw new Error("Warcraft Logs: fight not ranked yet");
     return {
       healers: roles.healers?.characters ?? [],
       other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
@@ -490,7 +512,9 @@ const fightParsesAs = cached(
       acc.token,
       `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
     );
-    const roles = d.reportData.report?.rankings?.data?.[0]?.roles ?? {};
+    const roles = d.reportData.report?.rankings?.data?.[0]?.roles;
+    // A fresh report isn't scored for a few minutes: not an answer to keep
+    if (!roles) throw new Error("Warcraft Logs: fight not ranked yet");
     return {
       healers: roles.healers?.characters ?? [],
       other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
@@ -503,7 +527,10 @@ export const nameKey = (n: string) => n.toLowerCase().replace(/[^a-z]/g, "");
 
 type RunForParses = {
   instance: string;
-  data: { bosses?: { name: string; kill: boolean; start: number; duration: number }[] };
+  data: {
+    bosses?: { id?: number; name: string; kill: boolean; start: number; duration: number }[];
+    group?: { name: string; rawName?: string; damage: number; healing: number }[];
+  };
 };
 const runKills = (run: RunForParses) =>
   (run.data.bosses ?? []).map((b, index) => ({ ...b, index })).filter((b) => b.kill && b.start && b.duration >= 5);
@@ -512,8 +539,18 @@ const runKills = (run: RunForParses) =>
 // Logs, with everyone's parse there
 export async function runWclParses(
   run: RunForParses,
-  opts: { report?: string | null; wclUserIds?: number[]; memberIds?: string[] } = {}
+  opts: { report?: string | null; wclUserIds?: number[]; memberIds?: string[]; onFail?: () => void } = {}
 ): Promise<WclKillParses[]> {
+  // onFail: told when Warcraft Logs couldn't answer (its allowance is used
+  // up), which isn't the same as not having the raid. A member who hasn't
+  // connected Warcraft Logs is no failure.
+  const ask = <T,>(p: Promise<T>) =>
+    safe(
+      p.catch((e) => {
+        if (!/not connected/i.test(String(e))) opts.onFail?.();
+        throw e;
+      })
+    );
   const kills = runKills(run);
   if (!kills.length) return [];
   // Window rounded to the hour, so every view of the run shares one answer
@@ -522,21 +559,33 @@ export async function runWclParses(
   const from = Math.floor((kills[0].start * 1000 - hour) / hour) * hour;
   const to = Math.ceil((last.start * 1000 + last.duration * 1000 + hour) / hour) * hour;
   const candidates: ReportKill[] = [];
-  if (opts.report) candidates.push(...((await safe(reportInfo(opts.report)))?.kills ?? []));
-  for (const id of [...new Set(opts.memberIds ?? [])].slice(0, 10)) candidates.push(...((await safe(signedInKills(id, from, to))) ?? []));
-  for (const id of [...new Set(opts.wclUserIds ?? [])].slice(0, 10)) candidates.push(...((await safe(userKills(id, from, to))) ?? []));
-  // The search only when nothing better covers every kill
-  const covered = (b: (typeof kills)[number]) => candidates.some((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000);
-  if (!kills.every(covered)) candidates.push(...((await safe(searchedKills(from, to))) ?? []));
+  if (opts.report) candidates.push(...((await ask(reportInfo(opts.report)))?.kills ?? []));
+  for (const id of [...new Set(opts.memberIds ?? [])].slice(0, 10)) candidates.push(...((await ask(signedInKills(id, from, to))) ?? []));
+  for (const id of [...new Set(opts.wclUserIds ?? [])].slice(0, 10)) candidates.push(...((await ask(userKills(id, from, to))) ?? []));
+  // Same boss, pulled within two minutes of ours. By encounter id first:
+  // the game's names differ on some ("Sylvestris and Stormwraith" here is
+  // "Sylvestris Dusksong" there)
+  const same = (f: ReportKill, b: (typeof kills)[number]) =>
+    ((!!b.id && f.enc === b.id) || nameKey(f.name) === nameKey(b.name)) && Math.abs(f.start - b.start * 1000) < 120_000;
+  // The group's reports only when nothing better covers every kill. Asked
+  // again every 15 minutes for the first two days, then once a day.
+  if (!kills.every((b) => candidates.some((f) => same(f, b)))) {
+    const who = [...(run.data.group ?? [])]
+      .filter((p) => /^[^\s,|]+ [^,|]+$/.test(p.name ?? ""))
+      .sort((a, b) => b.damage + b.healing - (a.damage + a.healing))
+      .slice(0, 5)
+      .map((p) => `${p.name}|${/-pve-/i.test(p.rawName ?? "") ? "pve" : "pvp"}`);
+    const every = Date.now() - to < 48 * hour ? hour / 4 : 24 * hour;
+    if (who.length > 1) candidates.push(...((await ask(groupKills(who.join(","), from, to, Math.floor(Date.now() / every)))) ?? []));
+  }
 
   const out: WclKillParses[] = [];
   for (const b of kills) {
-    // Same boss, pulled within two minutes of ours
     const fight = candidates
-      .filter((f) => nameKey(f.name) === nameKey(b.name) && Math.abs(f.start - b.start * 1000) < 120_000)
+      .filter((f) => same(f, b))
       .sort((x, y) => Math.abs(x.start - b.start * 1000) - Math.abs(y.start - b.start * 1000))[0];
     if (!fight) continue;
-    const ranks = (await safe(fightParses(fight.code, fight.fightId))) ?? (fight.via ? await safe(fightParsesAs(fight.via, fight.code, fight.fightId)) : null);
+    const ranks = (await ask(fightParses(fight.code, fight.fightId))) ?? (fight.via ? await ask(fightParsesAs(fight.via, fight.code, fight.fightId)) : null);
     if (!ranks) continue;
     const parses: WclParse[] = [
       ...ranks.other.map((r) => ({ r, metric: "dps" as const })),
@@ -549,7 +598,7 @@ export async function runWclParses(
         spec: r.spec,
         metric,
         amount: r.amount,
-        percent: Math.round(r.rankPercent),
+        percent: Math.floor(r.rankPercent), // as Warcraft Logs shows it
         pool: r.totalParses,
       }));
     out.push({ index: b.index, boss: b.name, url: `${WCL_URL}/reports/${fight.code}#fight=${fight.fightId}`, parses });
@@ -596,4 +645,87 @@ export async function runVsTop(
     }
   }
   return out;
+}
+
+// One player's every ranked kill of each boss in a raid zone (2026-12-22,
+// the Performance page's personal bests and historical percentiles). Each
+// kill comes with its percentile on the day, today's, and its report, for
+// about 1 point per boss. `slot` is only part of the cache key: how fresh
+// the answer has to be.
+export type RankedKill = { at: number; percent: number; today: number | null; pool: number | null; amount: number; seconds: number; spec: string | null; url: string | null; code: string | null };
+export type BossHistory = { id: number; name: string; kills: number; best: number | null; median: number | null; ranks: RankedKill[] };
+type RawHistory = {
+  totalKills?: number;
+  medianPerformance?: number | null;
+  ranks?: {
+    rankPercent?: number | null;
+    historicalPercent?: number | null;
+    todayPercent?: number | null;
+    historicalTotalParses?: number | null;
+    amount?: number;
+    duration?: number;
+    startTime?: number;
+    spec?: string | null;
+    report?: { code?: string | null; fightID?: number } | null;
+  }[];
+} | null;
+
+const charHistory = cached(
+  "char-history",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (name: string, slug: string, metric: string, zoneId: number, slot: number): Promise<{ id: number; bosses: BossHistory[] } | null> => {
+    const list = await encounters(zoneId);
+    if (!list.length) throw new Error("Warcraft Logs: no bosses for this raid");
+    const d = await gql<{ characterData: { c: ({ id: number } & Record<string, RawHistory>) | null } }>(
+      `{ characterData { c: character(name: ${quote(name)}, serverSlug: ${quote(slug)}, serverRegion: "us") { id ${list
+        .map((e) => `e${e.id}: encounterRankings(encounterID: ${e.id}, metric: ${metric})`)
+        .join(" ")} } } }`
+    );
+    const c = d.characterData?.c;
+    if (!c) return null;
+    return {
+      id: c.id,
+      bosses: list.map((e) => {
+        const r = c[`e${e.id}`] as RawHistory;
+        const ranks = (r?.ranks ?? [])
+          .filter((k) => Number.isFinite(k.historicalPercent ?? k.rankPercent) && k.startTime)
+          .map((k) => ({
+            at: k.startTime!,
+            percent: (k.historicalPercent ?? k.rankPercent)!,
+            today: k.todayPercent ?? null,
+            pool: k.historicalTotalParses ?? null,
+            amount: k.amount ?? 0,
+            seconds: (k.duration ?? 0) / 1000,
+            spec: k.spec ?? null,
+            url: k.report?.code ? `${WCL_URL}/reports/${k.report.code}#fight=${k.report.fightID}` : null,
+            code: k.report?.code ?? null,
+          }))
+          .sort((a, b) => b.at - a.at);
+        return {
+          id: e.id,
+          name: e.name,
+          kills: r?.totalKills ?? 0,
+          best: ranks.length ? Math.max(...ranks.map((k) => k.percent)) : null,
+          median: r?.medianPerformance ?? null,
+          ranks,
+        };
+      }),
+    };
+  },
+  86400
+);
+
+// Never older than `minutes`, unless Warcraft Logs can't answer: then the
+// last few answers are tried. Throws when there is none.
+export async function characterHistory(name: string, slug: "pvp" | "pve", metric: "dps" | "hps", zoneId: number, minutes: number) {
+  const slot = Math.floor(Date.now() / (minutes * 60_000)) * minutes;
+  let error: unknown;
+  for (let back = 0; back < 3; back++) {
+    try {
+      return await charHistory(name, slug, metric, zoneId, slot - back * minutes);
+    } catch (e) {
+      error = e;
+    }
+  }
+  throw error;
 }

@@ -41,10 +41,12 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
   );
 }
 
-async function WclPanel({ name, ruleset, base, zoneId, metric }: { name: string; ruleset: string | null; base: string; zoneId: number; metric: "dps" | "hps" }) {
-  const zone = RAID_ZONES.find((z) => z.id === zoneId) ?? RAID_ZONES[0];
-  const ranks = wclConfigured() ? await wclRankings([{ name, ruleset }], metric) : null;
+async function WclPanel({ name, ruleset, base, zoneId, metric }: { name: string; ruleset: string | null; base: string; zoneId: number | null; metric: "dps" | "hps" }) {
+  const ranks = wclConfigured() ? await wclRankings([{ name, ruleset }], metric, 20) : null;
   const w = ranks?.get(name.toLowerCase());
+  // Opens on the raid they have the most kills in
+  const most = w?.zones.reduce((a, b) => (b.kills > a.kills ? b : a)).zoneId;
+  const zone = RAID_ZONES.find((z) => z.id === (zoneId ?? most)) ?? RAID_ZONES[0];
   const z = w?.zones.find((x) => x.zoneId === zone.id);
   const pill = (on: boolean) =>
     `rounded border px-2 py-1 ${on ? "border-amber-500 bg-amber-900/40 text-amber-200" : "border-neutral-600 text-gray-300 hover:bg-neutral-700"}`;
@@ -138,7 +140,7 @@ export default async function PerformancePage({
   const { id } = await params;
   const sp = await searchParams;
   const tab: Tab = sp.tab === "raids" ? "raids" : "dungeons";
-  const zoneId = Number(sp.zone) || RAID_ZONES[0].id;
+  const zoneId = Number(sp.zone) || null;
   const metric = sp.metric === "hps" ? "hps" : "dps";
 
   const { data: character } = await supabase.from("characters").select("id, name, class, ruleset").eq("id", id).single();
@@ -209,7 +211,7 @@ export default async function PerformancePage({
         <section className="mt-4 rounded bg-neutral-800 p-4 text-sm text-gray-400">
           {tab === "raids"
             ? "No raid runs logged yet. Raid with the tray app open and it shows up here."
-            : "No runs yet. Run a dungeon with the tray app open and it shows up here about half an hour after you leave."}
+            : "No runs yet. Run a dungeon with the tray app open and it shows up here about 10 minutes after you leave."}
         </section>
       ) : (
         <>

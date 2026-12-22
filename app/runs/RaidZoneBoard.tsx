@@ -135,6 +135,7 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
 
       {/* Filter bar */}
       <form action="/runs" className="flex flex-wrap items-center gap-2 rounded border border-neutral-700 bg-neutral-900 px-3 py-2">
+        <input type="hidden" name="view" value="leaderboards" />
         <input type="hidden" name="tab" value="raids" />
         <input type="hidden" name="zone" value={zone.id} />
         <AutoSubmitSelect name="role" label="Metric" value={role} options={ROLES} />

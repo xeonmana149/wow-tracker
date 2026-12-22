@@ -172,7 +172,8 @@ type RawChar = ({ id: number; name: string } & Record<string, RawRanks>) | null;
 // One character on one server, cached (3 hours); a failed ask throws, so it
 // isn't kept and the last good answer is served meanwhile
 const charRanks = unstable_cache(
-  async (name: string, slug: string, metric: string): Promise<RawChar> => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- `slot` is only part of the cache key
+  async (name: string, slug: string, metric: string, slot: number): Promise<RawChar> => {
     const data = await gql<{ characterData: { c: RawChar } }>(
       `{ characterData { c: character(name: ${gqlString(name)}, serverSlug: "${slug}", serverRegion: "us") { id name ${zoneFields(metric)} } } }`
     );
@@ -182,12 +183,34 @@ const charRanks = unstable_cache(
   { revalidate: TTL }
 );
 
+// The answer from the current slot of `minutes`, so it's never older than
+// that. (2026-12-22, Headshock's Hyjal kills showed as 0: a plain cache
+// hands out the old answer once more after it runs out, however old.) When
+// Warcraft Logs can't answer, the last few slots' answers are used.
+async function freshRanks(name: string, slug: string, metric: string, minutes: number): Promise<RawChar> {
+  const slot = Math.floor(Date.now() / (minutes * 60_000)) * minutes;
+  let error: unknown;
+  for (let back = 0; back < 4; back++) {
+    try {
+      return await charRanks(name, slug, metric, slot - back * minutes);
+    } catch (e) {
+      error = e;
+    }
+  }
+  throw error;
+}
+
 // Raid rankings for many characters. Returns a map by lower-cased name;
 // characters with no ranked raid kill on Warcraft Logs are left out. Null
 // when the API isn't set up or nothing could be read.
 export async function wclRankings(
   chars: { name: string; ruleset?: string | null }[],
-  metric: "dps" | "hps" = "dps"
+  metric: "dps" | "hps" = "dps",
+  // How old the numbers may be. A character costs 16 points and only ~300
+  // an hour can go on rankings (2026-12-22; the API's own "1000 an hour"
+  // doesn't show that limit), so a page of everyone asks far less often
+  // than one character's page.
+  minutes = 180
 ): Promise<Map<string, WclCharacter> | null> {
   const out = new Map<string, WclCharacter>();
   const asks = chars
@@ -197,7 +220,7 @@ export async function wclRankings(
   let failed = 0;
   const answers = await Promise.all(
     asks.map((a) =>
-      charRanks(a.name, a.slug, metric).catch((e) => {
+      freshRanks(a.name, a.slug, metric, minutes).catch((e) => {
         failed += 1;
         console.error(String(e));
         return null;

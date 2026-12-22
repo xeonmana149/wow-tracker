@@ -9,7 +9,8 @@ import GameIcon from "../GameIcon";
 // Logs Forever numbers in one raid, best performance average first.
 export default async function WclBoard({ zoneId, metric, base }: { zoneId: number; metric: "dps" | "hps"; base: string }) {
   const zone = RAID_ZONES.find((z) => z.id === zoneId) ?? RAID_ZONES[0];
-  const { data: chars } = await supabase.from("characters").select("id, name, class, ruleset").limit(500);
+  // Raiders only: each character asked about costs points (lib/warcraftLogs)
+  const { data: chars } = await supabase.from("characters").select("id, name, class, ruleset").gte("level", 58).limit(500);
   const ranks = wclConfigured() ? await wclRankings(chars ?? [], metric) : null;
   const rows = (chars ?? [])
     .map((c) => ({ c, w: ranks?.get(String(c.name).toLowerCase()) }))
