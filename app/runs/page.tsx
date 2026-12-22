@@ -11,7 +11,8 @@ import { instanceArtUrl } from "../../lib/instanceArt";
 import { bossEntry, bossUrl, dungeonBossList, dungeonHeaderUrl } from "../../lib/foreverDungeons";
 import { instanceBossList } from "../../lib/foreverLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, type RunStatus } from "../../lib/runBosses";
-import { bossRecords, dangerousBosses } from "../../lib/runRecords";
+import { isWing, wingCleared } from "../../lib/instanceWings";
+import { bossRecords, dangerousBosses, fastestClears } from "../../lib/runRecords";
 import BossPortrait from "./BossPortrait";
 import WclBoard from "./WclBoard";
 import RaidZoneBoard, { type RaidParams } from "./RaidZoneBoard";
@@ -59,13 +60,16 @@ export default async function PerformancePage({
   const data = await cachedRuns((r) => !inPlace || inPlace.has(r.instance), 600);
   // Raid or dungeon by place (lib/runs.ts isRaid), not the stored kind
   // and the same run logged by several of us counted once (mergeSameRuns)
-  const runs = mergeSameRuns(joinSplitRuns((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid"))).slice(0, 400);
+  const runs = mergeSameRuns(joinSplitRuns((data ?? []) as unknown as Row[]).filter((r) => isRaid(r) === (kind === "raid")))
+    // One side of Stratholme (lib/instanceWings.ts): the cache has both
+    .filter((r) => !instance || !isWing(instance) || r.instance === instance)
+    .slice(0, 400);
 
   // Every place with runs, for the filter (from an unfiltered count)
   // (the same run logged by several of us counted once)
-  const placeRows = (await cachedRuns(undefined, 3000)).map((r) => ({ ...r, group: (r.data as RunRow["data"] | null)?.group }));
+  const placeRows = (await cachedRuns(undefined, 3000)).map((r) => ({ ...r, group: (r.data as RunRow["data"] | null)?.group, bosses: (r.data as RunRow["data"] | null)?.bosses }));
   const placeCounts = new Map<string, number>();
-  const placeRuns = ((placeRows ?? []) as unknown as (RunRow & { group: RunRow["data"]["group"] })[]).map((r) => ({ ...r, data: { group: r.group ?? [] } as RunRow["data"] }));
+  const placeRuns = ((placeRows ?? []) as unknown as (RunRow & { group: RunRow["data"]["group"]; bosses: RunRow["data"]["bosses"] })[]).map((r) => ({ ...r, data: { group: r.group ?? [], bosses: r.bosses ?? [] } as unknown as RunRow["data"] }));
   for (const r of mergeSameRuns(joinSplitRuns(placeRuns).filter((x) => isRaid(x) === (kind === "raid")))) placeCounts.set(r.instance, (placeCounts.get(r.instance) ?? 0) + 1);
   const places = [...placeCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
@@ -132,15 +136,8 @@ export default async function PerformancePage({
 
   // Fastest run per place among the runs that killed the most bosses there,
   // so a short piece of a visit doesn't count as a clear
-  const most = new Map<string, number>();
-  for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
-  const fastest = new Map<string, Row>();
-  for (const r of runs) {
-    if (r.bosses_killed < 1 || r.bosses_killed < (most.get(r.instance) ?? 0)) continue;
-    const best = fastest.get(r.instance);
-    if (!best || r.duration_s < best.duration_s) fastest.set(r.instance, r);
-  }
-  const fastestList = [...fastest.values()].sort((a, b) => a.instance.localeCompare(b.instance));
+  // (a side of Stratholme counts by its final boss: fastestClears)
+  const fastestList = [...fastestClears(runs).values()].map((f) => f.run).sort((a, b) => a.instance.localeCompare(b.instance));
 
   // Best single-run DPS and HPS, one entry per player - only characters
   // tracked here (2026-12-03, "we only care about our characters and no
@@ -168,7 +165,7 @@ export default async function PerformancePage({
   // per tracked character who was in any of these runs (whoever logged
   // it), one column per place. A cell is their runs there, their best
   // result and their fastest time among their best-result runs.
-  type Cell = { runs: Row[]; best: number; total: number | null; fastest: number | null };
+  type Cell = { runs: Row[]; best: number; total: number | null; fastest: number | null; cleared?: boolean };
   const grid = new Map<string, Map<string, Cell>>();
   // How many bosses a place has: Wowhead's guide, else Forever Logs'
   // encounter list - the new raids (Hyjal Summit, Barrow Deeps) only have
@@ -188,7 +185,14 @@ export default async function PerformancePage({
       const row = grid.get(c.id) ?? new Map<string, Cell>();
       const cell = row.get(place) ?? { runs: [], best: 0, total: bossTotals.get(place) ?? null, fastest: null };
       cell.runs.push(r);
-      if (killed > cell.best) {
+      const cleared = wingCleared(r.instance, r.data.bosses);
+      if (cleared !== null) {
+        cell.best = Math.max(cell.best, killed);
+        if (cleared) {
+          cell.cleared = true;
+          if (cell.fastest == null || r.duration_s < cell.fastest) cell.fastest = r.duration_s;
+        }
+      } else if (killed > cell.best) {
         cell.best = killed;
         cell.fastest = killed > 0 ? r.duration_s : null;
       } else if (killed === cell.best && killed > 0 && (cell.fastest == null || r.duration_s < cell.fastest)) {
@@ -417,7 +421,7 @@ export default async function PerformancePage({
                     <div className="border-t border-neutral-700 p-2">
                       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {[...row.entries()].sort((a, b) => b[1].runs.length - a[1].runs.length || a[0].localeCompare(b[0])).map(([pl, cell]) => {
-                          const full = cell.total != null && cell.best >= cell.total;
+                          const full = cell.cleared || (cell.total != null && cell.best >= cell.total);
                           return (
                             <li key={pl} className="rounded bg-neutral-800 p-2 text-sm">
                               <Link href={`/character/${c.id}/runs?tab=${tab}&instance=${encodeURIComponent(pl)}`} className="font-semibold hover:underline">
@@ -426,7 +430,7 @@ export default async function PerformancePage({
                               <span className="block text-xs text-gray-400">
                                 {cell.runs.length} {cell.runs.length === 1 ? "run" : "runs"} ·{" "}
                                 <span className={full ? "text-green-400" : undefined}>
-                                  {full ? "✓ Full clear" : cell.total ? `best ${cell.best}/${cell.total} bosses` : `best ${cell.best} ${cell.best === 1 ? "boss" : "bosses"}`}
+                                  {full ? (cell.cleared ? `✓ Cleared, best ${cell.best}/${cell.total} bosses` : "✓ Full clear") : cell.total ? `best ${cell.best}/${cell.total} bosses` : `best ${cell.best} ${cell.best === 1 ? "boss" : "bosses"}`}
                                 </span>
                                 {cell.fastest != null ? ` · fastest ${formatDuration(cell.fastest)}` : ""}
                               </span>

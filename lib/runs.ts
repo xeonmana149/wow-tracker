@@ -1,5 +1,6 @@
 import { hasDungeonGuide } from "./foreverDungeons";
 import { INSTANCE_BY_MAP, isWorldZone } from "./instanceMaps";
+import { wholePlace, wingName } from "./instanceWings";
 
 // Dungeon and raid runs from the combat log - see sql/instance-runs.sql.
 // The tray app's combatlog.js builds these; /api/runs stores them and the
@@ -13,6 +14,8 @@ import { INSTANCE_BY_MAP, isWorldZone } from "./instanceMaps";
 const PART_OF: Record<string, string> = {
   "Regrowth Vestibule": "The Shaper's Terrace",
   "The Hidden Wash": "The Shaper's Terrace",
+  // The raid under the name of the zone outside it (2026-12-22, two runs)
+  "Mount Hyjal": "Hyjal Summit",
 };
 
 // Raid or dungeon by place, not group size (2026-12-03, "blackrock spire
@@ -53,7 +56,8 @@ export function placeName(instance: string): string {
 
 // Every zone name the log uses for a dungeon (itself and its wings)
 export function placeZones(instance: string): string[] {
-  const place = placeName(instance);
+  // Runs are stored under the whole dungeon, not its side (instanceWings.ts)
+  const place = wholePlace(placeName(instance));
   return [place, ...Object.keys(PART_OF).filter((k) => PART_OF[k] === place)];
 }
 
@@ -423,13 +427,13 @@ export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => bo
   const better = (a: T, b: T) =>
     (prefer ? Number(prefer(a)) - Number(prefer(b)) : 0) || a.bosses_killed - b.bosses_killed || a.duration_s - b.duration_s;
   for (const r of runs) {
-    const place = placeName(r.instance);
+    const place = wholePlace(placeName(r.instance));
     const mine = members(r);
     const at = Date.parse(r.started_at);
     const i = kept.findIndex(
       (k) =>
         k.character_id !== r.character_id &&
-        placeName(k.instance) === place &&
+        wholePlace(placeName(k.instance)) === place &&
         Math.abs(Date.parse(k.started_at) - at) <= SAME_RUN_MS &&
         [...members(k)].some((n) => mine.has(n))
     );
@@ -444,6 +448,10 @@ export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => bo
     } else {
       k.alsoLoggedBy.push(r);
     }
+  }
+  // The side of Stratholme by every copy's bosses: one log can miss some
+  for (const k of kept) {
+    if (k.alsoLoggedBy.length) k.instance = wingName(k.instance, [k, ...k.alsoLoggedBy].flatMap((r) => r.data?.bosses ?? []));
   }
   return kept;
 }
@@ -625,5 +633,7 @@ export function joinSplitRuns<T extends RunRow>(runs: T[]): (T & { parts: string
       open.set(k, own);
     }
   }
+  // Stratholme's sides, once the pieces are together
+  for (const r of out) r.instance = wingName(r.instance, r.data?.bosses);
   return out.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 }

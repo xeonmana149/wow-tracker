@@ -468,7 +468,7 @@ export default async function RunPage({
   const chances = dropChances(placeRuns as unknown as Parameters<typeof dropChances>[0]);
   const hasAddon = !!run.data.addon && Object.keys(run.data.addon).length > 0;
   const isFastestClear =
-    fastestHere?.runId === run.id && placeRuns.filter((r) => r.bosses_killed >= fastestHere.bosses).length > 1;
+    fastestHere?.run.id === run.id && fastestHere.clears > 1;
   const start = new Date(run.started_at).getTime() / 1000;
   // The damage, healing and taken cards for the whole run or one boss pull
   // (2026-12-08, "for the whole run or each boss"): ?pull=<index> picks a

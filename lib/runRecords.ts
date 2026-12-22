@@ -1,6 +1,7 @@
 import type { RunRow } from "./runs";
 import { isReset } from "./runBosses";
 import { bossName, isBossPull } from "./foreverDungeons";
+import { wholePlace, wingCleared } from "./instanceWings";
 
 // Records and history across everyone's runs (2026-12-03, "do all of
 // them"): the fastest kill and best DPS on each boss, the fastest clear of
@@ -15,7 +16,8 @@ export type BossRecord = {
   topDps: { player: string; dps: number; runId: string; characterId: string } | null;
 };
 
-const key = (instance: string, boss: string) => `${instance}|${boss}`.toLowerCase();
+// By the whole dungeon: a Stratholme boss is the same boss in a full run
+const key = (instance: string, boss: string) => `${wholePlace(instance)}|${boss}`.toLowerCase();
 
 // `counts` limits the top-DPS record to some players (2026-12-03, "we only
 // care about our characters and no randoms"): pass the tracked characters.
@@ -46,16 +48,22 @@ export function bossRecordFor(records: Map<string, BossRecord>, instance: string
 }
 
 // Fastest run per place among the runs that killed the most bosses there
-// (so a quick run that skipped half the place doesn't count)
-export function fastestClears(runs: RunRow[]): Map<string, { runId: string; duration: number; bosses: number }> {
+// (so a quick run that skipped half the place doesn't count). A side of
+// Stratholme counts by its final boss instead (instanceWings.ts). `clears`
+// is how many runs there counted.
+export function fastestClears<T extends RunRow>(runs: T[]): Map<string, { run: T; clears: number }> {
   const most = new Map<string, number>();
   for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
-  const out = new Map<string, { runId: string; duration: number; bosses: number }>();
+  const out = new Map<string, { run: T; clears: number }>();
   for (const r of runs) {
     const top = most.get(r.instance) ?? 0;
-    if (!top || r.bosses_killed < top) continue;
-    const best = out.get(r.instance);
-    if (!best || r.duration_s < best.duration) out.set(r.instance, { runId: r.id, duration: r.duration_s, bosses: top });
+    if (!(wingCleared(r.instance, r.data?.bosses) ?? (top > 0 && r.bosses_killed >= top))) continue;
+    const e = out.get(r.instance);
+    if (!e) out.set(r.instance, { run: r, clears: 1 });
+    else {
+      e.clears++;
+      if (r.duration_s < e.run.duration_s) e.run = r;
+    }
   }
   return out;
 }
@@ -93,7 +101,7 @@ export function dangerousBosses(runs: RunRow[]): BossDanger[] {
     for (const b of r.data.bosses ?? []) {
       if (isReset(b) || !isBossPull(r.instance, b.name)) continue;
       const k = key(r.instance, bossName(b.name));
-      const d = out.get(k) ?? { boss: bossName(b.name), instance: r.instance, pulls: 0, kills: 0, wipes: 0, fullWipes: 0, deaths: 0 };
+      const d = out.get(k) ?? { boss: bossName(b.name), instance: wholePlace(r.instance), pulls: 0, kills: 0, wipes: 0, fullWipes: 0, deaths: 0 };
       d.pulls++;
       if (b.kill) d.kills++;
       else {

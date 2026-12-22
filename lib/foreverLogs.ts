@@ -1,3 +1,4 @@
+import { wholePlace } from "./instanceWings";
 import type { RunRow } from "./runs";
 
 // Server only (reads FOREVERLOGS_API_KEY). Parses from Forever Logs (2026-12-03, "use Forever Logs now"). Their public
@@ -149,7 +150,7 @@ export async function runParses(run: RunRow, classOf: (name: string) => string |
 // "Blackrock Spire", which it splits into Lower and Upper).
 export async function instanceBossList(instance: string): Promise<string[] | null> {
   const list = await bosses();
-  const inst = norm(instance);
+  const inst = norm(wholePlace(instance));
   const names = list.filter((b) => b.location && norm(b.location) === inst).map((b) => b.name);
   return names.length ? names : null;
 }

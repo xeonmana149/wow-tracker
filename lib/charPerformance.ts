@@ -1,3 +1,4 @@
+import { wholePlace } from "./instanceWings";
 import { placeName, type RunRow } from "./runs";
 import { isReset } from "./runBosses";
 import { bossName, isBossPull } from "./foreverDungeons";
@@ -55,7 +56,7 @@ export function characterDamage(runs: RunRow[], name: string): CharacterDamage {
       const mine = b.players.find((x) => x.name?.toLowerCase() === me);
       if (!mine) continue;
       const nameShown = bossName(b.name);
-      const place = placeName(r.instance);
+      const place = wholePlace(placeName(r.instance));
       const k = `${place}|${nameShown}`.toLowerCase();
       const e = bosses.get(k) ?? { instance: place, boss: nameShown, pulls: 0, kills: 0, damage: 0, best: null };
       e.pulls++;

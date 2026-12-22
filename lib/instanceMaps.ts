@@ -39,8 +39,11 @@ export const INSTANCE_BY_MAP: Record<number, string> = {
   533: "Naxxramas",
   // WoW Forever
   2974: "Blackmaw Hold",
+  2981: "Hyjal Summit",
+  2994: "Alcaz Prison",
   3001: "The Shaper's Terrace",
   3039: "Krol'dok Stronghold",
+  3052: "The Barrow Deeps",
 };
 
 // Open-world zones: never a dungeon's name. A run on a map id not listed
@@ -57,7 +60,7 @@ export const WORLD_ZONES = new Set(
     "The Hinterlands", "Thousand Needles", "Thunder Bluff", "Tirisfal Glades", "Undercity", "Un'Goro Crater",
     "Western Plaguelands", "Westfall", "Wetlands", "Winterspring",
     // WoW Forever
-    "Riverglades",
+    "Riverglades", "Mount Hyjal",
   ].map((z) => z.toLowerCase())
 );
 export const isWorldZone = (name: string) => WORLD_ZONES.has(name.trim().toLowerCase());

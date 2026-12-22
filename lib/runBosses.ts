@@ -1,5 +1,6 @@
 import type { RunBoss, RunRow } from "./runs";
 import { bossName, dungeonBossList, isBossPull, sameBoss } from "./foreverDungeons";
+import { wingCleared } from "./instanceWings";
 
 // A run's boss pulls grouped by boss (2026-12-03, "keep track of a full
 // wipe, how many attempts on boss"). The combat log has one entry per pull,
@@ -101,6 +102,11 @@ export function runStatus(run: RunRow, bosses: BossSummary[], fl: string[] | nul
     const missing = known.filter((n) => !killed.some((k) => sameBoss(n, k.name)));
     const got = known.length - missing.length;
     if (!missing.length) return { kind: "full", label: "Full clear", killed: got, total: known.length, missing };
+    // A side of Stratholme is cleared once its final boss is dead: several
+    // on its list are rare, summoned or optional
+    if (wingCleared(run.instance, run.data.bosses)) {
+      return { kind: "full", label: `Cleared · ${got}/${known.length} bosses`, killed: got, total: known.length, missing };
+    }
     return {
       kind: endedOnWipe ? "wipe" : "partial",
       label: endedOnWipe ? `Ended on a wipe · ${got}/${known.length} bosses` : `Incomplete · ${got}/${known.length} bosses`,

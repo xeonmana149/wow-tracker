@@ -1,3 +1,4 @@
+import { isWing, wholePlace } from "./instanceWings";
 import guides from "./data/forever-dungeons.json";
 
 // Wowhead's Forever dungeon guides (2026-12-03, "ravasaur hunters are not
@@ -31,6 +32,8 @@ const key = (s: string) =>
 // a wing of The Shaper's Terrace (Vitrix is fought there), so it shares its
 // art and bosses but has no total of its own.
 const ALIASES: Record<string, string[]> = {
+  // Both sides in one run (lib/instanceWings.ts)
+  stratholmefull: ["stratholme-live-side", "stratholme-undead-side"],
   blackrockspire: ["lower-blackrock-spire", "upper-blackrock-spire"],
   regrowthvestibule: ["the-shapers-terrace"],
   hiddenwash: ["the-shapers-terrace"],
@@ -89,7 +92,8 @@ export function dungeonHeaderUrl(instance: string): string | null {
 export function bossEntry(instance: string, boss: string): DungeonBoss | null {
   const b = key(bossName(boss));
   if (b.length < 3) return null;
-  for (const e of dungeonBosses(instance)) {
+  // A boss from the other side of Stratholme is still a boss
+  for (const e of dungeonBosses(wholePlace(instance))) {
     const parts = [e.name, ...e.name.split(/\s+(?:and|&)\s+|\s*\/\s*|\s+-\s+/i)].map(key).filter((p) => p.length >= 3);
     if (parts.some((p) => p === b || p.includes(b) || b.includes(p))) return e;
   }
@@ -106,7 +110,7 @@ export function hasDungeonGuide(instance: string) {
 export function dungeonBossList(instance: string): string[] | null {
   if (PARTIAL.has(key(instance))) return null;
   const gs = guidesFor(instance);
-  if (gs.length !== 1) return null;
+  if (gs.length !== 1 && !isWing(instance)) return null;
   const list = dungeonBosses(instance).filter((e) => !e.rare && !e.event).map((e) => e.name);
   return list.length ? list : null;
 }
