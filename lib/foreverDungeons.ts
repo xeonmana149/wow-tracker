@@ -40,6 +40,7 @@ const ALIASES: Record<string, string[]> = {
   diremaulwest: ["dire-maul-capital-gardens-west"],
   diremaulnorth: ["dire-maul-gordoks-commons-north"],
   diremaulseveralwings: ["dire-maul-warpwood-quarter-east", "dire-maul-capital-gardens-west", "dire-maul-gordoks-commons-north"],
+  scarletmonasteryseveralwings: ["scarlet-monastery-graveyard", "scarlet-monastery-library", "scarlet-monastery-armory", "scarlet-monastery-cathedral"],
   regrowthvestibule: ["the-shapers-terrace"],
   hiddenwash: ["the-shapers-terrace"],
   sunkentemple: ["the-temple-of-atalhakkar"],

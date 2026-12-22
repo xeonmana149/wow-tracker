@@ -57,6 +57,9 @@ export function fastestClears<T extends RunRow>(runs: T[]): Map<string, { run: T
   const out = new Map<string, { run: T; clears: number }>();
   for (const r of runs) {
     const top = most.get(r.instance) ?? 0;
+    // A log that caught only part of a run isn't its time
+    const copies = (r as T & { alsoLoggedBy?: RunRow[] }).alsoLoggedBy ?? [];
+    if (copies.some((c) => c.bosses_killed > r.bosses_killed)) continue;
     if (!(wingCleared(r.instance, r.data?.bosses) ?? (top > 0 && r.bosses_killed >= top))) continue;
     const e = out.get(r.instance);
     if (!e) out.set(r.instance, { run: r, clears: 1 });

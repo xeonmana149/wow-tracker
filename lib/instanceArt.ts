@@ -23,6 +23,11 @@ const EJ_SLUG: Record<string, string> = {
   diremaulwest: "diremaul",
   diremaulnorth: "diremaul",
   diremaulseveralwings: "diremaul",
+  scarletmonasterygraveyard: "scarletmonastery",
+  scarletmonasterylibrary: "scarletmonastery",
+  scarletmonasteryarmory: "scarletmonastery",
+  scarletmonasterycathedral: "scarletmonastery",
+  scarletmonasteryseveralwings: "scarletmonastery",
 };
 
 export function instanceArtUrl(instance: string): string {

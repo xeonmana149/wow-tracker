@@ -13,6 +13,11 @@
 //   east west and north too"). Its wings have their own entrances, so two
 //   runs close together aren't pieces of one run (sameVisit).
 //
+// - Scarlet Monastery (map 189): Graveyard ends at Bloodmage Thalnos,
+//   Library at Arcanist Doan, Armory at Herod, Cathedral at Mograine and
+//   Whitemane (2026-12-23, "seperate scarlet monastery wings too"). Separate
+//   entrances too.
+//
 // Several final bosses killed: Full. A run that killed none goes to the half
 // it pulled more bosses in, and isn't a clear. The halves' names match
 // Wowhead's guide names (lib/foreverDungeons.ts).
@@ -64,6 +69,17 @@ const SPLITS: Split[] = [
       { name: "Dire Maul (East)", final: /alzzin/i, bosses: /pusillin|lethtendris|hydrospawn|zevrim|alzzin|isalien/i },
       { name: "Dire Maul (West)", final: /tortheldrin/i, bosses: /tendris|kalendris|tsu'?zee|tzu'?see|illyanna|immol'?thar|hel'?nurath|tortheldrin/i },
       { name: "Dire Maul (North)", final: /gordok/i, bosses: /mol'?dar|kreeg|fengus|slip'?kik|kromcrush|cho'?rush|gordok/i },
+    ],
+  },
+  {
+    whole: "Scarlet Monastery",
+    full: "Scarlet Monastery (Several wings)",
+    apart: true,
+    halves: [
+      { name: "Scarlet Monastery (Graveyard)", final: /thalnos/i, bosses: /vishas|thalnos|azshir|fallen champion|ironspine/i },
+      { name: "Scarlet Monastery (Library)", final: /doan/i, bosses: /loksey|doan/i },
+      { name: "Scarlet Monastery (Armory)", final: /herod/i, bosses: /herod/i },
+      { name: "Scarlet Monastery (Cathedral)", final: /mograine|whitemane/i, bosses: /mograine|whitemane|fairbanks/i },
     ],
   },
 ];

@@ -418,7 +418,18 @@ export function cleanRun(r: unknown): UploadedRun | null {
 // two. Runs at the same place, starting within 15 minutes, with a player
 // in common are one run. The copy that saw the most - most bosses killed,
 // then the longest - stands for it; the others are kept in alsoLoggedBy.
+// Or their times overlap by a minute or more (2026-12-23: a log that only
+// caught the last 11 minutes of an Upper Blackrock Spire counted as a run of
+// its own, and as the fastest clear), if most of the group is the same: one
+// log can hold two runs back to back with different groups.
 const SAME_RUN_MS = 15 * 60 * 1000;
+const OVERLAP_MS = 60 * 1000;
+const sameTime = (a: RunRow, b: RunRow, inA: Set<string>, inB: Set<string>) => {
+  const [as, ae, bs, be] = [a.started_at, a.ended_at, b.started_at, b.ended_at].map((d) => Date.parse(d));
+  if (Math.abs(as - bs) <= SAME_RUN_MS) return true;
+  const shared = [...inA].filter((n) => inB.has(n)).length;
+  return Math.min(ae, be) - Math.max(as, bs) >= OVERLAP_MS && shared * 2 > Math.max(inA.size, inB.size);
+};
 
 // `prefer` picks the copy to keep first (a character's own log on their page).
 export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => boolean): (T & { alsoLoggedBy: T[] })[] {
@@ -429,12 +440,11 @@ export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => bo
   for (const r of runs) {
     const place = wholePlace(placeName(r.instance));
     const mine = members(r);
-    const at = Date.parse(r.started_at);
     const i = kept.findIndex(
       (k) =>
         k.character_id !== r.character_id &&
         wholePlace(placeName(k.instance)) === place &&
-        Math.abs(Date.parse(k.started_at) - at) <= SAME_RUN_MS &&
+        sameTime(k, r, members(k), mine) &&
         [...members(k)].some((n) => mine.has(n))
     );
     if (i < 0) {
