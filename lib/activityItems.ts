@@ -15,7 +15,7 @@ export type FeedItem = { id: number; name: string; color: string | null; icon: s
 const QUALITY = "(?:Poor|Common|Uncommon|Rare|Epic|Legendary)";
 // Each splits a post into [text before, item name, text after]
 const PATTERNS: RegExp[] = [
-  /^(.*?\bequipped )(.+?)()$/,
+  new RegExp(`^(.*?\\bequipped )(.+?)((?: \\(${QUALITY}\\))?)$`),
   new RegExp(`^(.*?\\b(?:looted|won|crafted|created|received|traded) )(.+?)( \\(${QUALITY}\\).*)$`),
   /^(.*?\bsold )(.+?)((?: x\d+)? on the Auction House.*)$/,
   /^(.*?\bbought )(.+?)((?: x\d+)? from the Auction House.*)$/,
@@ -50,24 +50,55 @@ function iconUrl(icon: unknown): string | null {
   return `https://wow.zamimg.com/images/wow/icons/large/${String(icon).toLowerCase()}.jpg`;
 }
 
+// Not in the items table (new raid items): ask Wowhead by name. undefined =
+// it couldn't be asked just now, so a later page view tries again.
+const QUALITY_HEX = ["9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000"];
+async function fromWowhead(name: string): Promise<FeedItem | null | undefined> {
+  try {
+    const res = await fetch(`/api/items/by-name?name=${encodeURIComponent(name)}`);
+    if (!res.ok) return undefined;
+    const { item } = (await res.json()) as { item: { id: number; icon: string | null; quality: number | null } | null };
+    if (!item) return null;
+    const hex = item.quality != null ? QUALITY_HEX[item.quality] : undefined;
+    return { id: item.id, name, color: hex ? `#${hex}` : null, icon: iconUrl(item.icon) };
+  } catch {
+    return undefined;
+  }
+}
+
 async function lookUp(names: string[]) {
   const missing = [...new Set(names)].filter((n) => !cache.has(n));
   if (missing.length === 0) return;
   for (let i = 0; i < missing.length; i += 100) {
     const chunk = missing.slice(i, i + 100);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("items")
       .select("id, name, quality_color, icon, hidden")
       .in("name", chunk);
+    if (error) continue; // try again on a later view
     const rows = (data ?? []) as { id: number; name: string; quality_color: string | null; icon: unknown; hidden: boolean | null }[];
+    const unknown: string[] = [];
+    const noIcon: FeedItem[] = [];
     for (const name of chunk) {
       const matches = rows.filter((r) => r.name === name);
       const best = matches.find((r) => !r.hidden) ?? matches[0];
-      cache.set(
-        name,
-        best ? { id: best.id, name, color: best.quality_color ? `#${best.quality_color}` : null, icon: iconUrl(best.icon) } : null
-      );
+      if (!best) {
+        unknown.push(name);
+        continue;
+      }
+      const item = { id: best.id, name, color: best.quality_color ? `#${best.quality_color}` : null, icon: iconUrl(best.icon) };
+      cache.set(name, item);
+      if (!item.icon) noIcon.push(item);
     }
+    await Promise.all([
+      ...unknown.map(async (name) => {
+        const item = await fromWowhead(name);
+        if (item !== undefined) cache.set(name, item);
+      }),
+      ...noIcon.map(async (item) => {
+        item.icon = (await fromWowhead(item.name))?.icon ?? null;
+      }),
+    ]);
   }
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "../../../../lib/supabase";
 import { cachedRuns } from "../../../../lib/runCache";
+import { wowheadItemByName } from "../../../../lib/wowheadItem";
 
 // The latest big drop (2026-12-11, "add last big drop won with a name ...
 // with a working tooltip"), for the top bar: the newest epic or legendary
@@ -32,8 +33,11 @@ export async function GET() {
     const { data: item } = await supabase.from("items").select("id, name, icon_name").eq("name", itemName).limit(1).maybeSingle();
     // A new item the site doesn't list yet: its id from what the group's
     // addons saw in the raid, its icon from Wowhead
-    const id = (item?.id as number | undefined) ?? (await idFromRuns(itemName, row.created_at));
-    const icon = (item?.icon_name as string | null | undefined) ?? (id ? await wowheadIcon(id) : null);
+    // (or else both from Wowhead's search by name)
+    const seenId = (item?.id as number | undefined) ?? (await idFromRuns(itemName, row.created_at));
+    const byName = seenId ? null : await wowheadItemByName(itemName).catch(() => null);
+    const id = seenId ?? byName?.id;
+    const icon = (item?.icon_name as string | null | undefined) ?? byName?.icon ?? (id ? await wowheadIcon(id) : null);
     return NextResponse.json({
       player,
       playerId: who.id,
