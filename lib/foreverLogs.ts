@@ -150,8 +150,9 @@ export async function runParses(run: RunRow, classOf: (name: string) => string |
 // "Blackrock Spire", which it splits into Lower and Upper).
 export async function instanceBossList(instance: string): Promise<string[] | null> {
   const list = await bosses();
-  const inst = norm(wholePlace(instance));
-  const names = list.filter((b) => b.location && norm(b.location) === inst).map((b) => b.name);
+  const at = (place: string) => list.filter((b) => b.location && norm(b.location) === norm(place)).map((b) => b.name);
+  const own = at(instance);
+  const names = own.length ? own : at(wholePlace(instance));
   return names.length ? names : null;
 }
 

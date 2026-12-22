@@ -32,8 +32,9 @@ const key = (s: string) =>
 // a wing of The Shaper's Terrace (Vitrix is fought there), so it shares its
 // art and bosses but has no total of its own.
 const ALIASES: Record<string, string[]> = {
-  // Both sides in one run (lib/instanceWings.ts)
+  // Both halves in one run (lib/instanceWings.ts)
   stratholmefull: ["stratholme-live-side", "stratholme-undead-side"],
+  blackrockspirefull: ["lower-blackrock-spire", "upper-blackrock-spire"],
   blackrockspire: ["lower-blackrock-spire", "upper-blackrock-spire"],
   regrowthvestibule: ["the-shapers-terrace"],
   hiddenwash: ["the-shapers-terrace"],

@@ -15,6 +15,10 @@ const EJ_SLUG: Record<string, string> = {
   sunkentemple: "sunkentemple",
   stockade: "thestockade",
   stormwindstockade: "thestockade",
+  // Halves of one map (lib/instanceWings.ts)
+  stratholmelive: "stratholme",
+  stratholmeundead: "stratholme",
+  stratholmefull: "stratholme",
 };
 
 export function instanceArtUrl(instance: string): string {

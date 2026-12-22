@@ -1,51 +1,84 @@
-// Stratholme's two sides (2026-12-22, "can we seperate strat into live and
-// undead and full runs, final boss for each coutns as either undead or
-// live"). Both sides are one map (329), so the combat log calls every run
-// "Stratholme"; which bosses died says which side it was. Worked out when a
+// Dungeons that are one map but two different runs. The combat log names the
+// whole map, so which bosses died says which half it was. Worked out when a
 // run is read (lib/runs.ts), never stored, so older runs are split too.
 //
-// Baron Rivendare killed: Undead. Balnazzar killed: Live. Both: Full. A run
-// that killed neither goes to the side it pulled more bosses on, and isn't
-// a clear. The names' keys match Wowhead's stratholme-live-side and
-// stratholme-undead-side guides (lib/foreverDungeons.ts).
+// - Stratholme (map 329): Live ends at Balnazzar, Undead at Baron Rivendare
+//   (2026-12-22, "can we seperate strat into live and undead and full runs").
+// - Blackrock Spire (map 229): Lower ends at Overlord Wyrmthalak, Upper at
+//   General Drakkisath (2026-12-22, "you need to seperate upper and lower
+//   blackrock spire too").
+//
+// Both final bosses killed: Full. A run that killed neither goes to the half
+// it pulled more bosses in, and isn't a clear. The halves' names match
+// Wowhead's guide names (lib/foreverDungeons.ts).
 
 type Pull = { name: string; kill?: boolean };
+type Half = { name: string; final: RegExp; bosses: RegExp };
+type Split = { whole: string; full: string; halves: [Half, Half] };
 
-const STRAT = "Stratholme";
-export const STRAT_LIVE = "Stratholme (Live)";
-export const STRAT_UNDEAD = "Stratholme (Undead)";
-export const STRAT_FULL = "Stratholme (Full)";
-const WINGS = new Set([STRAT_LIVE, STRAT_UNDEAD, STRAT_FULL]);
+const SPLITS: Split[] = [
+  {
+    whole: "Stratholme",
+    full: "Stratholme (Full)",
+    halves: [
+      {
+        name: "Stratholme (Live)",
+        final: /balnazzar/i,
+        bosses: /ezra grimm|skul|forresten|unforgiven|malown|timmy|malor|crimson hammersmith|willey|galford|dathrohan|balnazzar|jarien|sothos/i,
+      },
+      {
+        name: "Stratholme (Undead)",
+        final: /rivendare/i,
+        bosses: /stonespine|nerub'?enkan|black guard|anastari|maleki|barthilas|ramstein|rivendare/i,
+      },
+    ],
+  },
+  {
+    whole: "Blackrock Spire",
+    full: "Blackrock Spire (Full)",
+    halves: [
+      {
+        name: "Lower Blackrock Spire",
+        final: /wyrmthalak/i,
+        bosses: /omokk|vosh'?gajin|voone|smolderweb|urok|zigris|halycon|gizrul|wyrmthalak|spirestone|bashguud|grimaxe|crystal fang|ghok|grayhoof|felguard/i,
+      },
+      {
+        name: "Upper Blackrock Spire",
+        final: /drakkisath/i,
+        bosses: /emberseer|solakar|father flame|runewatcher|goraluk|rend blackhand|gyth|the beast|valthalak|drakkisath/i,
+      },
+    ],
+  },
+];
 
-const LIVE_FINAL = /balnazzar/i;
-const UNDEAD_FINAL = /rivendare/i;
-const LIVE = /ezra grimm|skul|forresten|unforgiven|malown|timmy|malor|crimson hammersmith|willey|galford|dathrohan|balnazzar|jarien|sothos/i;
-const UNDEAD = /stonespine|nerub'?enkan|black guard|anastari|maleki|barthilas|ramstein|rivendare/i;
+const BY_WING = new Map(SPLITS.flatMap((s) => [s.full, ...s.halves.map((h) => h.name)].map((n) => [n, s] as const)));
 
-export const isWing = (instance: string) => WINGS.has(instance);
+export const isWing = (instance: string) => BY_WING.has(instance);
 
-// The dungeon a side belongs to ("Stratholme (Live)" -> "Stratholme"); any
+// The dungeon a half belongs to ("Stratholme (Live)" -> "Stratholme"); any
 // other name comes back as it is
-export const wholePlace = (instance: string) => (WINGS.has(instance) ? STRAT : instance);
+export const wholePlace = (instance: string) => BY_WING.get(instance)?.whole ?? instance;
 
 // The name to file a run under, from the bosses it pulled
 export function wingName(instance: string, bosses: Pull[] | null | undefined): string {
-  if (wholePlace(instance) !== STRAT) return instance;
+  const split = SPLITS.find((s) => s.whole === wholePlace(instance));
+  if (!split) return instance;
   const pulls = bosses ?? [];
-  const live = pulls.some((b) => b.kill && LIVE_FINAL.test(b.name));
-  const undead = pulls.some((b) => b.kill && UNDEAD_FINAL.test(b.name));
-  if (live && undead) return STRAT_FULL;
-  if (live) return STRAT_LIVE;
-  if (undead) return STRAT_UNDEAD;
-  const l = pulls.filter((b) => LIVE.test(b.name)).length;
-  const u = pulls.filter((b) => UNDEAD.test(b.name)).length;
-  if (l === u) return STRAT;
-  return l > u ? STRAT_LIVE : STRAT_UNDEAD;
+  const [a, b] = split.halves;
+  const done = (h: Half) => pulls.some((p) => p.kill && h.final.test(p.name));
+  if (done(a) && done(b)) return split.full;
+  if (done(a)) return a.name;
+  if (done(b)) return b.name;
+  const count = (h: Half) => pulls.filter((p) => h.bosses.test(p.name)).length;
+  const diff = count(a) - count(b);
+  if (diff === 0) return split.whole;
+  return diff > 0 ? a.name : b.name;
 }
 
-// Whether a run of a side killed its final boss. Null for places that
+// Whether a run of a half killed its final boss. Null for places that
 // aren't split, where "cleared" goes by the boss list instead.
 export function wingCleared(instance: string, bosses: Pull[] | null | undefined): boolean | null {
-  if (!WINGS.has(instance)) return null;
-  return (bosses ?? []).some((b) => b.kill && (LIVE_FINAL.test(b.name) || UNDEAD_FINAL.test(b.name)));
+  const split = BY_WING.get(instance);
+  if (!split) return null;
+  return (bosses ?? []).some((b) => b.kill && split.halves.some((h) => h.final.test(b.name)));
 }
