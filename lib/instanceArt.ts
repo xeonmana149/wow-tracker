@@ -19,6 +19,10 @@ const EJ_SLUG: Record<string, string> = {
   stratholmelive: "stratholme",
   stratholmeundead: "stratholme",
   stratholmefull: "stratholme",
+  diremauleast: "diremaul",
+  diremaulwest: "diremaul",
+  diremaulnorth: "diremaul",
+  diremaulseveralwings: "diremaul",
 };
 
 export function instanceArtUrl(instance: string): string {

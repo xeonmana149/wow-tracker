@@ -1,6 +1,6 @@
 import { hasDungeonGuide } from "./foreverDungeons";
 import { INSTANCE_BY_MAP, isWorldZone } from "./instanceMaps";
-import { wholePlace, wingName } from "./instanceWings";
+import { sameVisit, wholePlace, wingName } from "./instanceWings";
 
 // Dungeon and raid runs from the combat log - see sql/instance-runs.sql.
 // The tray app's combatlog.js builds these; /api/runs stores them and the
@@ -623,7 +623,7 @@ export function joinSplitRuns<T extends RunRow>(runs: T[]): (T & { parts: string
     const k = `${r.character_id}|${placeName(r.instance)}`;
     const prev = open.get(k);
     const gap = prev ? (Date.parse(r.started_at) - Date.parse(prev.ended_at)) / 1000 : Infinity;
-    if (prev && gap >= -60 && gap <= SPLIT_GAP_S && r.data && prev.data) {
+    if (prev && gap >= -60 && gap <= SPLIT_GAP_S && r.data && prev.data && sameVisit(r.instance, prev.data.bosses, r.data.bosses)) {
       const joined = { ...joinTwo(prev, r), parts: [...prev.parts, r.id] };
       out[out.indexOf(prev)] = joined;
       open.set(k, joined);
@@ -633,7 +633,7 @@ export function joinSplitRuns<T extends RunRow>(runs: T[]): (T & { parts: string
       open.set(k, own);
     }
   }
-  // Stratholme's sides, once the pieces are together
+  // Which half of a split dungeon, once the pieces are together
   for (const r of out) r.instance = wingName(r.instance, r.data?.bosses);
   return out.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 }

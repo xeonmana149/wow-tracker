@@ -1,5 +1,5 @@
-// Dungeons that are one map but two different runs. The combat log names the
-// whole map, so which bosses died says which half it was. Worked out when a
+// Dungeons that are one map but several different runs. The combat log names
+// the whole map, so which bosses died says which half (or wing) it was. Worked out when a
 // run is read (lib/runs.ts), never stored, so older runs are split too.
 //
 // - Stratholme (map 329): Live ends at Balnazzar, Undead at Baron Rivendare
@@ -8,13 +8,20 @@
 //   General Drakkisath (2026-12-22, "you need to seperate upper and lower
 //   blackrock spire too").
 //
-// Both final bosses killed: Full. A run that killed neither goes to the half
+// - Dire Maul (map 429): East ends at Alzzin the Wildshaper, West at Prince
+//   Tortheldrin, North at King Gordok (2026-12-23, "seperate dire maul into
+//   east west and north too"). Its wings have their own entrances, so two
+//   runs close together aren't pieces of one run (sameVisit).
+//
+// Several final bosses killed: Full. A run that killed none goes to the half
 // it pulled more bosses in, and isn't a clear. The halves' names match
 // Wowhead's guide names (lib/foreverDungeons.ts).
 
 type Pull = { name: string; kill?: boolean };
 type Half = { name: string; final: RegExp; bosses: RegExp };
-type Split = { whole: string; full: string; halves: [Half, Half] };
+// `full`: the name for a run that finished more than one half. `apart`: the
+// halves are entered separately.
+type Split = { whole: string; full: string; apart?: boolean; halves: Half[] };
 
 const SPLITS: Split[] = [
   {
@@ -49,6 +56,16 @@ const SPLITS: Split[] = [
       },
     ],
   },
+  {
+    whole: "Dire Maul",
+    full: "Dire Maul (Several wings)",
+    apart: true,
+    halves: [
+      { name: "Dire Maul (East)", final: /alzzin/i, bosses: /pusillin|lethtendris|hydrospawn|zevrim|alzzin|isalien/i },
+      { name: "Dire Maul (West)", final: /tortheldrin/i, bosses: /tendris|kalendris|tsu'?zee|tzu'?see|illyanna|immol'?thar|hel'?nurath|tortheldrin/i },
+      { name: "Dire Maul (North)", final: /gordok/i, bosses: /mol'?dar|kreeg|fengus|slip'?kik|kromcrush|cho'?rush|gordok/i },
+    ],
+  },
 ];
 
 const BY_WING = new Map(SPLITS.flatMap((s) => [s.full, ...s.halves.map((h) => h.name)].map((n) => [n, s] as const)));
@@ -64,15 +81,18 @@ export function wingName(instance: string, bosses: Pull[] | null | undefined): s
   const split = SPLITS.find((s) => s.whole === wholePlace(instance));
   if (!split) return instance;
   const pulls = bosses ?? [];
-  const [a, b] = split.halves;
-  const done = (h: Half) => pulls.some((p) => p.kill && h.final.test(p.name));
-  if (done(a) && done(b)) return split.full;
-  if (done(a)) return a.name;
-  if (done(b)) return b.name;
-  const count = (h: Half) => pulls.filter((p) => h.bosses.test(p.name)).length;
-  const diff = count(a) - count(b);
-  if (diff === 0) return split.whole;
-  return diff > 0 ? a.name : b.name;
+  const done = split.halves.filter((h) => pulls.some((p) => p.kill && h.final.test(p.name)));
+  if (done.length) return done.length > 1 ? split.full : done[0].name;
+  const counts = split.halves.map((h) => ({ name: h.name, n: pulls.filter((p) => h.bosses.test(p.name)).length })).sort((a, b) => b.n - a.n);
+  return counts[0].n > counts[1].n ? counts[0].name : split.whole;
+}
+
+// Whether two back-to-back logs of one place can be pieces of one run: not
+// when they are different wings with their own entrances
+export function sameVisit(instance: string, a: Pull[] | null | undefined, b: Pull[] | null | undefined): boolean {
+  if (!SPLITS.some((s) => s.apart && s.whole === wholePlace(instance))) return true;
+  const [x, y] = [wingName(instance, a), wingName(instance, b)];
+  return x === y || !isWing(x) || !isWing(y);
 }
 
 // Whether a run of a half killed its final boss. Null for places that
