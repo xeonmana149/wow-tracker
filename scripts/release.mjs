@@ -4,8 +4,13 @@
 //   npm run release -- --addon 1.9.2     also bump the addon to 1.9.2
 //   npm run release -- --dry-run         show what would happen, change nothing
 //   npm run release -- --include app/Foo.tsx   also commit these site files
+//   npm run release -- --skip-run-check  release even if the duplicate-run
+//                                        check fails or can't run
 //
 // What it does, in order:
+//   0. Checks no dungeon or raid run shows twice on the site
+//      (scripts/check-duplicate-runs.mts). Duplicates stop the release
+//      before anything is built or published.
 //   1. Works out the addon version (toc + the Lua's meta.addonVersion, which
 //      must agree) and the tray version. Every release needs a NEW tray
 //      version - electron-updater only updates when the version goes up, and
@@ -98,6 +103,21 @@ if (newAddon && !isVersion(newAddon)) fail(`--addon needs a version like 1.9.2, 
 
 const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"], SITE_DIR);
 if (!dryRun && branch !== "main") fail(`Site repo is on "${branch}" - releases go out from main.`);
+
+// ---- 0. duplicate runs ----
+if (args.includes("--skip-run-check")) log("Duplicate-run check skipped.");
+else {
+  log("Checking for duplicate runs...");
+  try {
+    execFileSync("npx", ["tsx", "scripts/check-duplicate-runs.mts"], { cwd: SITE_DIR, stdio: "inherit", shell: process.platform === "win32", timeout: 120000 });
+  } catch (e) {
+    fail(
+      e.status === 2
+        ? "Some runs would show twice (listed above). Fix the matching in lib/runs.ts, or pass --skip-run-check."
+        : "The duplicate-run check couldn't finish. Try again, or pass --skip-run-check."
+    );
+  }
+}
 
 // ---- 1. versions ----
 let toc = fs.readFileSync(TOC, "utf8");

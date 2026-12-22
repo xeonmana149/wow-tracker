@@ -424,40 +424,43 @@ export function cleanRun(r: unknown): UploadedRun | null {
 // log can hold two runs back to back with different groups.
 const SAME_RUN_MS = 15 * 60 * 1000;
 const OVERLAP_MS = 60 * 1000;
-const sameTime = (a: RunRow, b: RunRow, inA: Set<string>, inB: Set<string>) => {
+const sameTime = (a: RunRow, b: RunRow, inA: Set<string>, inB: Set<string>, overlapOnly: boolean) => {
   const [as, ae, bs, be] = [a.started_at, a.ended_at, b.started_at, b.ended_at].map((d) => Date.parse(d));
-  if (Math.abs(as - bs) <= SAME_RUN_MS) return true;
+  if (!overlapOnly && Math.abs(as - bs) <= SAME_RUN_MS) return true;
   const shared = [...inA].filter((n) => inB.has(n)).length;
   return Math.min(ae, be) - Math.max(as, bs) >= OVERLAP_MS && shared * 2 > Math.max(inA.size, inB.size);
 };
 
 // `prefer` picks the copy to keep first (a character's own log on their page).
 export function mergeSameRuns<T extends RunRow>(runs: T[], prefer?: (r: T) => boolean): (T & { alsoLoggedBy: T[] })[] {
-  const kept: (T & { alsoLoggedBy: T[] })[] = [];
+  type Kept = T & { alsoLoggedBy: T[] };
+  let kept: Kept[] = [];
   const members = (r: RunRow) => new Set((r.data?.group ?? []).map((p) => p.name?.toLowerCase()).filter(Boolean) as string[]);
   const better = (a: T, b: T) =>
     (prefer ? Number(prefer(a)) - Number(prefer(b)) : 0) || a.bosses_killed - b.bosses_killed || a.duration_s - b.duration_s;
+  const placeOf = (r: RunRow) => wholePlace(placeName(r.instance));
+  const same = (a: T, b: T) => {
+    if (placeOf(a) !== placeOf(b)) return false;
+    const [inA, inB] = [members(a), members(b)];
+    // Two logs by one character are only the same run if their times overlap
+    return [...inA].some((n) => inB.has(n)) && sameTime(a, b, inA, inB, a.character_id === b.character_id);
+  };
   for (const r of runs) {
-    const place = wholePlace(placeName(r.instance));
-    const mine = members(r);
-    const i = kept.findIndex(
-      (k) =>
-        k.character_id !== r.character_id &&
-        wholePlace(placeName(k.instance)) === place &&
-        sameTime(k, r, members(k), mine) &&
-        [...members(k)].some((n) => mine.has(n))
-    );
-    if (i < 0) {
+    // Every kept run this is a copy of: one log can tie two pieces of
+    // another together (2026-12-23, a Hyjal raid counted twice)
+    const hits = kept.filter((k) => same(k, r) || k.alsoLoggedBy.some((o) => same(o, r)));
+    if (!hits.length) {
       kept.push({ ...r, alsoLoggedBy: [] });
       continue;
     }
-    const k = kept[i];
-    if (better(r, k as T) > 0) {
-      const { alsoLoggedBy, ...old } = k;
-      kept[i] = { ...r, alsoLoggedBy: [...alsoLoggedBy, old as unknown as T] };
-    } else {
-      k.alsoLoggedBy.push(r);
-    }
+    const copies = hits.flatMap((k) => {
+      const { alsoLoggedBy, ...own } = k;
+      return [own as unknown as T, ...alsoLoggedBy];
+    });
+    copies.push(r);
+    const best = copies.reduce((a, b) => (better(b, a) > 0 ? b : a));
+    const joined: Kept = { ...best, alsoLoggedBy: copies.filter((o) => o !== best) };
+    kept = kept.flatMap((k) => (k === hits[0] ? [joined] : hits.includes(k) ? [] : [k]));
   }
   // The side of Stratholme by every copy's bosses: one log can miss some
   for (const k of kept) {

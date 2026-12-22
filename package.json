@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "check:runs": "npx tsx scripts/check-duplicate-runs.mts",
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
