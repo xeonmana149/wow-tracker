@@ -54,6 +54,20 @@ function Panel({ title, children, footer }: { title: React.ReactNode; children: 
   );
 }
 
+// A boss's top 10, closed until its name is clicked (2026-12-22)
+function BossPanel({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
+  return (
+    <details className="group/boss overflow-hidden rounded border border-neutral-700 bg-neutral-900">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-gradient-to-b from-neutral-800 to-neutral-900 px-3 py-2 hover:text-amber-200 [&::-webkit-details-marker]:hidden">
+        <h3 className="font-semibold">{title}</h3>
+        <span aria-hidden className="text-xs text-gray-400 transition group-open/boss:rotate-180">▾</span>
+      </summary>
+      <div className="border-t border-neutral-700">{children}</div>
+      <div className="border-t border-neutral-700 py-2 text-center text-xs">{footer}</div>
+    </details>
+  );
+}
+
 // Clicking a name opens their kill and gear on the boss they scored most on
 function StarList({ title, list, role }: { title: string; list: AllStar[]; role: Role }) {
   return (
@@ -234,11 +248,11 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
             All Stars scored like Warcraft Logs&apos;: the best of each spec on a boss gets 120, everyone else of that spec a share by their
             amount, added up over the bosses. Worked out from each boss&apos;s top 100.
           </p>
-          <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
             {board.bosses.map((b) => {
               const list = b[role];
               return (
-                <Panel
+                <BossPanel
                   key={b.id}
                   title={b.name}
                   footer={
@@ -273,7 +287,7 @@ export default async function RaidZoneBoard({ sp, base }: { sp: RaidParams; base
                       ))}
                     </ol>
                   )}
-                </Panel>
+                </BossPanel>
               );
             })}
           </div>
