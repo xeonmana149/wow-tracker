@@ -157,7 +157,7 @@ function Item({ item, dim }: { item?: GearItem; dim: boolean }) {
   return (
     <span className={`flex min-w-0 items-center gap-2 text-sm ${dim ? "opacity-70" : ""}`}>
       <ItemIcon src={item.icon} size={24} />
-      <Link href={`/encyclopedia/item/${item.id}`} className="min-w-0 hover:underline" style={{ color: item.color }}>{item.name}</Link>
+      <Link href={`/auction/item/${item.id}`} className="min-w-0 hover:underline" style={{ color: item.color }}>{item.name}</Link>
     </span>
   );
 }
