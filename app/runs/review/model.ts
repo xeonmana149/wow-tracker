@@ -150,7 +150,7 @@ export type Detail = Summary & {
   deaths: { into: number; name: string; killer: string | null; spell: string | null; boss: string | null }[];
   kicks: { by: string; kind: "interrupt" | "dispel"; spell: string; n: number }[];
   loot: Loot[] | null; // null: nobody's addon recorded this run
-  rewards: { money: number; xp: number; rep: { name: string; n: number }[]; quests: string[] } | null; // null: not this player's addon
+  rewards: { runs: number; money: number; xp: number; rep: { name: string; n: number }[]; quests: string[] } | null; // null: not this player's addon
   prebis: PreBis | null; // null: no list, or not on this site
   history: { visits: Visit[]; runs: number; bossKills: number; bossWipes: number; best: Mark | null; fastest: Mark | null };
   wcl: { report: string | null; memberIds: string[] } | null; // raids only

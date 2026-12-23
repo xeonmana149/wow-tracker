@@ -186,7 +186,7 @@ export default function Report({
         {d.rewards ? (
           <dl className="wr-rewards">
             <div>
-              <dt>Gold</dt>
+              <dt>{d.rewards.runs > 1 ? `Gold, ${d.rewards.runs} runs` : "Gold"}</dt>
               <dd className="wr-gold">{money(d.rewards.money)}</dd>
             </div>
             {d.rewards.xp ? (
@@ -1046,6 +1046,7 @@ function LootTab({ d }: { d: Detail }) {
                   </div>
                 ))}
               </dl>
+              {d.rewards.runs > 1 ? <p className="wr-note">{me} stayed inside between runs, so the gold, XP and reputation are for all {d.rewards.runs} runs of that visit.</p> : null}
               {d.rewards.quests.length ? <p>Quests: {d.rewards.quests.join(", ")}.</p> : null}
             </section>
           ) : (

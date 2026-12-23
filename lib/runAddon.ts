@@ -43,6 +43,9 @@ export type AddonSession = {
   // From addon 1.9.27: the role each group member picked in game.
   // n = the name the game gives (first name only), f = name-realm.
   roles?: AddonRole[];
+  // Set when read (ownParts): the runs this one visit covered, when more
+  // than one. Its gold, XP and reputation are for all of them.
+  runs?: number;
 };
 // l = their level (addon 1.9.28+)
 export type AddonRole = { n: string; f: string; r: "TANK" | "HEALER" | "DAMAGER"; l?: number };
@@ -336,6 +339,7 @@ export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
       xp: s.xp,
       rep: s.rep,
       quests: s.quests,
+      runs: s.runs ?? 1,
       durabilityLost:
         s.durability.start && s.durability.now ? Math.max(0, s.durability.start - s.durability.now) : null,
     })),
@@ -347,9 +351,10 @@ export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
 
 type LoggedRun = { id: string; started_at: string; ended_at: string; data: { addon?: Record<string, AddonSession> }; alsoLoggedBy: { started_at: string; ended_at: string; data: { addon?: Record<string, AddonSession> } }[] };
 
-// Every run's loot, each piece once. One visit can cover several runs in a
-// row and is attached to all of them, so a drop goes to the run it's closest to.
-export function lootByRun(runs: LoggedRun[]): Map<string, ReturnType<typeof mergeSessions>> {
+// Every run's addon records with only its own loot. One visit can cover
+// several runs in a row and is attached to all of them, so a drop goes to the
+// run it's closest to. Safe to do twice.
+export function ownParts(runs: LoggedRun[]): Map<string, Record<string, AddonSession>> {
   const all = runs.map((r) => {
     const logs = [r, ...r.alsoLoggedBy];
     return {
@@ -368,11 +373,21 @@ export function lootByRun(runs: LoggedRun[]): Map<string, ReturnType<typeof merg
       const mine = Object.entries(r.addon).map(([who, s]) => {
         const others = sharing.get(key(who, s))!;
         const here = (x: { t: number }) => others.reduce((a, b) => (away(b, x.t) < away(a, x.t) ? b : a)) === r;
-        return [who, others.length > 1 ? { ...s, drops: s.drops.filter(here), rolls: s.rolls.filter(here), got: s.got.filter(here) } : s];
+        return [
+          who,
+          others.length > 1
+            ? { ...s, runs: others.length, drops: s.drops.filter(here), rolls: s.rolls.filter(here), got: s.got.filter(here), quests: s.quests.filter((q) => !q.t || here(q)) }
+            : s,
+        ];
       });
-      return [r.id, mergeSessions(Object.fromEntries(mine))];
+      return [r.id, Object.fromEntries(mine)];
     })
   );
+}
+
+// Every run's loot, each piece once
+export function lootByRun(runs: LoggedRun[]): Map<string, ReturnType<typeof mergeSessions>> {
+  return new Map([...ownParts(runs)].map(([id, addon]) => [id, mergeSessions(addon)]));
 }
 
 // How often each item drops from each boss, across runs at one place: the

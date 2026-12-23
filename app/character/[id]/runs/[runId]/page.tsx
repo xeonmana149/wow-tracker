@@ -23,6 +23,7 @@ import { WCL_URL } from "../../../../../lib/warcraftLogs";
 import { STATUS_STYLE, runStatus, summarizeBosses, timeSplit } from "../../../../../lib/runBosses";
 import { bossRecordFor, bossRecords, fastestClears } from "../../../../../lib/runRecords";
 import { dropChances, mergeSessions, type AddonGot, type AddonRoll } from "../../../../../lib/runAddon";
+import { findRun, reviewRuns } from "../../../../../lib/runReview";
 import { copperToParts } from "../../../../../lib/money";
 import BossPortrait from "../../../../runs/BossPortrait";
 import { bossEntry, bossName, bossUrl, dungeonBossList, sameBoss } from "../../../../../lib/foreverDungeons";
@@ -465,8 +466,10 @@ export default async function RunPage({
   const records = bossRecords(placeRuns, (n) => ourNames.has(n.toLowerCase()));
   const fastestHere = fastestClears(placeRuns).get(run.instance);
   // Only a record when another run here got as far
-  const loot = mergeSessions(run.data.addon);
-  const chances = dropChances(placeRuns as unknown as Parameters<typeof dropChances>[0]);
+  // Loot comes from the shared list, where each run has only its own drops
+  const reviewed = await reviewRuns();
+  const loot = mergeSessions(findRun(reviewed, runId)?.data.addon ?? run.data.addon);
+  const chances = dropChances(reviewed.filter((r) => r.instance === run.instance));
   const hasAddon = !!run.data.addon && Object.keys(run.data.addon).length > 0;
   const isFastestClear =
     fastestHere?.run.id === run.id && fastestHere.clears > 1;
@@ -1063,6 +1066,7 @@ export default async function RunPage({
                   <span className="font-semibold">{p.name}</span>
                   <span className="block text-xs text-gray-400">
                     {[
+                      p.runs > 1 ? `Across ${p.runs} runs in one visit` : null,
                       p.money ? `${money(p.money)} gained` : null,
                       p.xp ? `${p.xp.toLocaleString()} XP` : null,
                       p.durabilityLost ? `${p.durabilityLost}% durability lost` : null,

@@ -15,7 +15,7 @@ import { gameUpdates } from "./gameUpdates";
 import { itemPlaces } from "./collectionLog";
 import { otherWings, sourceHere, wholePlace } from "./instanceWings";
 import { itemSources } from "./itemSources";
-import { mergeSessions, type AddonSession } from "./runAddon";
+import { mergeSessions, ownParts, type AddonSession } from "./runAddon";
 import { coachRun } from "./runCoach";
 import { runUpdates } from "./patchNotes";
 import { runStatus, summarizeBosses, timeSplit } from "./runBosses";
@@ -33,10 +33,16 @@ type Tracked = { id: string; name: string; class: string | null; level: number |
 const low = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && low(a) === low(b);
 
-// Every run, newest first, each once however many of us logged it
+// Every run, newest first, each once however many of us logged it, and with
+// only the loot that dropped in it
 export async function reviewRuns(): Promise<ReviewRun[]> {
   const rows = (await cachedRuns()) as unknown as Logged[];
-  return mergeSameRuns(joinSplitRuns(rows)).filter((r) => r.data?.group?.some((p) => p.name));
+  const runs = mergeSameRuns(joinSplitRuns(rows)).filter((r) => r.data?.group?.some((p) => p.name)) as ReviewRun[];
+  const own = ownParts(runs);
+  for (const r of runs)
+    for (const l of [r, ...r.alsoLoggedBy])
+      if (l.data.addon) l.data = { ...l.data, addon: Object.fromEntries(Object.keys(l.data.addon).map((who) => [who, own.get(r.id)![who]])) };
+  return runs;
 }
 
 export const findRun = (runs: ReviewRun[], id: string | undefined) =>
@@ -476,6 +482,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     loot: lootRows,
     rewards: session
       ? {
+          runs: session.runs,
           money: session.money,
           xp: session.xp,
           rep: Object.entries(session.rep).filter(([, n]) => n).map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
