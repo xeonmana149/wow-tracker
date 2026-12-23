@@ -1,54 +1,15 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
-import {
-  type ClassData,
-  type Ranks,
-  type Talent,
-  type Tree,
-  MAX_POINTS,
-  availability,
-  canLearn,
-  canUnlearn,
-  descFor,
-  keyOf,
-  pointsForLevel,
-  rankOf,
-  totalPoints,
-  treePoints,
-} from "../../../../lib/talents";
+import { type ClassData, type Ranks, MAX_POINTS, keyOf, pointsForLevel, totalPoints } from "../../../../lib/talents";
 import { adjustStats, buildBonus } from "../../../../lib/talent-effects";
+import { buildPath } from "../../../../lib/buildLink";
+import BuildTools from "../../../talents/BuildTools";
+import TalentTrees from "../../../talents/TalentTrees";
+import { useBuildHistory, useUndoKeys } from "../../../talents/useBuildHistory";
 import StatPanel from "./StatPanel";
-
-const TILE = 46;
-const GAP_X = 14;
-const GAP_Y = 18;
-
-// Just a tint behind each tree, since we don't have the game's artwork
-const PANEL_BG = [
-  "linear-gradient(180deg, rgba(133, 90, 20, 0.35), rgba(12, 12, 12, 0.95) 70%)",
-  "linear-gradient(180deg, rgba(40, 90, 140, 0.35), rgba(12, 12, 12, 0.95) 70%)",
-  "linear-gradient(180deg, rgba(110, 60, 140, 0.35), rgba(12, 12, 12, 0.95) 70%)",
-];
-
-function initials(name: string) {
-  return name
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-}
 
 // True if the two builds are not identical
 function differs(a: Ranks, b: Ranks) {
@@ -57,67 +18,6 @@ function differs(a: Ranks, b: Ranks) {
     if ((a[k] ?? 0) !== (b[k] ?? 0)) return true;
   }
   return false;
-}
-
-function TalentIcon({ icon, name, gray }: { icon: string; name: string; gray: boolean }) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <span
-        className={`flex h-full w-full items-center justify-center bg-neutral-800 text-sm font-bold ${
-          gray ? "text-gray-500" : "text-amber-200"
-        }`}
-      >
-        {initials(name)}
-      </span>
-    );
-  }
-
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`/talent-icons/${icon}.jpg`}
-      alt={name}
-      draggable={false}
-      onError={() => setFailed(true)}
-      className={`h-full w-full object-cover ${gray ? "opacity-40 grayscale" : ""}`}
-    />
-  );
-}
-
-// A box that follows the mouse, and flips to the other side near the screen edges
-function FloatingTip({
-  start,
-  children,
-}: {
-  start: { x: number; y: number };
-  children: ReactNode;
-}) {
-  const [pos, setPos] = useState(start);
-
-  useEffect(() => {
-    function onMove(e: globalThis.MouseEvent) {
-      setPos({ x: e.clientX, y: e.clientY });
-    }
-    window.addEventListener("mousemove", onMove);
-    return () => window.removeEventListener("mousemove", onMove);
-  }, []);
-
-  const style: CSSProperties = {};
-  if (pos.x > window.innerWidth - 380) style.right = window.innerWidth - pos.x + 16;
-  else style.left = pos.x + 16;
-  if (pos.y > window.innerHeight - 340) style.bottom = window.innerHeight - pos.y + 16;
-  else style.top = pos.y + 16;
-
-  return (
-    <div
-      className="pointer-events-none fixed z-50 w-[340px] max-w-[90vw] rounded-md border border-neutral-400 bg-black/95 p-3 shadow-xl"
-      style={style}
-    >
-      {children}
-    </div>
-  );
 }
 
 export default function TalentPlanner({
@@ -130,6 +30,8 @@ export default function TalentPlanner({
   applied,
   otherApplied,
   initialPlan,
+  incoming,
+  visible,
   savedStats,
   hasStats,
   onApplied,
@@ -144,6 +46,8 @@ export default function TalentPlanner({
   applied: Ranks; // this spec's applied build
   otherApplied: Ranks; // the other spec's applied build
   initialPlan: Ranks;
+  incoming?: Ranks; // a shared build to open in Plan mode
+  visible: boolean; // the tab on screen
   savedStats: Record<string, number>; // belong to the active spec
   hasStats: boolean;
   onApplied: (ranks: Ranks) => void;
@@ -151,23 +55,20 @@ export default function TalentPlanner({
 }) {
   const router = useRouter();
   const [isOwner, setIsOwner] = useState(false);
-  const [mode, setMode] = useState<"live" | "plan">("live");
+  const [mode, setMode] = useState<"live" | "plan">(incoming ? "plan" : "live");
 
   // Pending points aren't saved until Apply. Applied points are permanent, like in the game.
-  const [pending, setPending] = useState<Ranks>(applied);
+  const live = useBuildHistory(applied);
+  const pending = live.ranks;
 
   // Plan: a sandbox. With no saved plan, it starts as a copy of the applied build.
   const [savedPlan, setSavedPlan] = useState<Ranks>(initialPlan);
-  const [plan, setPlan] = useState<Ranks>(() =>
-    Object.keys(initialPlan).length > 0 ? initialPlan : applied
-  );
+  const ownPlan = Object.keys(initialPlan).length > 0 ? initialPlan : applied;
+  const planned = useBuildHistory(incoming ?? ownPlan, incoming ? ownPlan : undefined);
+  const plan = planned.ranks;
+  const setPlan = planned.set;
+  const [removing, setRemoving] = useState(false);
 
-  const [hover, setHover] = useState<{
-    tree: string;
-    talent: string;
-    x: number;
-    y: number;
-  } | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -179,7 +80,7 @@ export default function TalentPlanner({
 
   const isPlan = mode === "plan";
   const ranks = isPlan ? plan : pending;
-  const setRanks = isPlan ? setPlan : setPending;
+  const hist = isPlan ? planned : live;
   const budget = isPlan ? MAX_POINTS : pointsForLevel(level);
   const locked: Ranks = isPlan ? {} : applied;
   const canEdit = isPlan || isOwner;
@@ -187,6 +88,13 @@ export default function TalentPlanner({
   const left = budget - spent;
   const liveDirty = differs(applied, pending);
   const planDirty = differs(savedPlan, plan);
+  const changes = data.trees.flatMap((tree) =>
+    tree.talents
+      .map((t) => ({ t, from: applied[keyOf(tree, t)] ?? 0, to: pending[keyOf(tree, t)] ?? 0 }))
+      .filter((c) => c.from !== c.to)
+      .map((c) => `${c.t.name} ${c.from} → ${c.to}`)
+  );
+  useUndoKeys(visible && canEdit, hist.undo, hist.redo);
   const hasSavedPlan = Object.keys(savedPlan).length > 0;
 
   // Your saved stats include the talents of the ACTIVE spec's applied build.
@@ -199,51 +107,9 @@ export default function TalentPlanner({
   const shownBonus = useMemo(() => buildBonus(data, ranks), [data, ranks]);
   const shownStats = adjustStats(savedStats, referenceBonus, shownBonus);
 
-  // Grid size, based on the biggest tree
-  const allTalents = data.trees.flatMap((t) => t.talents);
-  const rowCount = Math.max(...allTalents.map((t) => t.row));
-  const colCount = Math.max(4, ...allTalents.map((t) => t.col));
-  const gridW = colCount * TILE + (colCount - 1) * GAP_X;
-  const gridH = rowCount * TILE + (rowCount - 1) * GAP_Y;
-  const cx = (col: number) => (col - 1) * (TILE + GAP_X) + TILE / 2;
-  const cy = (row: number) => (row - 1) * (TILE + GAP_Y) + TILE / 2;
-
   function switchMode(next: "live" | "plan") {
     setMode(next);
     setMessage("");
-    setHover(null);
-  }
-
-  function learn(tree: Tree, talent: Talent) {
-    if (!canEdit) return;
-    const check = canLearn(tree, talent, ranks, left);
-    if (!check.ok) {
-      setMessage(check.reason);
-      return;
-    }
-    setMessage("");
-    setRanks({ ...ranks, [keyOf(tree, talent)]: rankOf(ranks, tree, talent) + 1 });
-  }
-
-  function unlearn(tree: Tree, talent: Talent) {
-    if (!canEdit) return;
-    const check = canUnlearn(tree, talent, ranks, locked);
-    if (!check.ok) {
-      setMessage(check.reason);
-      return;
-    }
-    setMessage("");
-    const key = keyOf(tree, talent);
-    const next = { ...ranks };
-    const rank = (next[key] ?? 0) - 1;
-    if (rank <= 0) delete next[key];
-    else next[key] = rank;
-    setRanks(next);
-  }
-
-  function handleClick(e: MouseEvent<HTMLButtonElement>, tree: Tree, talent: Talent) {
-    if (e.shiftKey) unlearn(tree, talent);
-    else learn(tree, talent);
   }
 
   // Rows to write for talents whose rank differs from `before`
@@ -312,6 +178,7 @@ export default function TalentPlanner({
     }
 
     onApplied(pending);
+    live.reset(pending); // applied points are permanent, so there is nothing to undo
     setSaving(false);
     if (note) setMessage(note);
     router.refresh();
@@ -342,7 +209,7 @@ export default function TalentPlanner({
     }
 
     onApplied({});
-    setPending({});
+    live.reset({});
     setSaving(false);
     setMessage(note);
     router.refresh();
@@ -390,17 +257,6 @@ export default function TalentPlanner({
     router.refresh();
   }
 
-  // What the tooltip shows
-  const hTree = hover ? data.trees.find((t) => t.name === hover.tree) : undefined;
-  const hTalent = hTree?.talents.find((t) => t.name === hover?.talent);
-  const hRank = hTree && hTalent ? rankOf(ranks, hTree, hTalent) : 0;
-  const hLock = hTree && hTalent ? availability(hTree, hTalent, ranks) : null;
-  const hShown = hTalent ? descFor(hTalent, Math.max(1, hRank)) : null;
-  const hNext =
-    hTalent && hRank > 0 && hRank < hTalent.max ? descFor(hTalent, hRank + 1) : null;
-  const hCanLearn = hTree && hTalent ? canLearn(hTree, hTalent, ranks, left).ok : false;
-  const hCanUnlearn = hTree && hTalent ? canUnlearn(hTree, hTalent, ranks, locked).ok : false;
-
   return (
     <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
       <div className="min-w-0 flex-1">
@@ -445,6 +301,13 @@ export default function TalentPlanner({
           </p>
         )}
 
+        {isPlan && incoming && (
+          <p className="mt-2 rounded bg-neutral-900 px-3 py-2 text-sm text-gray-300">
+            This is the shared build, not saved yet.{" "}
+            {isOwner ? "Save plan keeps it here in place of your old plan, and Undo goes back." : "Only the owner can save a plan."}
+          </p>
+        )}
+
         {!isActive && (
           <p className="mt-2 rounded bg-neutral-900 px-3 py-2 text-sm text-gray-300">
             This isn&apos;t the active spec. The stats show what you&apos;d have if you
@@ -454,158 +317,33 @@ export default function TalentPlanner({
 
         {!isPlan && left < 0 && (
           <p className="mt-2 text-sm text-yellow-500">
-            This build uses more points than a level {level} character has. Check the
-            character&apos;s level.
+            This build has {spent} points, but a level {level} character has {budget}. Some may be
+            left over from before a respec: they go the next time the character syncs.
           </p>
         )}
 
-        <div className="mt-4 flex flex-col gap-3 xl:flex-row">
-          {data.trees.map((tree, ti) => (
-            <section
-              key={tree.name}
-              className="flex-1 overflow-x-auto rounded border border-neutral-800 p-3"
-              style={{ background: PANEL_BG[ti % PANEL_BG.length] }}
-            >
-              <header className="flex items-center gap-3">
-                <div className="relative h-14 w-14 shrink-0">
-                  <div className="h-full w-full overflow-hidden rounded-full border-2 border-amber-700">
-                    <TalentIcon icon={tree.icon} name={tree.name} gray={false} />
-                  </div>
-                  <span className="absolute -bottom-1 -right-1 rounded border border-amber-700 bg-neutral-900 px-1.5 text-xs font-bold text-amber-300">
-                    {treePoints(tree, ranks)}
-                  </span>
-                </div>
-                <h2 className="text-xl font-bold text-amber-50">{tree.name}</h2>
-              </header>
+        <BuildTools history={hist} canEdit={canEdit} removing={removing} onRemoving={setRemoving} path={buildPath(data, ranks)} />
 
-              <div className="relative mx-auto mt-5" style={{ width: gridW, height: gridH }}>
-                <svg
-                  className="pointer-events-none absolute inset-0"
-                  width={gridW}
-                  height={gridH}
-                >
-                  <defs>
-                    <marker
-                      id={`arrow-on-${slot}-${ti}`}
-                      markerWidth="10"
-                      markerHeight="10"
-                      refX="8"
-                      refY="5"
-                      orient="auto"
-                      markerUnits="userSpaceOnUse"
-                    >
-                      <path d="M0,0 L10,5 L0,10 z" fill="#d4a72c" />
-                    </marker>
-                    <marker
-                      id={`arrow-off-${slot}-${ti}`}
-                      markerWidth="10"
-                      markerHeight="10"
-                      refX="8"
-                      refY="5"
-                      orient="auto"
-                      markerUnits="userSpaceOnUse"
-                    >
-                      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280" />
-                    </marker>
-                  </defs>
+        <TalentTrees
+          data={data}
+          ranks={ranks}
+          locked={locked}
+          left={left}
+          canEdit={canEdit}
+          removing={removing}
+          idPrefix={String(slot)}
+          onChange={(next) => {
+            setMessage("");
+            hist.set(next);
+          }}
+          onRefused={setMessage}
+        />
 
-                  {tree.talents.map((talent) => {
-                    if (!talent.req) return null;
-                    const from = tree.talents.find((t) => t.name === talent.req);
-                    if (!from) return null;
-
-                    const dx = cx(talent.col) - cx(from.col);
-                    const dy = cy(talent.row) - cy(from.row);
-                    const len = Math.hypot(dx, dy);
-                    const pad = TILE / 2 + 3;
-                    if (len <= pad * 2) return null;
-
-                    const ux = dx / len;
-                    const uy = dy / len;
-                    const on = rankOf(ranks, tree, from) >= from.max;
-
-                    return (
-                      <line
-                        key={talent.name}
-                        x1={cx(from.col) + ux * pad}
-                        y1={cy(from.row) + uy * pad}
-                        x2={cx(talent.col) - ux * pad}
-                        y2={cy(talent.row) - uy * pad}
-                        stroke={on ? "#d4a72c" : "#6b7280"}
-                        strokeWidth={3}
-                        markerEnd={`url(#arrow-${on ? "on" : "off"}-${slot}-${ti})`}
-                      />
-                    );
-                  })}
-                </svg>
-
-                {tree.talents.map((talent) => {
-                  const rank = rankOf(ranks, tree, talent);
-                  const open = availability(tree, talent, ranks).ok;
-                  const learnable = open && rank < talent.max && left > 0;
-                  const status =
-                    rank >= talent.max
-                      ? "maxed"
-                      : rank > 0
-                      ? "partial"
-                      : learnable
-                      ? "open"
-                      : "locked";
-
-                  const border = {
-                    maxed: "border-yellow-400",
-                    partial: "border-green-500",
-                    open: "border-neutral-200",
-                    locked: "border-neutral-700",
-                  }[status];
-
-                  const badge = status === "maxed" ? "text-yellow-300" : "text-green-400";
-
-                  return (
-                    <button
-                      key={talent.name}
-                      type="button"
-                      onMouseEnter={(e) =>
-                        setHover({
-                          tree: tree.name,
-                          talent: talent.name,
-                          x: e.clientX,
-                          y: e.clientY,
-                        })
-                      }
-                      onMouseLeave={() => setHover(null)}
-                      onClick={(e) => handleClick(e, tree, talent)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        unlearn(tree, talent);
-                      }}
-                      className={`absolute overflow-hidden rounded-md border-2 bg-neutral-900 ${border}`}
-                      style={{
-                        width: TILE,
-                        height: TILE,
-                        left: (talent.col - 1) * (TILE + GAP_X),
-                        top: (talent.row - 1) * (TILE + GAP_Y),
-                      }}
-                    >
-                      <TalentIcon
-                        icon={talent.icon}
-                        name={talent.name}
-                        gray={status === "locked"}
-                      />
-                      {(rank > 0 || status === "open") && (
-                        <span
-                          className={`absolute bottom-0 right-0.5 text-sm font-bold [text-shadow:0_0_3px_#000,0_0_3px_#000] ${badge}`}
-                        >
-                          {rank}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
+        {!isPlan && isOwner && changes.length > 0 && (
+          <p className="mt-3 rounded bg-neutral-900 px-3 py-2 text-sm text-gray-300">
+            <span className="font-bold text-amber-100">Apply will change:</span> {changes.join(", ")}
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           {isPlan ? (
@@ -661,7 +399,7 @@ export default function TalentPlanner({
               {liveDirty && (
                 <button
                   onClick={() => {
-                    setPending(applied);
+                    live.set(applied);
                     setMessage("");
                   }}
                   className="rounded bg-neutral-700 px-4 py-2 text-white"
@@ -710,52 +448,6 @@ export default function TalentPlanner({
         />
       </div>
 
-      {hover && hTree && hTalent && (
-        <FloatingTip start={{ x: hover.x, y: hover.y }}>
-          <div className="text-base font-bold text-white">{hTalent.name}</div>
-          <div className="text-sm text-white">
-            Rank {hRank}/{hTalent.max}
-          </div>
-          <div className="mt-2 text-sm text-white">{hTalent.passive ? "Passive" : "Active"}</div>
-          {hTalent.cost && <div className="text-sm text-white">{hTalent.cost}</div>}
-
-          {hShown && (
-            <p className="mt-1 whitespace-pre-line text-sm text-[#ffd100]">{hShown.text}</p>
-          )}
-          {hShown && !hShown.exact && (
-            <p className="text-xs italic text-gray-400">
-              Rank {Math.max(1, hRank)} isn&apos;t recorded yet, showing rank {hShown.shownRank}.
-            </p>
-          )}
-
-          {hNext && (
-            <>
-              <div className="mt-3 text-sm text-white">Next rank:</div>
-              <p className="whitespace-pre-line text-sm text-[#ffd100]">{hNext.text}</p>
-              {!hNext.exact && (
-                <p className="text-xs italic text-gray-400">
-                  Rank {hRank + 1} isn&apos;t recorded yet, showing rank {hNext.shownRank}.
-                </p>
-              )}
-            </>
-          )}
-
-          {hLock && !hLock.ok && <p className="mt-3 text-sm text-red-500">{hLock.reason}</p>}
-          {hTalent.reqText && <p className="mt-1 text-sm text-red-500">{hTalent.reqText}</p>}
-
-          {hTalent.isNew && <p className="mt-2 text-xs text-emerald-400">New in Forever</p>}
-          {!hTalent.complete && (
-            <p className="mt-1 text-xs text-gray-500">
-              Some ranks haven&apos;t been confirmed from the beta client yet.
-            </p>
-          )}
-
-          {canEdit && hCanLearn && <p className="mt-2 text-sm text-green-400">Click to learn</p>}
-          {canEdit && hCanUnlearn && (
-            <p className="text-xs text-gray-400">Right-click to unlearn</p>
-          )}
-        </FloatingTip>
-      )}
     </div>
   );
 }

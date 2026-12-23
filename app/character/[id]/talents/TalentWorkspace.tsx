@@ -20,6 +20,7 @@ export default function TalentWorkspace({
   initialActive,
   initialApplied,
   initialPlans,
+  incoming,
   stats,
   hasStats,
 }: {
@@ -32,12 +33,13 @@ export default function TalentWorkspace({
   initialActive: Slot;
   initialApplied: Builds;
   initialPlans: Builds;
+  incoming?: { slot: Slot; ranks: Ranks }; // a shared build, for one spec's plan
   stats: Record<string, number>;
   hasStats: boolean;
 }) {
   const router = useRouter();
   const [isOwner, setIsOwner] = useState(false);
-  const [viewing, setViewing] = useState<Slot>(1);
+  const [viewing, setViewing] = useState<Slot>(incoming?.slot ?? 1);
   const [active, setActive] = useState<Slot>(initialActive);
   const [applied, setApplied] = useState<Builds>(initialApplied);
   const [savedStats, setSavedStats] = useState<Record<string, number>>(stats);
@@ -177,6 +179,8 @@ export default function TalentWorkspace({
             applied={applied[t.slot]}
             otherApplied={applied[t.slot === 1 ? 2 : 1]}
             initialPlan={initialPlans[t.slot]}
+            incoming={incoming?.slot === t.slot ? incoming.ranks : undefined}
+            visible={view === t.slot}
             savedStats={savedStats}
             hasStats={hasStats}
             onApplied={(ranks) => setApplied((prev) => ({ ...prev, [t.slot]: ranks }))}

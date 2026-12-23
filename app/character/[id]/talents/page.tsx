@@ -4,6 +4,7 @@ import { supabase } from "../../../../lib/supabase";
 import { loadClassData } from "../../../../lib/server-data";
 import { START_VALUES } from "../../../../lib/stats";
 import { cleanRanks, type ClassData } from "../../../../lib/talents";
+import { buildSummary, decodeBuild } from "../../../../lib/buildLink";
 import TalentWorkspace from "./TalentWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +23,13 @@ function bySlot(data: ClassData, rows: SlotRow[] | null) {
 
 export default async function TalentsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ build?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { build } = await searchParams;
 
   const { data: character } = await supabase
     .from("characters")
@@ -54,6 +58,16 @@ export default async function TalentsPage({
     .select("stat, value")
     .eq("character_id", id);
 
+  // A shared build (/talents) opened in this character's plan: the off spec's
+  // when that's the one it fits
+  const shared = data && typeof build === "string" ? decodeBuild(data, build).ranks : null;
+  const fits = (spec: string | null) =>
+    !!data && !!shared && !!spec && (buildSummary(data, shared).main ?? "").toLowerCase().startsWith(spec.toLowerCase());
+  const incoming =
+    shared && Object.keys(shared).length > 0
+      ? { slot: (!fits(character.main_spec) && fits(character.off_spec) ? 2 : 1) as 1 | 2, ranks: shared }
+      : undefined;
+
   const stats: Record<string, number> = { ...START_VALUES };
   for (const r of statRows ?? []) stats[r.stat] = Number(r.value);
 
@@ -71,7 +85,8 @@ export default async function TalentsPage({
 
       {data ? (
         <TalentWorkspace
-          key={character.id}
+          key={`${character.id}-${typeof build === "string" ? build : ""}`}
+          incoming={incoming}
           characterId={character.id}
           ownerId={character.user_id}
           level={character.level}

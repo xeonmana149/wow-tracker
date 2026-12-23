@@ -241,6 +241,7 @@ export const SEARCH_PAGES: { href: string; label: string; words?: string }[] = [
   { href: "/auction/shopping", label: "Shopping lists" },
   { href: "/auction/alerts", label: "Price alerts" },
   { href: "/auction/mine", label: "My auctions and gold", words: "undercut" },
+  { href: "/talents", label: "Talent builds", words: "calculator planner spec" },
   { href: "/plans?tab=raid", label: "Raid consumables", words: "flasks elixirs food" },
   { href: "/items?tab=crafting", label: "Crafting directory", words: "professions who can craft" },
   { href: "/encyclopedia/dungeons", label: "Dungeons and raids" },
