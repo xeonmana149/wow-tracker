@@ -9,7 +9,7 @@ const TABS = [
   { href: "/auction/movers", label: "Movers" },
   { href: "/auction/best", label: "Best sellers" },
   { href: "/auction/crafting", label: "Crafting profits" },
-  { href: "/auction/shopping", label: "Shopping list" },
+  { href: "/auction/shopping", label: "Shopping lists" },
   { href: "/auction/alerts", label: "Price alerts" },
   { href: "/auction/mine", label: "My auctions & gold" },
 ];

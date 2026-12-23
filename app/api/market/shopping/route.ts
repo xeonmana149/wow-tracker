@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cleanEntries, cleanHave } from "../../../../lib/shoppingLists";
 import { AH_CUT, costToBuy, getMarket, itemBasics, recipeById, rowFor } from "../../../../lib/marketView";
 
 // Prices a shopping list: crafts (recipe x how many times) and plain items.
-// The list itself lives in the visitor's browser; this only does the maths
+// Lists are kept elsewhere (lib/shoppingLists.ts); this only does the maths
 // against the latest snapshot, buying from the cheapest listings up.
 //
-// POST { house?, list: [{ kind: "recipe" | "item", id, n }] }
-
-type Entry = { kind: "recipe" | "item"; id: number; n: number };
+// POST { house?, list: [{ kind: "recipe" | "item", id, n }], have?: { item id: how many you own } }
 
 export async function POST(req: NextRequest) {
-  let body: { house?: number; list?: Entry[] };
+  let body: { house?: number; list?: unknown; have?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -19,10 +18,8 @@ export async function POST(req: NextRequest) {
   const m = await getMarket(body.house);
   if (!m) return NextResponse.json({ error: "No auction data yet" }, { status: 503 });
 
-  const list = (Array.isArray(body.list) ? body.list : [])
-    .filter((e) => e && (e.kind === "recipe" || e.kind === "item") && Number.isInteger(e.id) && e.n > 0)
-    .slice(0, 100)
-    .map((e) => ({ ...e, n: Math.min(1000, Math.floor(e.n)) }));
+  const list = cleanEntries(body.list);
+  const own = cleanHave(body.have);
 
   const need = new Map<number, number>(); // item id -> quantity to buy
   const entries = list.map((e) => {
@@ -47,15 +44,21 @@ export async function POST(req: NextRequest) {
     return { ...e, name: b.name, made: { id: b.id, name: b.name, color: b.color, icon: b.icon } };
   });
 
-  let total = 0;
+  let total = 0; // to pay now
+  let used = 0; // what everything on the list is worth, owned or not
+  let short = false; // not enough listed to price it all
   const buy = [...need].map(([id, qty]) => {
     const b = itemBasics(m, id);
-    const c = costToBuy(m, id, qty);
+    const have = Math.min(qty, own[id] ?? 0);
+    const c = costToBuy(m, id, qty - have);
+    const all = have ? costToBuy(m, id, qty) : c;
     total += c.cost;
-    return { id, name: b.name, color: b.color, icon: b.icon, qty, cost: c.cost, got: c.got, from: c.from, dearest: c.dearest };
+    used += all.cost;
+    if (all.got < qty) short = true;
+    return { id, name: b.name, color: b.color, icon: b.icon, qty, have, cost: c.cost, got: c.got, from: c.from, dearest: c.dearest };
   });
   buy.sort((a, b) => b.cost - a.cost);
 
   const worth = entries.reduce((n, e) => n + ("worth" in e && typeof e.worth === "number" ? e.worth : 0), 0);
-  return NextResponse.json({ snapT: m.snapT, entries, buy, total, worth }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ snapT: m.snapT, entries, buy, total, used, short, worth }, { headers: { "Cache-Control": "no-store" } });
 }

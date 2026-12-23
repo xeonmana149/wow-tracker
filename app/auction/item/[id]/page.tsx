@@ -156,7 +156,7 @@ export default async function AuctionItemPage({ params, searchParams }: { params
         </div>
         <SpeedBadge speed={r.speed} />
         <span className="ml-auto">
-          <AddToList kind="item" id={id} />
+          <AddToList kind="item" id={id} pick />
         </span>
       </div>
 
