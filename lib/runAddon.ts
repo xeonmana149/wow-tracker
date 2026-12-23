@@ -345,6 +345,36 @@ export function mergeSessions(addon: Record<string, AddonSession> | undefined) {
   };
 }
 
+type LoggedRun = { id: string; started_at: string; ended_at: string; data: { addon?: Record<string, AddonSession> }; alsoLoggedBy: { started_at: string; ended_at: string; data: { addon?: Record<string, AddonSession> } }[] };
+
+// Every run's loot, each piece once. One visit can cover several runs in a
+// row and is attached to all of them, so a drop goes to the run it's closest to.
+export function lootByRun(runs: LoggedRun[]): Map<string, ReturnType<typeof mergeSessions>> {
+  const all = runs.map((r) => {
+    const logs = [r, ...r.alsoLoggedBy];
+    return {
+      id: r.id,
+      from: Math.min(...logs.map((l) => Date.parse(l.started_at) / 1000)),
+      to: Math.max(...logs.map((l) => Date.parse(l.ended_at) / 1000)),
+      addon: Object.assign({}, ...logs.map((l) => l.data.addon ?? {})) as Record<string, AddonSession>,
+    };
+  });
+  const key = (who: string, s: AddonSession) => `${who}|${s.start}`;
+  const sharing = new Map<string, typeof all>();
+  for (const r of all) for (const [who, s] of Object.entries(r.addon)) sharing.set(key(who, s), [...(sharing.get(key(who, s)) ?? []), r]);
+  const away = (r: (typeof all)[number], t: number) => Math.max(0, r.from - t, t - r.to);
+  return new Map(
+    all.map((r) => {
+      const mine = Object.entries(r.addon).map(([who, s]) => {
+        const others = sharing.get(key(who, s))!;
+        const here = (x: { t: number }) => others.reduce((a, b) => (away(b, x.t) < away(a, x.t) ? b : a)) === r;
+        return [who, others.length > 1 ? { ...s, drops: s.drops.filter(here), rolls: s.rolls.filter(here), got: s.got.filter(here) } : s];
+      });
+      return [r.id, mergeSessions(Object.fromEntries(mine))];
+    })
+  );
+}
+
 // How often each item drops from each boss, across runs at one place: the
 // kills of that boss in runs where someone's addon was watching, and how
 // many of those had the item in a loot window from it

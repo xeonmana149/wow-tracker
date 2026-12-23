@@ -12,7 +12,7 @@
 --     chests = chests opened in the world,
 --     opened = containers opened from your bags (clams, lockboxes, bags of loot),
 --     drops = { world = { green =, blue =, epic =, legendary = }, dungeon = {...}, raid = {...} },
---     recent = { { link =, q = "blue", where = "world", at = }, ... } -- the latest blue or better
+--     recent = { { link =, q = "blue", where = "world", at =, zone = }, ... } -- the latest blue or better
 --   }
 --
 -- How each is told apart:
@@ -334,7 +334,7 @@ local function onLootMessage(msg)
     local w = where()
     s.drops[w][q] = s.drops[w][q] + 1
     if q ~= "green" then
-        table.insert(s.recent, { link = link, q = q, where = w, at = time() })
+        table.insert(s.recent, { link = link, q = q, where = w, at = time(), zone = try(GetRealZoneText) })
         while #s.recent > RECENT_MAX do
             table.remove(s.recent, 1)
         end

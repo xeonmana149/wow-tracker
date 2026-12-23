@@ -44,6 +44,7 @@ import {
   type PvpLogEntry,
 } from "./activityExtras";
 import { recordStatHistory, type StoredStat } from "./statHistory";
+import { keepFinds } from "./findStore";
 import { normalizeLootStats } from "./lootStats";
 import { attachSessions, cleanSessions } from "./runAddon";
 
@@ -590,6 +591,13 @@ export async function applyImport(
   const lootStats = normalizeLootStats(parsed.lootStats);
   const runLog = cleanSessions(parsed.runLog);
   if (lootStats) {
+    // The addon forgets all but the last 25 finds, so the site keeps them
+    try {
+      const { data: had } = await supabase.from("characters").select("recent:loot_stats->recent").eq("id", characterId).maybeSingle();
+      await keepFinds(characterId, normalizeLootStats({ recent: had?.recent })?.recent ?? [], lootStats.recent);
+    } catch (e) {
+      console.warn("finds not kept:", e);
+    }
     const { error } = await supabase
       .from("characters")
       .update({ loot_stats: runLog.length ? { ...lootStats, runLog } : lootStats })

@@ -17,7 +17,7 @@ import { sameBoss } from "./foreverDungeons";
 import { RAIDS, RUN_NAMES } from "./goals";
 import { wholePlace, wingName } from "./instanceWings";
 import { placeSlug } from "./placeSlug";
-import { mergeSessions } from "./runAddon";
+import { lootByRun } from "./runAddon";
 import { reviewRuns } from "./runReview";
 import { supabase } from "./supabase";
 
@@ -33,6 +33,13 @@ export type CollectionLog = { places: LogPlace[]; people: LogPerson[]; have: Map
 
 const low = (s: string) => s.trim().toLowerCase();
 const bare = (s: string) => low(s).replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
+
+// The game often gives a first name only; the group says whose it is
+export function fullName(names: string[], n: string): string {
+  if (names.some((g) => low(g) === low(n))) return n;
+  const starts = names.filter((g) => low(g.split(" ")[0]) === low(n));
+  return starts.length === 1 ? starts[0] : n;
+}
 
 type RawLoot = [number, string, number, string | null];
 const RAID_LOOT = raidLoot as unknown as Record<string, { bosses: { name: string; npc: number[]; loot: RawLoot[] }[]; other: RawLoot[] }>;
@@ -132,23 +139,19 @@ async function build(): Promise<CollectionLog> {
   for (const p of places()) for (const it of placeItems(p)) if (!idOf.has(low(it.name))) idOf.set(low(it.name), it.id);
 
   const known = new Set(places().flatMap((p) => placeItems(p).map((i) => i.id)));
+  const loot = lootByRun(reviewed);
   const runs: LogRun[] = [];
   let since: number | null = null;
   for (const r of reviewed) {
     const logs = [r, ...r.alsoLoggedBy];
-    const m = mergeSessions(Object.assign({}, ...logs.map((l) => l.data.addon ?? {})));
+    const m = loot.get(r.id)!;
     const at = Date.parse(r.started_at) / 1000;
     const seen = new Set<number>();
     const npcs = new Set<number>();
     const id = (x: { id: number | null; item: string }) =>
       x.id && known.has(x.id) ? x.id : idOf.get(low(x.item)) ?? x.id;
-    // The game often gives a first name only; the group says whose it is
     const names = [...new Set(logs.flatMap((l) => l.data.group.flatMap((p) => p.name ?? [])))];
-    const full = (n: string) => {
-      if (names.some((g) => low(g) === low(n))) return n;
-      const starts = names.filter((g) => low(g.split(" ")[0]) === low(n));
-      return starts.length === 1 ? starts[0] : n;
-    };
+    const full = (n: string) => fullName(names, n);
     for (const x of [...m.drops, ...m.rolls, ...m.got]) {
       const i = id(x);
       if (i) seen.add(i);

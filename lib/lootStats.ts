@@ -11,7 +11,7 @@ export type GatherKind = (typeof GATHER_KINDS)[number];
 export type LootWhere = (typeof LOOT_WHERE)[number];
 export type LootQuality = (typeof LOOT_QUALITY)[number];
 
-export type LootFind = { link: string; name: string; q: LootQuality; where: LootWhere; at: number };
+export type LootFind = { link: string; name: string; q: LootQuality; where: LootWhere; at: number; zone?: string }; // zone: addon 1.9.33+
 
 export type LootStats = {
   since: number | null;
@@ -84,7 +84,8 @@ export function normalizeLootStats(raw: unknown): LootStats | null {
     const q = LOOT_QUALITY.includes(f.q as LootQuality) ? (f.q as LootQuality) : null;
     const where = LOOT_WHERE.includes(f.where as LootWhere) ? (f.where as LootWhere) : "world";
     if (!name || !q) continue;
-    out.recent.push({ link, name, q, where, at: count(f.at) });
+    const zone = typeof f.zone === "string" ? f.zone.trim().slice(0, 60) : "";
+    out.recent.push({ link, name, q, where, at: count(f.at), ...(zone ? { zone } : {}) });
   }
   return out;
 }
