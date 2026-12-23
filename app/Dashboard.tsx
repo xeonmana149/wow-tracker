@@ -3,6 +3,7 @@
 import Tonight from "./Tonight";
 import RequestsNotice from "./requests/RequestsNotice";
 import VoteNotice from "./planner/VoteNotice";
+import RaidNotice from "./raids/RaidNotice";
 import UnsavedNotice from "./farming/Unsaved";
 import AlertNotice from "./auction/alerts/AlertNotice";
 import { FreeGold } from "./goals/FreeGold";
@@ -441,6 +442,8 @@ export default function Dashboard({
       <RequestsNotice />
       <AlertNotice />
       <VoteNotice />
+
+      <RaidNotice />
       <UnsavedNotice />
       {tonightId && <Tonight characterId={tonightId} />}
 
