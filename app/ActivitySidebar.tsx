@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
 import ActivityFeed from "./ActivityFeed";
+import NoticeList from "./dashboard/NoticeList";
+import { loadNotices, useNotices } from "./dashboard/notices";
 
 // A slim, always-visible tab docked to the right edge of the screen, on
 // every page (it lives in the root layout). Clicking it slides a full
@@ -11,7 +14,9 @@ import ActivityFeed from "./ActivityFeed";
 //
 // The tab also carries a small badge that lights up when something new
 // happens while the panel is closed - otherwise there's no way to tell
-// the feed is even there. Opening the panel clears it.
+// the feed is even there. Opening the panel clears it. Notifications (what's
+// waiting on you) sit above the feed and count towards the badge until
+// they're dealt with or cleared.
 export default function ActivitySidebar() {
   const [open, setOpen] = useState(false);
   const [unseenCount, setUnseenCount] = useState(0);
@@ -24,7 +29,10 @@ export default function ActivitySidebar() {
   function setOpenState(next: boolean) {
     openRef.current = next;
     setOpen(next);
-    if (next) setUnseenCount(0);
+    if (next) {
+      setUnseenCount(0);
+      loadNotices(user.current);
+    }
   }
 
   const handleNewEvent = useCallback(() => {
@@ -33,7 +41,20 @@ export default function ActivitySidebar() {
     }
   }, []);
 
-  const badgeText = unseenCount > 9 ? "9+" : String(unseenCount);
+  const waiting = useNotices().length;
+  const user = useRef<string | null>(null);
+  useEffect(() => {
+    // Fires straight away with whoever is signed in. The wait is because
+    // Supabase can't be called from inside its own callback.
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      user.current = session?.user.id ?? null;
+      setTimeout(() => loadNotices(user.current), 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const count = unseenCount + waiting;
+  const badgeText = count > 9 ? "9+" : String(count);
 
   return (
     <>
@@ -57,6 +78,7 @@ export default function ActivitySidebar() {
           >
             Close ✕
           </button>
+          <NoticeList className="mb-3 max-h-[45%] shrink-0 overflow-y-auto" onOpen={() => setOpenState(false)} />
           <div className="min-h-0 flex-1">
             <ActivityFeed onNewEvent={handleNewEvent} />
           </div>
@@ -68,10 +90,10 @@ export default function ActivitySidebar() {
           onClick={() => setOpenState(true)}
           className="activity-tab rounded-l-lg border border-neutral-700 bg-neutral-900/90 px-2 py-4 text-xs font-semibold uppercase tracking-wide text-gray-300 shadow-lg hover:bg-neutral-800 hover:text-white"
         >
-          {unseenCount > 0 && (
+          {count > 0 && (
             <span
               className="absolute -left-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow"
-              aria-label={`${unseenCount} new activity update${unseenCount === 1 ? "" : "s"}`}
+              aria-label={[waiting ? `${waiting} notification${waiting === 1 ? "" : "s"}` : "", unseenCount ? `${unseenCount} new activity update${unseenCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}
             >
               {badgeText}
             </span>

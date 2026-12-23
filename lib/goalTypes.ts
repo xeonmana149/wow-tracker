@@ -51,7 +51,7 @@ export type Person = {
   total: number;
   goals: Goal[];
   skills: { name: string; skill: number }[];
-  crafts: { recipeId: number; itemId: number; name: string; color: string; prof: string; cost: number; profit: number; perDay: number }[];
+  crafts: { recipeId: number; itemId: number; name: string; color: string; icon: string | null; prof: string; cost: number; profit: number; perDay: number }[];
 };
 
 // `timed`: runs that got through most of the place, which the times are from

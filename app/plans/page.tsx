@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { marketFor } from "../../lib/goals";
 import { getMarket } from "../../lib/marketView";
 import { isCraft, MAX_SKILL, planPeople, professionPlan } from "../../lib/professionPlans";
+import { WHO_COOKIE } from "../../lib/whoCookie";
 import { raidSupplies } from "../../lib/raidSupplies";
 import { ago, Empty } from "../auction/ui";
 import Profession from "./Profession";
@@ -38,7 +40,9 @@ async function Raid() {
 
 async function Professions({ q }: { q: Awaited<Search> }) {
   const people = await planPeople();
-  const who = people.find((p) => p.id === one(q.who)) ?? null;
+  // Without a choice, the character picked on the dashboard
+  const picked = one(q.who) ?? (await cookies()).get(WHO_COOKIE)?.value;
+  const who = people.find((p) => p.id === picked) ?? null;
   const crafts = who?.profs ?? [];
   const prof = crafts.find((p) => p.name === one(q.prof)) ?? crafts.find((p) => isCraft(p.name) && p.skill < MAX_SKILL) ?? crafts[0] ?? null;
   const from = prof?.skill ?? 0;

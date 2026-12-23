@@ -21,9 +21,8 @@ import {
 import type { TieredAchievementKind } from "../lib/achievements";
 
 // The game's own class-name colors, used for the ring around each
-// character's portrait icon here - not used anywhere else on the site, so
-// kept local rather than added to lib/icons.ts.
-const CLASS_COLORS: Record<string, string> = {
+// character's portrait icon here, and names on the dashboard.
+export const CLASS_COLORS: Record<string, string> = {
   Warrior: "#C79C6E",
   Paladin: "#F58CBA",
   Hunter: "#ABD473",

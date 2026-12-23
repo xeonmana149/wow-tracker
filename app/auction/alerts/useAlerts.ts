@@ -24,6 +24,8 @@ async function call(save?: { rev: number; alerts: PriceAlert[] }): Promise<Answe
   }
 }
 
+export const loadAlerts = () => call();
+
 const bare = ({ id, item, house, dir, price, qty }: AlertRow): PriceAlert => ({ id, item, house, dir, price, qty });
 
 // The visitor's alerts, and ways to change them

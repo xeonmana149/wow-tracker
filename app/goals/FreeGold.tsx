@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { GoldLight } from "../../lib/goldWallet";
-import { Money } from "../auction/ui";
 import { loadGoldLight } from "./api";
 
 function useGold() {
@@ -18,17 +17,6 @@ function useGold() {
     };
   }, []);
   return g;
-}
-
-// Under "Total gold" on the dashboard
-export function FreeGold() {
-  const g = useGold();
-  const using = g && (g.settings.floor > 0 || g.settings.goals.some((x) => !x.done));
-  return (
-    <Link href="/goals" className="inline-flex items-center gap-1 text-xs text-amber-300 hover:underline">
-      {using ? <><Money c={g.wallet.free} /> free to spend</> : "Set a gold goal"}
-    </Link>
-  );
 }
 
 // On Deals: limits the list to the gold that isn't promised to anything

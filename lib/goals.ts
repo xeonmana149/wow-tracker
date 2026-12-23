@@ -244,7 +244,7 @@ async function build(): Promise<PlannerData> {
         ? (await craftProfits(m, { known: true, sort: "gold", limit: 400 }))
             .filter((l) => (l.profit ?? 0) >= MIN_PROFIT && l.crafters.some((x) => x.character === c.name))
             .slice(0, 3)
-            .map((l) => ({ recipeId: l.recipe.id, itemId: l.made.id, name: l.made.name, color: l.made.color, prof: l.recipe.prof, cost: Math.round(l.cost ?? 0), profit: l.profit ?? 0, perDay: l.made.perDay }))
+            .map((l) => ({ recipeId: l.recipe.id, itemId: l.made.id, name: l.made.name, color: l.made.color, icon: l.made.icon, prof: l.recipe.prof, cost: Math.round(l.cost ?? 0), profit: l.profit ?? 0, perDay: l.made.perDay }))
         : [];
       return {
         id: c.id,

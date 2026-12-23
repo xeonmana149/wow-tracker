@@ -7,12 +7,13 @@ import GoalNext, { plannerHref } from "./GoalNext";
 import { Solo } from "./planner/Planner";
 import { options, timeNote, type Minutes } from "./planner/planning";
 import type { PlannerData } from "../lib/goalTypes";
+import { loadPlanner } from "./dashboard/plannerData";
 
 const tab = (on: boolean) => `tab-btn ${on ? "tab-btn-active" : ""}`;
 
 // The dashboard's first question answered: what to do with the time you've
-// got (2026-12-23, from the site review). `characterId` is the account's
-// main. Shows nothing until that character is level 60, since every goal it
+// got (2026-12-23, from the site review). `characterId` is the one picked on
+// the dashboard. Shows nothing until that character is level 60, since every goal it
 // works from is an endgame one.
 export default function Tonight({ characterId }: { characterId: string }) {
   const [data, setData] = useState<PlannerData | null>(null);
@@ -21,14 +22,13 @@ export default function Tonight({ characterId }: { characterId: string }) {
   const [solo, setSolo] = useState(false);
 
   useEffect(() => {
-    fetch("/api/planner")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+    loadPlanner()
       .then(setData)
       .catch(() => setFailed(true));
   }, []);
 
-  if (failed) return <p className="mt-4 text-sm text-gray-400">Couldn&apos;t load tonight&apos;s suggestions.</p>;
-  if (!data) return <section className="mt-4 h-56 animate-pulse rounded-lg border border-neutral-700 bg-neutral-900/60" aria-label="Loading suggestions" />;
+  if (failed) return <p className="text-sm text-gray-400">Couldn&apos;t load tonight&apos;s suggestions.</p>;
+  if (!data) return <section className="h-56 animate-pulse rounded-lg border border-neutral-700 bg-neutral-900/60" aria-label="Loading suggestions" />;
   const me = data.people.find((p) => p.id === characterId);
   if (!me) return null;
 
@@ -45,7 +45,7 @@ export default function Tonight({ characterId }: { characterId: string }) {
     .slice(0, 4);
 
   return (
-    <section className="mt-4 rounded-lg border border-amber-700/60 bg-neutral-900/85 p-4">
+    <section className="rounded-lg border border-amber-700/60 bg-neutral-900/85 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-2 text-xl font-bold">Tonight</h2>
         {([30, 60, 90] as const).map((m) => (
