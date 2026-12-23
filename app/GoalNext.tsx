@@ -88,6 +88,11 @@ export default function GoalNext({ action, buy = false }: { action: GoalAction; 
             </span>
           )}
           <AddToList kind="recipe" id={craft.recipeId} label="Add materials to list" />
+          {craft.crafters.length && !craft.bop ? (
+            <Link href={`/requests?recipe=${craft.recipeId}`} className="rounded border border-neutral-600 px-2 py-0.5 hover:border-amber-500/60 hover:text-amber-200">
+              Ask for it
+            </Link>
+          ) : null}
         </div>
       ) : null}
       {buy && action.buy ? (

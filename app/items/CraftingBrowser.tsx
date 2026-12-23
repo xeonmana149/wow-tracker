@@ -326,6 +326,9 @@ function SearchResultItem({
           </span>
           <span className="text-xs text-gray-500">({profession})</span>
         </button>
+        <Link href={`/requests?q=${encodeURIComponent(recipe.name)}`} className="ml-9 text-xs text-amber-300 hover:underline">
+          Ask for it
+        </Link>
         {open && (
           <div className="absolute left-0 top-full z-30 mt-1">
             <RecipeDetails r={recipe} />

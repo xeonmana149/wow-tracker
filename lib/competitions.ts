@@ -11,6 +11,7 @@ import "server-only";
 import { parseStatNumber } from "./achievements";
 import { collectionLog, haveOf, placeItems } from "./collectionLog";
 import type { Competition, Entry, Player, Standing, WeekResult } from "./competitionTypes";
+import { deliveredSince } from "./craftRequests";
 import { bossName, isBossPull } from "./foreverDungeons";
 import { MAX_LEVEL } from "./progress";
 import { clearsByPlace } from "./runRecords";
@@ -112,7 +113,7 @@ function rank(entries: Raw[]): Entry[] {
     }));
 }
 
-export type WeekData = { chars: Char[]; players: Player[]; runs: ReviewRun[]; gains: Gains["weeks"]; found: Map<string, { name: string; at: number }[]> };
+export type WeekData = { chars: Char[]; players: Player[]; runs: ReviewRun[]; gains: Gains["weeks"]; found: Map<string, { name: string; at: number }[]>; crafts: { crafter: string; at: number }[] };
 
 // Whether a moment falls in a week
 export const during = (w: { start: number; end: number }, t: number) => t >= w.start && t < w.end;
@@ -274,6 +275,14 @@ export function weekResult(d: WeekData, week: string, now: number): WeekResult {
       }),
     },
     {
+      key: "crafts", name: "Master Craftsman",
+      rule: "Crafting requests delivered to other players.",
+      entries: each((p) => {
+        const n = d.crafts.filter((x) => x.crafter === p.id && inWeek(x.at)).length;
+        return { value: n, text: plural(n, "request"), detail: null, href: null };
+      }),
+    },
+    {
       key: "fish", name: "Angler",
       rule: "Fish caught.",
       entries: each((p) => {
@@ -301,11 +310,12 @@ export type Competitions = { players: Player[]; weeks: WeekResult[] };
 
 async function load(): Promise<WeekData> {
   const thisWeek = weekOf(Date.now() / 1000);
-  const [{ data, error }, runs, log, stats] = await Promise.all([
+  const [{ data, error }, runs, log, stats, crafts] = await Promise.all([
     supabase.from("characters").select("id, name, class, level, user_id, character_type, profiles!user_id(display_name, profile_visibility, show_activity)").eq("hidden", false).order("level", { ascending: false }),
     reviewRuns(),
     collectionLog(),
     gains(thisWeek),
+    deliveredSince(weekStart(FIRST_WEEK)),
   ]);
   if (error) throw new Error(error.message);
   // Private accounts, and ones that hide their activity, aren't entered
@@ -330,7 +340,7 @@ async function load(): Promise<WeekData> {
     found.set(p.id, [...first].map(([id, t]) => ({ name: names.get(id)!, at: t })).sort((a, b) => a.at - b.at));
   }
 
-  return { chars, players, runs, gains: stats, found };
+  return { chars, players, runs, gains: stats, found, crafts };
 }
 
 // This week first, back to the first

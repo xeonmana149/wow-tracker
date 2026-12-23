@@ -1,6 +1,7 @@
 "use client";
 
 import Tonight from "./Tonight";
+import RequestsNotice from "./requests/RequestsNotice";
 import { MAX_LEVEL } from "../lib/progress";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -433,6 +434,7 @@ export default function Dashboard({
         </div>
       )}
 
+      <RequestsNotice />
       {tonightId && <Tonight characterId={tonightId} />}
 
       {/* Account Overview - one glanceable strip instead of a boxed grid,

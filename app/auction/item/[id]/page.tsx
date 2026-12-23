@@ -67,6 +67,7 @@ function CraftCard({ line, m, house }: { line: CraftLine; m: Market; house?: str
         {line.crafters.length
           ? `Known by ${line.crafters.map((c) => c.character + (c.owner ? ` (${c.owner})` : "")).join(", ")}`
           : "Nobody on the site has synced this recipe yet."}
+        {line.crafters.length ? <Link href={`/requests?recipe=${line.recipe.id}`} className="ml-2 text-amber-300 hover:underline">Ask for it</Link> : null}
       </div>
     </div>
   );

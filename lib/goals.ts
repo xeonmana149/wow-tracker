@@ -103,7 +103,7 @@ async function marketFor(faction: string | null): Promise<Market | null> {
 type Who = Awaited<ReturnType<typeof crafters>>;
 
 // Items that bind when made: a friend can't craft those for you
-async function bindsWhenMade(ids: number[]): Promise<Set<number>> {
+export async function bindsWhenMade(ids: number[]): Promise<Set<number>> {
   if (!ids.length) return new Set();
   const { data } = await supabase.from("items").select("id, binding").in("id", ids);
   return new Set((data ?? []).filter((r) => /pick|acquire/i.test(r.binding ?? "")).map((r) => r.id as number));

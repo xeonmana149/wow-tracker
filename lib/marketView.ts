@@ -419,16 +419,21 @@ for (const r of RECIPES) {
 
 export const recipesUsing = (id: number) => usedIn.get(id) ?? [];
 export const recipesMaking = (id: number) => madeBy.get(id) ?? [];
+export function searchRecipes(q: string, limit = 60): Recipe[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return RECIPES.filter((r) => words.every((w) => r.name.toLowerCase().includes(w))).slice(0, limit);
+}
 export const recipeById = (id: number) => RECIPES.find((r) => r.id === id) ?? null;
 
 // Who among the site's (non-hidden) characters knows each recipe, by
 // "Profession|Recipe name" - the game's recipe ids aren't the web API's.
-export type Crafter = { character: string; owner: string | null };
+export type Crafter = { character: string; owner: string | null; user: string | null };
 let crafterCache: { at: number; map: Map<string, Crafter[]> } | null = null;
 
 type ProfRow = { profession: string; recipes: (string | { name?: string })[] | null };
 type CharRow = {
   name: string;
+  user_id: string | null;
   profiles: { display_name?: string } | null;
   character_professions: ProfRow[] | null;
 };
@@ -438,7 +443,7 @@ export async function crafters(): Promise<Map<string, Crafter[]>> {
   const map = new Map<string, Crafter[]>();
   const { data } = await supabase
     .from("characters")
-    .select("name, profiles!user_id(display_name), character_professions(profession, recipes)")
+    .select("name, user_id, profiles!user_id(display_name), character_professions(profession, recipes)")
     .eq("hidden", false);
   for (const c of (data ?? []) as unknown as CharRow[]) {
     for (const p of c.character_professions ?? []) {
@@ -447,7 +452,7 @@ export async function crafters(): Promise<Map<string, Crafter[]>> {
         if (!name) continue;
         const key = `${p.profession}|${name}`.toLowerCase();
         const list = map.get(key) ?? [];
-        if (!list.some((x) => x.character === c.name)) list.push({ character: c.name, owner: c.profiles?.display_name ?? null });
+        if (!list.some((x) => x.character === c.name)) list.push({ character: c.name, owner: c.profiles?.display_name ?? null, user: c.user_id });
         map.set(key, list);
       }
     }

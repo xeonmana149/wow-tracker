@@ -148,6 +148,14 @@ const flag = (
   </Icon>
 );
 
+// An anvil for Crafting Requests
+const anvil = (
+  <Icon>
+    <path d="M8 6h12a5 5 0 0 1-5 5v3H9v-3C6 11 4 9 3 7h5z" />
+    <path d="M7 19h10l-2-5H9z" />
+  </Icon>
+);
+
 // Real routes only (per Jordan's "don't invent functionality" rule on the
 // layout rework) - Account is the new page from Stage 3; the rest are the
 // same destinations the old horizontal SiteNav had, just now the sidebar's
@@ -178,6 +186,7 @@ export const NAV_GROUPS = [
     label: "Explore",
     links: [
       { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/requests", label: "Crafting Requests", icon: anvil },
       { href: "/items", label: "Items", icon: items },
       { href: "/encyclopedia", label: "Encyclopedia", icon: book },
       { href: "/news", label: "News", icon: news },
