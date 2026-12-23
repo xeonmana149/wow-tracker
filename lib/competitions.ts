@@ -98,7 +98,7 @@ async function gains(thisWeek: string): Promise<Gains["weeks"]> {
 
 // ---- Scoring
 
-type Char = { id: string; name: string; cls: string; level: number; user: string };
+export type Char = { id: string; name: string; cls: string; level: number; user: string };
 type Raw = Omit<Entry, "place" | "points">;
 
 function rank(entries: Raw[]): Entry[] {
@@ -112,13 +112,35 @@ function rank(entries: Raw[]): Entry[] {
     }));
 }
 
-type Data = { chars: Char[]; players: Player[]; runs: ReviewRun[]; gains: Gains["weeks"]; found: Map<string, { name: string; at: number }[]> };
+export type WeekData = { chars: Char[]; players: Player[]; runs: ReviewRun[]; gains: Gains["weeks"]; found: Map<string, { name: string; at: number }[]> };
 
-function weekResult(d: Data, week: string, now: number): WeekResult {
+// Whether a moment falls in a week
+export const during = (w: { start: number; end: number }, t: number) => t >= w.start && t < w.end;
+
+// Each boss a character killed before `end` as a damage dealer, with their
+// DPS on it, by the boss's name
+export function bossKills(runs: ReviewRun[], c: Char, end: number) {
+  const out = new Map<string, { t: number; dps: number; run: ReviewRun }[]>();
+  for (const r of runs) {
+    const t = Date.parse(r.started_at) / 1000;
+    if (t >= end || !r.data.group.some((p) => low(p.name) === low(c.name))) continue;
+    if (roleIn(r, c.name, c.cls) !== "dps") continue;
+    for (const b of r.data.bosses ?? []) {
+      if (!b.kill || b.duration < MIN_KILL_S || !isBossPull(r.instance, b.name)) continue;
+      const me = b.players.find((p) => low(p.name) === low(c.name));
+      if (!me?.damage) continue;
+      const k = bossName(b.name);
+      out.set(k, [...(out.get(k) ?? []), { t, dps: me.damage / b.duration, run: r }]);
+    }
+  }
+  return out;
+}
+
+export function weekResult(d: WeekData, week: string, now: number): WeekResult {
   const start = weekStart(week);
   const end = weekStart(addWeeks(week, 1));
   const at = (r: ReviewRun) => Date.parse(r.started_at) / 1000;
-  const during = (t: number) => t >= start && t < end;
+  const inWeek = (t: number) => during({ start, end }, t);
   const byName = new Map(d.chars.map((c) => [low(c.name), c]));
   const here = (r: ReviewRun) => r.data.group.flatMap((p) => byName.get(low(p.name)) ?? []);
   const link = (r: ReviewRun, c?: Char) => `/runs?run=${r.id}${c ? `&player=${encodeURIComponent(c.name)}` : ""}`;
@@ -132,7 +154,7 @@ function weekResult(d: Data, week: string, now: number): WeekResult {
   const clean = new Map<string, { won: number; all: number }>();
   for (const [place, clears] of clearsByPlace(d.runs)) {
     for (const r of clears) {
-      if (!during(at(r))) continue;
+      if (!inWeek(at(r))) continue;
       const died = new Set((r.data.deaths ?? []).map((x) => low(x.name)));
       const seen = new Set<string>();
       for (const c of here(r)) {
@@ -154,20 +176,8 @@ function weekResult(d: Data, week: string, now: number): WeekResult {
   const improved = new Map<string, Raw>();
   for (const c of d.chars) {
     if (c.level < MAX_LEVEL) continue;
-    const kills = new Map<string, { t: number; dps: number }[]>();
-    for (const r of d.runs) {
-      if (at(r) >= end || !r.data.group.some((p) => low(p.name) === low(c.name))) continue;
-      if (roleIn(r, c.name, c.cls) !== "dps") continue;
-      for (const b of r.data.bosses ?? []) {
-        if (!b.kill || b.duration < MIN_KILL_S || !isBossPull(r.instance, b.name)) continue;
-        const me = b.players.find((p) => low(p.name) === low(c.name));
-        if (!me?.damage) continue;
-        const k = bossName(b.name);
-        kills.set(k, [...(kills.get(k) ?? []), { t: at(r), dps: me.damage / b.duration }]);
-      }
-    }
     const changes: number[] = [];
-    for (const list of kills.values()) {
+    for (const list of bossKills(d.runs, c, end).values()) {
       const before = list.filter((k) => k.t < start).map((k) => k.dps);
       if (before.length < MIN_BEFORE) continue;
       for (const k of list) if (k.t >= start) changes.push(k.dps / median(before) - 1);
@@ -180,7 +190,7 @@ function weekResult(d: Data, week: string, now: number): WeekResult {
   // Interrupts, dispels and resurrections on runs
   const helped = new Map<string, { kicks: number; dispels: number; rezzes: number }>();
   for (const r of d.runs) {
-    if (!during(at(r))) continue;
+    if (!inWeek(at(r))) continue;
     for (const p of r.data.group) {
       const c = byName.get(low(p.name));
       if (!c) continue;
@@ -240,7 +250,7 @@ function weekResult(d: Data, week: string, now: number): WeekResult {
       key: "treasure", name: "Treasure Hunter",
       rule: "Boss drops you'd never had before, from the Collection Log.",
       entries: each((p) => {
-        const l = (d.found.get(p.id) ?? []).filter((x) => during(x.at));
+        const l = (d.found.get(p.id) ?? []).filter((x) => inWeek(x.at));
         return { value: l.length, text: plural(l.length, "new drop"), detail: l.slice(0, 3).map((x) => x.name).join(", ") + (l.length > 3 ? ` and ${l.length - 3} more` : ""), href: "/collections" };
       }),
     },
@@ -289,9 +299,8 @@ type CharRow = {
 };
 export type Competitions = { players: Player[]; weeks: WeekResult[] };
 
-async function build(): Promise<Competitions> {
-  const now = Date.now() / 1000;
-  const thisWeek = weekOf(now);
+async function load(): Promise<WeekData> {
+  const thisWeek = weekOf(Date.now() / 1000);
   const [{ data, error }, runs, log, stats] = await Promise.all([
     supabase.from("characters").select("id, name, class, level, user_id, character_type, profiles!user_id(display_name, profile_visibility, show_activity)").eq("hidden", false).order("level", { ascending: false }),
     reviewRuns(),
@@ -311,7 +320,7 @@ async function build(): Promise<Competitions> {
   // When each player first had each boss drop. One they wear with no date
   // was theirs before any of this was recorded.
   const names = new Map(log.places.flatMap((p) => placeItems(p).map((i) => [i.id, i.name] as const)));
-  const found: Data["found"] = new Map();
+  const found: WeekData["found"] = new Map();
   for (const p of players) {
     const first = new Map<number, number>();
     for (const c of chars) {
@@ -321,19 +330,29 @@ async function build(): Promise<Competitions> {
     found.set(p.id, [...first].map(([id, t]) => ({ name: names.get(id)!, at: t })).sort((a, b) => a.at - b.at));
   }
 
-  const d: Data = { chars, players, runs, gains: stats, found };
-  const weeks: WeekResult[] = [];
-  for (let w = thisWeek; w >= FIRST_WEEK; w = addWeeks(w, -1)) weeks.push(weekResult(d, w, now));
-  return { players, weeks };
+  return { chars, players, runs, gains: stats, found };
 }
 
-// Newest week first. Shared by everyone for a few minutes.
-const KEEP_MS = 5 * 60 * 1000;
-let kept: { at: number; data: Promise<Competitions> } | null = null;
+// This week first, back to the first
+export function weekList(): string[] {
+  const out: string[] = [];
+  for (let w = weekOf(Date.now() / 1000); w >= FIRST_WEEK; w = addWeeks(w, -1)) out.push(w);
+  return out;
+}
 
-export function competitions(): Promise<Competitions> {
+// Shared by everyone for a few minutes
+const KEEP_MS = 5 * 60 * 1000;
+let kept: { at: number; data: Promise<WeekData> } | null = null;
+
+export async function competitions(): Promise<Competitions> {
+  const d = await competitionData();
+  const now = Date.now() / 1000;
+  return { players: d.players, weeks: weekList().map((w) => weekResult(d, w, now)) };
+}
+
+export function competitionData(): Promise<WeekData> {
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.data;
-  const data = build();
+  const data = load();
   const entry = { at: Date.now(), data };
   kept = entry;
   data.catch(() => {

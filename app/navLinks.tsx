@@ -160,6 +160,7 @@ export const NAV_GROUPS = [
       { href: "/", label: "Dashboard", icon: shield },
       { href: "/planner", label: "Group Planner", icon: plan },
       { href: "/competitions", label: "Competitions", icon: flag },
+      { href: "/recap", label: "Weekly Recap", icon: news },
       { href: "/friends", label: "Friends", icon: people },
       { href: "/account", label: "Account", icon: account },
     ],

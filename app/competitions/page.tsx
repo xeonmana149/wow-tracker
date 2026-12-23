@@ -76,6 +76,7 @@ export default async function CompetitionsPage({ searchParams }: { searchParams:
           ))}
         </nav>
         <CopyResults text={text} />
+        <Link href={`/recap?week=${w.week}`} className="tab-btn">Weekly recap</Link>
       </div>
 
       <section className="mt-4 rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">

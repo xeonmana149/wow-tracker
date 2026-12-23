@@ -140,7 +140,7 @@ const SLOT_OF = new Map(Object.entries(SLOT_INVENTORY).reverse().flatMap(([slot,
 // Every item seen in the run, once: with who got it, the roll behind it and
 // the boss it came from. The addon can know someone by first name only, so
 // names are matched to the group's.
-function lootOf(addon: Record<string, AddonSession>, group: RunPlayer[]) {
+export function lootOf(addon: Record<string, AddonSession>, group: RunPlayer[]) {
   const merged = mergeSessions(addon);
   const names = group.map((p) => p.name).filter(Boolean);
   const full = (n: string) => {
