@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AlertPanel from "../../alerts/AlertForm";
 import { notFound } from "next/navigation";
 import { H_DAY, H_EXP, H_LOW, H_MIN, H_MKT, H_POSTS, H_QTY, H_SOLD, H_SOLDP } from "../../../../lib/market";
 import { AH_CUT, evidence, getMarket, itemBasics, itemDetail, SPEED_TEXT, suspiciousPrice, type CraftLine, type Market } from "../../../../lib/marketView";
@@ -171,6 +172,8 @@ export default async function AuctionItemPage({ params, searchParams }: { params
       </div>
 
       {verdict && <Panel className="text-sm text-gray-200">{verdict}</Panel>}
+
+      <AlertPanel item={id} house={m.house} cheapest={r.min} />
 
       <Panel>
         {points.length >= 2 ? (

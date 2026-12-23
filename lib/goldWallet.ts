@@ -64,7 +64,12 @@ const file = (user: string) => `gold-goals/${user}.json`;
 const STALE = 7 * 86400;
 
 async function readSettings(user: string): Promise<GoldSettings> {
-  return cleanSettings(await getJsonOrThrow(file(user))) ?? NO_SETTINGS;
+  const raw = await getJsonOrThrow(file(user));
+  if (raw === null) return NO_SETTINGS;
+  const s = cleanSettings(raw);
+  // Never treat a file we can't make sense of as empty: saving would wipe it
+  if (!s) throw new Error("gold goals file is damaged");
+  return s;
 }
 
 async function characters(user: string) {
