@@ -248,7 +248,7 @@ export default function AccountOverviewPage() {
             Edit Profile
           </button>
           {userId && (
-            <Link href={`/account/${userId}/preview`} className="rounded bg-neutral-700 px-3 py-1.5 text-sm font-semibold">
+            <Link href={`/account/${userId}/preview`} className="inline-block rounded bg-neutral-700 text-center px-3 py-1.5 text-sm font-semibold">
               What others see
             </Link>
           )}
