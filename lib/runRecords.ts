@@ -47,28 +47,29 @@ export function bossRecordFor(records: Map<string, BossRecord>, instance: string
   return records.get(key(instance, bossName(boss))) ?? null;
 }
 
-// Fastest run per place among the runs that killed the most bosses there
+// Full clears of each place: the runs that killed the most bosses there
 // (so a quick run that skipped half the place doesn't count). A side of
-// Stratholme counts by its final boss instead (instanceWings.ts). `clears`
-// is how many runs there counted.
-export function fastestClears<T extends RunRow>(runs: T[]): Map<string, { run: T; clears: number }> {
+// Stratholme counts by its final boss instead (instanceWings.ts).
+export function clearsByPlace<T extends RunRow>(runs: T[]): Map<string, T[]> {
   const most = new Map<string, number>();
   for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
-  const out = new Map<string, { run: T; clears: number }>();
+  const out = new Map<string, T[]>();
   for (const r of runs) {
     const top = most.get(r.instance) ?? 0;
     // A log that caught only part of a run isn't its time
     const copies = (r as T & { alsoLoggedBy?: RunRow[] }).alsoLoggedBy ?? [];
     if (copies.some((c) => c.bosses_killed > r.bosses_killed)) continue;
     if (!(wingCleared(r.instance, r.data?.bosses) ?? (top > 0 && r.bosses_killed >= top))) continue;
-    const e = out.get(r.instance);
-    if (!e) out.set(r.instance, { run: r, clears: 1 });
-    else {
-      e.clears++;
-      if (r.duration_s < e.run.duration_s) e.run = r;
-    }
+    out.set(r.instance, [...(out.get(r.instance) ?? []), r]);
   }
   return out;
+}
+
+// The fastest clear of each place, and how many there were
+export function fastestClears<T extends RunRow>(runs: T[]): Map<string, { run: T; clears: number }> {
+  return new Map(
+    [...clearsByPlace(runs)].map(([place, l]) => [place, { run: l.reduce((a, b) => (b.duration_s < a.duration_s ? b : a)), clears: l.length }])
+  );
 }
 
 export type Companion = { name: string; runs: number; kills: number; wipes: number; lastAt: string };

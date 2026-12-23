@@ -140,6 +140,14 @@ const chest = (
   </Icon>
 );
 
+// A flag for the weekly Competitions
+const flag = (
+  <Icon>
+    <path d="M5 21V4" />
+    <path d="M5 4h13l-3 4.5 3 4.5H5" />
+  </Icon>
+);
+
 // Real routes only (per Jordan's "don't invent functionality" rule on the
 // layout rework) - Account is the new page from Stage 3; the rest are the
 // same destinations the old horizontal SiteNav had, just now the sidebar's
@@ -151,6 +159,7 @@ export const NAV_GROUPS = [
     links: [
       { href: "/", label: "Dashboard", icon: shield },
       { href: "/planner", label: "Group Planner", icon: plan },
+      { href: "/competitions", label: "Competitions", icon: flag },
       { href: "/friends", label: "Friends", icon: people },
       { href: "/account", label: "Account", icon: account },
     ],
