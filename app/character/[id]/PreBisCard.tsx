@@ -5,7 +5,9 @@ import Script from "next/script";
 import { supabase } from "../../../lib/supabase";
 import { CopperCoin, GoldCoin, SilverCoin } from "../../MoneyIcons";
 import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
-import { PREBIS_SELECT, gearTotals, type Total, type TotalsItem } from "../../../lib/gearTotals";
+import Link from "next/link";
+import type { GearItem } from "../../../lib/gearItem";
+import { PREBIS_SELECT, gearTotals, type Total } from "../../../lib/gearTotals";
 import LoadoutBar from "./LoadoutBar";
 import GoalNext from "../../GoalNext";
 import type { GoalAction } from "../../../lib/goalTypes";
@@ -20,7 +22,7 @@ export type PreBisEntry = {
     quality_color: string | null;
     icon: number | null;
     icon_name: string | null;
-  } & Partial<Omit<TotalsItem, "name">> | null;
+  } | null;
 };
 
 export type EquippedItem = { slot: string; item_id: number | null };
@@ -169,6 +171,9 @@ export default function PreBisCard({
       <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Pre-BiS</h2>
+        <Link href={`/character/${characterId}/compare`} className="text-xs text-amber-300 hover:underline">
+          Compare with what&apos;s equipped
+        </Link>
         {picked.length ? (
           <span className="flex items-center gap-2 text-xs text-gray-300" title="Items on the list this character has equipped">
             <span className="h-2 w-28 overflow-hidden rounded-full bg-neutral-900">
@@ -579,11 +584,12 @@ function ItemDetails({
 // their Equip: lines and active set bonuses, their sets, and the effects
 // that aren't a number (procs, Use:, class-specific)
 function ListTotals({ entries }: { entries: PreBisEntry[] }) {
-  const t = useMemo(
-    () => gearTotals(entries.filter((e) => e.item).map((e) => ({ ...e.item!, name: e.item!.name }))),
-    [entries]
-  );
-  if (!t.stats.length && !t.bonuses.length && !t.sets.length && !t.effects.length) return null;
+  const { gear, asked } = useGearStats(entries.map((e) => e.item_id));
+  const t = useMemo(() => gearTotals(entries.flatMap((e) => gear[e.item_id] ?? [])), [entries, gear]);
+  const without = asked ? entries.filter((e) => !gear[e.item_id]).map((e) => e.item?.name ?? `item ${e.item_id}`) : [];
+  if (!asked) return <p className="mt-4 text-xs text-gray-400">Adding up this list...</p>;
+  if (!t.stats.length && !t.bonuses.length && !t.sets.length && !t.effects.length)
+    return <p className="mt-4 text-xs text-gray-400">Couldn&apos;t add up this list right now.</p>;
   const row = (x: Total) => (
     <li key={x.key} className="flex justify-between gap-3" title={x.from.map((f) => `${f.name}: +${f.value}${x.unit}`).join("\n")}>
       <span className="text-gray-300">{x.label}</span>
@@ -597,6 +603,7 @@ function ListTotals({ entries }: { entries: PreBisEntry[] }) {
   return (
     <div className="mt-4 rounded border border-neutral-700 bg-neutral-900/60 p-3">
       <h3 className="text-sm font-semibold text-amber-200">What this list adds up to</h3>
+      {without.length ? <p className="mt-1 text-xs text-amber-300">Not counted, no stats found: {without.join(", ")}</p> : null}
       <div className="mt-2 grid gap-4 text-xs @lg:grid-cols-3">
         {t.stats.length ? (
           <div>
@@ -772,6 +779,29 @@ function useGoalActions(ids: number[], faction: string | null, character: string
     };
   }, [key, faction, character]);
   return actions;
+}
+
+// The items' stats as Forever has them (/api/items/gear-stats)
+function useGearStats(ids: number[]) {
+  const [gear, setGear] = useState<Record<number, GearItem>>({});
+  const [done, setDone] = useState("");
+  const key = [...new Set(ids)].sort((a, b) => a - b).join(",");
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    fetch(`/api/items/gear-stats?ids=${key}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { items: Record<number, GearItem> } | null) => {
+        if (!live) return;
+        if (j) setGear(j.items);
+        setDone(key);
+      })
+      .catch(() => live && setDone(key));
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return { gear, asked: done === key };
 }
 
 // Fetches /api/items/prebis-info for the items it hasn't seen yet

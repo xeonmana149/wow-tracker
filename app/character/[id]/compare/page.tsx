@@ -1,0 +1,129 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prebuiltSetsForClass, suggestedSetId } from "../../../../lib/bis";
+import { GEAR_SLOTS, sameKindSlots } from "../../../../lib/bisSlots";
+import { deriveStats, type TalentRow } from "../../../../lib/derivedStats";
+import { foreverGear } from "../../../../lib/foreverGear";
+import { lineUp, type Worn } from "../../../../lib/gearCompare";
+import { gearItem, type GearItem } from "../../../../lib/gearItem";
+import { goalActions } from "../../../../lib/goals";
+import { RACE_FACTION } from "../../../../lib/options";
+import { supabase } from "../../../../lib/supabase";
+import Compare, { type SwapCost } from "./Compare";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Compare gear · WoW Forever Tracker" };
+
+type GearDbRow = { slot: string; item_id: number | null; item_name: string | null; item_quality: string | null; item_icon: string | null; tooltip: unknown };
+type Pick = { slot: string; id: number };
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+// Items by slot; a second ring or trinket saved under one slot goes in the other
+function bySlot(picks: Pick[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const p of picks) {
+    const slot = [p.slot, ...sameKindSlots(p.slot)].find((s) => (GEAR_SLOTS as readonly string[]).includes(s) && !out.has(s));
+    if (slot) out.set(slot, p.id);
+  }
+  return out;
+}
+
+export default async function ComparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ id }, sp] = [await params, await searchParams];
+  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec").eq("id", id).single();
+  if (!c) notFound();
+  const [gearQ, prebisQ, loadoutQ, talentQ] = await Promise.all([
+    supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, tooltip").eq("character_id", id),
+    supabase.from("character_prebis").select("slot, item_id").eq("character_id", id).order("created_at"),
+    supabase.from("gear_loadouts").select("id, name, items").eq("character_id", id).order("created_at"),
+    supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
+  ]);
+  const worn = ((gearQ.data ?? []) as GearDbRow[]).filter((g) => (GEAR_SLOTS as readonly string[]).includes(g.slot));
+  const talents = (talentQ.data ?? []) as TalentRow[];
+
+  // Everything that can be on either side
+  const sets = prebuiltSetsForClass(c.class);
+  const points: Record<string, number> = {};
+  for (const t of talents) if (t.slot !== 2) points[t.tree] = (points[t.tree] ?? 0) + t.rank;
+  const lists: { key: string; label: string; picks: Pick[] }[] = [
+    { key: "worn", label: "Wearing now", picks: worn.flatMap((g) => (g.item_id ? [{ slot: g.slot, id: g.item_id }] : [])) },
+    { key: "prebis", label: "Pre-BiS list", picks: (prebisQ.data ?? []).flatMap((r) => (r.slot ? [{ slot: r.slot as string, id: r.item_id as number }] : [])) },
+    ...(loadoutQ.data ?? []).map((l) => ({ key: `l-${l.id}`, label: `Loadout: ${l.name}`, picks: (l.items ?? []) as Pick[] })),
+    ...sets.map((s) => ({ key: `s-${s.id}`, label: `${s.name} set (${s.source})`, picks: s.slots.map((x) => ({ slot: x.slot, id: x.pick.id })) })),
+  ].filter((l) => l.picks.length);
+
+  const first = (keys: string[], not?: string) => [...keys, ...lists.map((l) => l.key)].find((k) => k !== not && lists.some((l) => l.key === k));
+  const a = first([one(sp.a), "worn", "prebis"]);
+  const b = first([one(sp.b), "prebis", `s-${suggestedSetId(sets, c.main_spec, points)}`], a);
+  const back = <Link href={`/character/${id}`} className="text-sm text-amber-300 hover:underline">← {c.name}</Link>;
+  if (!a || !b)
+    return (
+      <main className="mx-auto max-w-[1300px] p-4 md:p-6">
+        {back}
+        <h1 className="mt-2 text-3xl font-bold">Compare gear</h1>
+        <p className="mt-3 text-gray-400">There&apos;s nothing to compare yet. Sync {c.name}&apos;s gear or fill in the Pre-BiS list first.</p>
+      </main>
+    );
+
+  const [pa, pb] = [a, b].map((k) => bySlot(lists.find((l) => l.key === k)!.picks));
+  const got = await foreverGear([...pa.values(), ...pb.values()]);
+  const missing: string[] = [];
+  const build = (picks: Map<string, number>, isWorn: boolean): Worn => {
+    const out: Worn = {};
+    for (const [slot, itemId] of picks) {
+      let item: GearItem | undefined = got.get(itemId);
+      const w = isWorn ? worn.find((g) => g.slot === slot && g.item_id === itemId) : undefined;
+      const lines = Array.isArray(w?.tooltip) ? (w.tooltip as string[]) : [];
+      // "... of the Bear": only the game knows which stats it rolled
+      if (w && lines.length && (!item || (w.item_name && w.item_name !== item.name)))
+        item = gearItem(itemId, w.item_name ?? lines[0], w.item_quality ? `#${w.item_quality.replace(/^#/, "")}` : (item?.color ?? "#ffffff"), item?.icon ?? (w.item_icon?.startsWith("http") ? w.item_icon : null), lines);
+      if (item) out[slot] = item;
+      else missing.push(`${slot} (item ${itemId})`);
+    }
+    return out;
+  };
+  const from = build(pa, a === "worn");
+  const to = lineUp(from, build(pb, b === "worn"));
+
+  // What the items on the right that aren't being worn would cost
+  const have = new Set(worn.map((g) => g.item_id));
+  const need = [...new Set(Object.values(to).flatMap((i) => (i && !have.has(i.id) ? [i.id] : [])))];
+  const actions = need.length ? await goalActions(need, c.faction ?? RACE_FACTION[c.race] ?? null, c.name).catch(() => null) : {};
+  const costs: Record<number, SwapCost> = {};
+  for (const itemId of have) if (itemId) costs[itemId] = { how: "have" };
+  if (actions)
+    for (const itemId of need) {
+      const x = actions[itemId];
+      const ways = [
+        x?.buy ? { how: "auction" as const, copper: x.buy, who: null } : null,
+        x?.craft?.cost && x.craft.crafters.length ? { how: "craft" as const, copper: x.craft.cost, who: x.craft.crafters[0].character } : null,
+        x?.vendor?.copper ? { how: "vendor" as const, copper: x.vendor.copper, who: x.vendor.name } : null,
+      ].filter((w) => w !== null).sort((p, q) => p.copper - q.copper);
+      costs[itemId] = ways[0]
+        ?? (x?.vendor?.tokens ? { how: "tokens", text: `${x.vendor.tokens.n} ${x.vendor.tokens.name} from ${x.vendor.name}` } : x?.at ? { how: "place", text: [x.at.boss ?? x.at.quest, x.at.place].filter(Boolean).join(", ") } : x?.craft ? { how: "place", text: `Crafted (${x.craft.prof}), but nobody here can make it` } : { how: "unknown" });
+    }
+
+  // Hit that isn't from gear, for the chance to miss a boss
+  const bare = deriveStats({ level: c.level, cls: c.class, race: c.race, gear: [], talents, talentSlot: c.off_spec && c.active_spec === 2 ? 2 : 1 });
+  const melee = ["Warrior", "Paladin", "Rogue", "Shaman", "Druid"].includes(c.class) && c.main_role !== "Healer";
+
+  return (
+    <main className="mx-auto max-w-[1300px] p-4 md:p-6">
+      {back}
+      <h1 className="mt-2 text-3xl font-bold">Compare gear</h1>
+      <Compare
+        key={`${a}|${b}`}
+        choices={lists.map(({ key, label }) => ({ key, label }))}
+        a={a}
+        b={b}
+        from={from}
+        to={to}
+        costs={costs}
+        missing={missing}
+        startKeep={one(sp.keep).split(",").filter(Boolean)}
+        boss={melee ? { level: c.level, otherHit: bare.hit } : null}
+      />
+    </main>
+  );
+}

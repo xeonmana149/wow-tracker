@@ -2,13 +2,14 @@
 // the set bonuses, and like extra crit chance, hit chance, any special
 // effects, equip passives and all bonus stats added up too").
 //
-// Works from the items table: stats, armor, spell_lines (the item's Equip:,
-// Use: and Chance on hit: lines) and its set (item_set_line, e.g.
-// "Soulforge Armor (0/8)", and item_set_bonuses, "(2) Set: ...").
+// Works from Forever's own tooltips (lib/foreverGear.ts): stats, armor,
+// spell_lines (the item's Equip:, Use: and Chance on hit: lines) and its set
+// (item_set_line, e.g. "Soulforge Armor (0/8)", and item_set_bonuses,
+// "(2) Set: ..."). Not the items table, which has Classic's for many.
 
 // The columns of items this needs, for a character_prebis select
 export const PREBIS_SELECT =
-  "id, item_id, slot, items(name, quality_color, icon, icon_name, armor, stats, spell_lines, item_set_line, item_set_bonuses)";
+  "id, item_id, slot, items(name, quality_color, icon, icon_name)";
 
 export type TotalsItem = {
   name: string;
@@ -45,6 +46,7 @@ const RULES: { key: string; label: string; unit: "" | "%"; re: RegExp; also?: st
   { key: "healing", label: "Healing", unit: "", re: /healing done by spells and effects by up to (\d+)$/i },
   { key: "healing", label: "Healing", unit: "", re: /^up to (\d+) increased healing( from spells)?$/i },
   { key: "spellDamage", label: "Spell damage", unit: "", re: /^up to (\d+) increased damage( from spells)?$/i },
+  { key: "spellDamage", label: "Spell damage", unit: "", re: /damage done by magical spells and effects by up to (\d+)$/i },
   { key: "rangedHit", label: "Ranged hit", unit: "%", re: /chance to hit with ranged weapons by ([\d.]+)%/i },
   { key: "expertise", label: "Less often dodged or parried", unit: "%", re: /Reduces chance to be Dodged or Parried by ([\d.]+)%/i },
   { key: "spellPen", label: "Spell penetration", unit: "", re: /Your spells pierce (\d+) Magical Resistance/i },
