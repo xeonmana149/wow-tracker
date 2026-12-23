@@ -42,7 +42,7 @@ function RacialRow({ r }: { r: Racial }) {
       </div>
       <div
         role="tooltip"
-        className="invisible absolute bottom-full left-0 z-50 mb-2 w-72 max-w-[80vw] rounded-md p-3 text-left text-sm opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+        className="invisible absolute bottom-full left-0 z-50 mb-2 w-full rounded-md p-3 text-left text-sm opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
         style={{ background: "linear-gradient(180deg, #0c0c14, #000005)", border: "1px solid #c8aa6e" }}
       >
         <div className="font-semibold text-white">{r.name}</div>

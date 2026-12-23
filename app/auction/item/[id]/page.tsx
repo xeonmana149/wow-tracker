@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { H_DAY, H_EXP, H_LOW, H_MIN, H_MKT, H_POSTS, H_QTY, H_SOLD, H_SOLDP } from "../../../../lib/market";
-import { AH_CUT, getMarket, itemBasics, itemDetail, SPEED_TEXT, suspiciousPrice, type CraftLine, type Market } from "../../../../lib/marketView";
+import { AH_CUT, evidence, getMarket, itemBasics, itemDetail, SPEED_TEXT, suspiciousPrice, type CraftLine, type Market } from "../../../../lib/marketView";
 import AddToList from "../../AddToList";
 import MarketStatus, { NoMarket } from "../../MarketStatus";
 import { dayNumber, Empty, ItemIcon, ItemLink, Money, Panel, perDayText, SpeedBadge, TD, TH, TR } from "../../ui";
@@ -38,7 +38,9 @@ function CraftCard({ line, m, house }: { line: CraftLine; m: Market; house?: str
               <span className="w-8 text-right tabular-nums text-gray-400">{p.qty}x</span>
               <ItemLink row={b} house={house} size={20} />
               <span className="ml-auto text-gray-300">
-                {p.from ? (
+                {p.from && p.got < p.qty ? (
+                  <span className="text-xs text-amber-300">only {p.got} to buy, {p.qty - p.got} short</span>
+                ) : p.from ? (
                   <>
                     <Money c={p.each * p.qty} />{" "}
                     <span className="text-xs text-gray-500">{p.from === "vendor" ? "from a vendor" : "auction"}</span>
@@ -94,8 +96,17 @@ export default async function AuctionItemPage({ params, searchParams }: { params
   const sellEach = r.avgSold > 0 && r.speed !== "rarely" ? Math.min(r.avgSold, r.mkt || r.avgSold) : r.mkt;
   const net = sellEach ? Math.round(sellEach * (1 - AH_CUT)) : 0;
 
+  const ev = evidence(m, id);
   let verdict: React.ReactNode = null;
-  if (r.vendor > 0 && (!net || net <= r.vendor)) {
+  if (ev.level === "thin" && m.site.items[id]) {
+    verdict = (
+      <>
+        Not enough sales to say what this is worth: about {ev.sales} estimated over {ev.days} {ev.days === 1 ? "day" : "days"}
+        {ev.sales >= 5 && ev.days > 1 ? ", at wildly different prices" : ""}. Treat any price here as a guess.
+        {r.vendor > 0 ? <> A vendor pays <Money c={r.vendor} />.</> : null}
+      </>
+    );
+  } else if (r.vendor > 0 && (!net || net <= r.vendor)) {
     verdict = <>Sell it to a vendor: they pay <Money c={r.vendor} />{net ? <> and the auction house would only net you <Money c={net} /></> : null}.</>;
   } else if (net && r.speed === "rarely") {
     verdict = <>It&apos;s listed at <Money c={sellEach} />, but it rarely sells. {r.vendor > 0 ? <>A vendor pays <Money c={r.vendor} />.</> : null}</>;
@@ -151,8 +162,8 @@ export default async function AuctionItemPage({ params, searchParams }: { params
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Cheapest now">{r.min ? <Money c={r.min} /> : "none"}</Stat>
         <Stat label="Market price" note="cheapest 15% listed">{r.mkt ? <Money c={r.mkt} /> : "-"}</Stat>
-        <Stat label="Sells for" note="average actually sold">{r.avgSold ? <Money c={r.avgSold} /> : "-"}</Stat>
-        <Stat label="Sold per day" note="upper estimate">{perDayText(r.perDay)}</Stat>
+        <Stat label="Est. sale price" note="from auctions that went early">{r.avgSold ? <Money c={r.avgSold} /> : "-"}</Stat>
+        <Stat label="Est. sold per day" note="upper estimate">{perDayText(r.perDay)}</Stat>
         <Stat label="Sell-through" note="share of listings that sell">{r.through >= 0 ? `${r.through}%` : "-"}</Stat>
         <Stat label="Listed now" note={`${perDayText(r.posts)} new auctions a day`}>{r.listed.toLocaleString()}</Stat>
       </div>

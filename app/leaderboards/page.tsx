@@ -918,7 +918,7 @@ export default function LeaderboardsPage() {
       ) : null}
       <p className="mt-2 text-xs text-gray-500">
         <span className="text-gray-400">Points</span> come from badges: each badge counts once, at its best tier (Copper 5,
-        Silver 15, Gold 30, Platinum 50). Hover a points total to see its badges. With the same points, more Platinum
+        Silver 15, Gold 30, Platinum 50). One-off badges don&apos;t count, so this is lower than the achievement points on a character&apos;s page. Hover a points total to see its badges. With the same points, more Platinum
         badges ranks higher, then Gold, then Silver; still the same and it&apos;s a shared place.{" "}
         Legacy Challenges are account-wide, so every character on an account shows the same number. Accounts add up
         their characters (best value for level, badges and parses). Parses come from{" "}

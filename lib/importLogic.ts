@@ -27,6 +27,7 @@ import { applyLiveObservation, ensureItemsExist, isUnloadedItem } from "./items"
 import { logActivity } from "./activityLog";
 import { cleanTitle } from "./titles";
 import { LEGACY_CAP } from "./legacy";
+import { MAX_POINTS, pointsForLevel } from "./talents";
 import {
   formatPlayed,
   logAuctionEvents,
@@ -1204,6 +1205,8 @@ export async function applyImport(
   //    get written into the planner. Unresolved ones stay reference-only.
   const talentApplied: string[] = [];
   const talentUnknown: string[] = [];
+  const syncedTalents = new Set<string>();
+  let talentsFailed = false; // then what's on file can't be judged
   for (const cfg of parsed.traits?.configs ?? []) {
     for (const node of cfg.nodes) {
       if (node.name && node.tree) {
@@ -1217,13 +1220,41 @@ export async function applyImport(
           },
           { onConflict: "character_id,slot,tree,talent" }
         );
-        if (!error) {
+        if (error) talentsFailed = true;
+        else {
+          syncedTalents.add(`${node.tree}|${node.name}`);
           talentApplied.push(`${node.name} ${node.rank}/${node.maxRank ?? node.rank}`);
         }
       } else {
         talentUnknown.push(
           `entryID ${node.entryID ?? "?"} (${node.rank}/${node.maxRank ?? node.rank})`
         );
+      }
+    }
+  }
+
+  // A respec leaves the old talents behind (they aren't in the sync, so the
+  // upserts above never touch them), and the build adds up to more points
+  // than a character can have. When that happens, whatever the game didn't
+  // just report goes (2026-12-23: Headshock had 97 points on file).
+  if (syncedTalents.size > 0 && !talentsFailed && talentUnknown.length === 0) {
+    const { data: onFile } = await supabase
+      .from("character_talents")
+      .select("tree, talent, rank")
+      .eq("character_id", characterId)
+      .eq("slot", activeSpec);
+    const total = (onFile ?? []).reduce((n, r) => n + (r.rank ?? 0), 0);
+    if (total > MAX_POINTS || (parsed.basic?.level && total > pointsForLevel(parsed.basic.level))) {
+      for (const r of onFile ?? []) {
+        if (syncedTalents.has(`${r.tree}|${r.talent}`)) continue;
+        const { error } = await supabase
+          .from("character_talents")
+          .delete()
+          .eq("character_id", characterId)
+          .eq("slot", activeSpec)
+          .eq("tree", r.tree)
+          .eq("talent", r.talent);
+        if (error) console.error("old talent not removed:", error.message);
       }
     }
   }

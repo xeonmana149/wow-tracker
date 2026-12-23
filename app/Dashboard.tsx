@@ -1,5 +1,7 @@
 "use client";
 
+import Tonight from "./Tonight";
+import { MAX_LEVEL } from "../lib/progress";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
@@ -397,6 +399,10 @@ export default function Dashboard({
   // with every tray release the way the addon side still needs it to be).
   const addonOutdated = !!myVersions.addon && myVersions.addon !== LATEST_VERSIONS.addon;
 
+  // Tonight's suggestions are for the main, once it's level 60
+  const capped = characters.filter((c) => c.level >= MAX_LEVEL);
+  const tonightId = (capped.find((c) => c.character_type === "Main") ?? capped[0])?.id;
+
   return (
     <main className="mx-auto max-w-[1500px] p-4 md:p-6">
       {/* Hero - who's looking at this, and a reminder of what the site's
@@ -427,6 +433,8 @@ export default function Dashboard({
         </div>
       )}
 
+      {tonightId && <Tonight characterId={tonightId} />}
+
       {/* Account Overview - one glanceable strip instead of a boxed grid,
           with Auto-Sync setup folded into a button here rather than its
           own always-visible section; the panel it opens still renders
@@ -453,7 +461,7 @@ export default function Dashboard({
               <div className="text-xl font-bold leading-tight">
                 {coveredCount}/{PRIMARY.length}
               </div>
-              <div className="text-xs text-gray-400">Professions</div>
+              <div className="text-xs text-gray-400">Main professions covered</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -527,7 +535,7 @@ export default function Dashboard({
             onClick={() => setSyncOpenSignal((n) => n + 1)}
             className="ml-auto shrink-0 rounded-lg bg-red-700 px-4 py-2 text-sm"
           >
-            ⚙ Set Up Auto-Sync
+            ⚙ {myVersions.addon || myVersions.tray ? "Auto-Sync settings" : "Set Up Auto-Sync"}
           </button>
         </div>
       </section>
@@ -551,8 +559,8 @@ export default function Dashboard({
 
       {error && <p className="mt-4 text-red-400">{error}</p>}
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-3">
-        <section className="rounded-lg border border-neutral-700 bg-neutral-900/40 p-4 xl:col-span-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <section className="min-w-0 rounded-lg border border-neutral-700 bg-neutral-900/40 p-4 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
               My Characters

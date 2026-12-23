@@ -7,6 +7,8 @@ import { CopperCoin, GoldCoin, SilverCoin } from "../../MoneyIcons";
 import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
 import { PREBIS_SELECT, gearTotals, type Total, type TotalsItem } from "../../../lib/gearTotals";
 import LoadoutBar from "./LoadoutBar";
+import GoalNext from "../../GoalNext";
+import type { GoalAction } from "../../../lib/goalTypes";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 
 export type PreBisEntry = {
@@ -56,8 +58,10 @@ export default function PreBisCard({
   suggestedSetId = null,
   equipped = [],
   faction = null,
+  characterName = null,
 }: {
   characterId: string;
+  characterName?: string | null;
   ownerId: string;
   items: PreBisEntry[];
   sets?: PrebuiltSet[];
@@ -97,6 +101,7 @@ export default function PreBisCard({
   }, [own]);
 
   const worn = (slot: string, itemId: number) => equipped.some((g) => g.item_id === itemId && sameKindSlots(slot).includes(g.slot));
+  const actions = useGoalActions(own.filter((e) => !(e.slot && worn(e.slot, e.item_id))).map((e) => e.item_id), faction, characterName);
   const picked = GEAR_SLOTS.filter((s) => bySlot.has(s));
   const wearing = picked.filter((s) => worn(s, bySlot.get(s)!.item_id)).length;
 
@@ -222,7 +227,7 @@ export default function PreBisCard({
       {shownSlots.length === 0 && loose.length === 0 ? (
         <p className="mt-3 text-sm text-gray-400">No Pre-BiS chosen yet.</p>
       ) : (
-        <ul className="mt-3 grid gap-1.5 @2xl:grid-cols-2">
+        <ul className="mt-3 grid grid-cols-1 gap-1.5 @2xl:grid-cols-2">
           {shownSlots.map((slot) => {
             const entry = bySlot.get(slot);
             const suggestion = set?.slots.find((s) => s.slot === slot);
@@ -231,7 +236,7 @@ export default function PreBisCard({
             return (
               <li
                 key={slot}
-                className={`rounded border ${have ? "border-green-500/50 bg-green-950/30" : "border-transparent bg-neutral-900"} ${isOpen ? "@2xl:col-span-2" : ""}`}
+                className={`min-w-0 rounded border ${have ? "border-green-500/50 bg-green-950/30" : "border-transparent bg-neutral-900"} ${isOpen ? "@2xl:col-span-2" : ""}`}
               >
                 <div
                   className={`flex items-center gap-2 p-1.5 ${isOwner ? "cursor-pointer hover:bg-neutral-800/60" : ""}`}
@@ -257,6 +262,11 @@ export default function PreBisCard({
                     </button>
                   ) : null}
                 </div>
+                {entry && !have && (actions[entry.item_id]?.craft || actions[entry.item_id]?.at) ? (
+                  <div className="border-t border-neutral-800 px-1.5 py-1 @md:pl-[4.5rem]">
+                    <GoalNext action={actions[entry.item_id]} />
+                  </div>
+                ) : null}
                 {isOpen ? (
                   <SlotPicker
                     slot={slot}
@@ -733,6 +743,27 @@ function Price({ copper }: { copper: number }) {
       ) : null}
     </span>
   );
+}
+
+// What to do about the items still needed (lib/goals.ts)
+function useGoalActions(ids: number[], faction: string | null, character: string | null) {
+  const [actions, setActions] = useState<Record<number, GoalAction>>({});
+  const key = [...new Set(ids)].sort((a, b) => a - b).join(",");
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const q = new URLSearchParams({ ids: key, ...(faction ? { faction } : {}), ...(character ? { character } : {}) });
+    fetch(`/api/items/goal-actions?${q}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { items: Record<number, GoalAction> } | null) => {
+        if (live && j) setActions(j.items);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [key, faction, character]);
+  return actions;
 }
 
 // Fetches /api/items/prebis-info for the items it hasn't seen yet

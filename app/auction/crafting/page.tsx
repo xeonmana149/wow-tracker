@@ -11,7 +11,7 @@ const CRAFTING = PROFESSIONS.filter((p) => !["Fishing", "Herbalism", "Skinning",
 export default async function CraftingProfitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ house?: string; prof?: string; known?: string; sort?: string }>;
+  searchParams: Promise<{ house?: string; prof?: string; known?: string; sort?: string; unproven?: string }>;
 }) {
   const sp = await searchParams;
   const m = await getMarket(sp.house);
@@ -20,9 +20,10 @@ export default async function CraftingProfitsPage({
   const prof = sp.prof && PROFESSIONS.includes(sp.prof) ? sp.prof : null;
   const known = sp.known === "1";
   const sort: CraftSort = sp.sort === "gold" ? "gold" : "profit";
-  const lines = (await craftProfits(m, { prof, known, sort, limit: 150 })).filter((l) => (l.profit ?? 0) > 0);
+  const unproven = sp.unproven === "1";
+  const lines = (await craftProfits(m, { prof, known, sort, limit: 150, unproven })).filter((l) => (l.profit ?? 0) > 0);
 
-  const href = (o: { prof?: string | null; known?: boolean; sort?: CraftSort }) => {
+  const href = (o: { prof?: string | null; known?: boolean; sort?: CraftSort; unproven?: boolean }) => {
     const p = new URLSearchParams();
     if (house) p.set("house", house);
     const pr = o.prof === undefined ? prof : o.prof;
@@ -30,6 +31,7 @@ export default async function CraftingProfitsPage({
     if (o.known ?? known) p.set("known", "1");
     const s = o.sort ?? sort;
     if (s !== "profit") p.set("sort", s);
+    if (o.unproven ?? unproven) p.set("unproven", "1");
     const q = p.toString();
     return `/auction/crafting${q ? `?${q}` : ""}`;
   };
@@ -41,7 +43,8 @@ export default async function CraftingProfitsPage({
       <MarketStatus m={m} path="/auction/crafting" />
       <p className="mb-3 max-w-3xl text-sm text-gray-400">
         Every recipe in WoW Forever, costed at today&apos;s prices: materials bought from the cheapest of the auction house or a
-        vendor, sold at what the item has actually been selling for, after the 5% cut. &quot;Known by&quot; lists characters on
+        vendor, sold at what the item seems to have been selling for, after the 5% cut. Recipes whose materials
+        can&apos;t all be bought right now are left out. &quot;Known by&quot; lists characters on
         this site whose recipes have synced.
       </p>
 
@@ -55,6 +58,9 @@ export default async function CraftingProfitsPage({
         <Link href={href({ known: !known })} className={`tab-btn ${known ? "tab-btn-active" : ""}`}>
           {known ? "Only recipes someone here knows" : "All recipes"}
         </Link>
+        <Link href={href({ unproven: !unproven })} className={`tab-btn ${unproven ? "tab-btn-active" : ""}`}>
+          {unproven ? "Showing speculative crafts" : "Speculative crafts hidden"}
+        </Link>
       </div>
       <div className="mb-3 flex flex-wrap gap-1.5 text-xs">
         <Link href={href({ prof: null })} className={chip(!prof)}>
@@ -66,6 +72,11 @@ export default async function CraftingProfitsPage({
           </Link>
         ))}
       </div>
+      {unproven && (
+        <p className="mb-2 text-xs text-amber-300/90">
+          These have few or no estimated sales. The profit is what sellers are asking, not what anyone is known to pay.
+        </p>
+      )}
       {sort === "gold" && (
         <p className="mb-2 text-xs text-gray-500">&quot;A day&quot; = profit each x how many sell a day (counted up to 20), so it favours things that actually move.</p>
       )}
@@ -82,7 +93,7 @@ export default async function CraftingProfitsPage({
                 <th className={`${TH} text-right`}>Materials</th>
                 <th className={`${TH} text-right`}>Sells for</th>
                 <th className={`${TH} text-right`}>Profit each</th>
-                <th className={`${TH} text-right`}>Sold / day</th>
+                <th className={`${TH} text-right`}>Est. sold / day</th>
                 <th className={TH}>Speed</th>
                 <th className={TH}>Known by</th>
                 <th className={TH} />

@@ -14,7 +14,31 @@ import type { StatisticRow } from "../app/character/[id]/StatisticsCard";
 // tabs, fed straight into the existing StatisticsCard) and summed into one
 // account-wide total per stat name (for the top section).
 
-export type AggregatedStat = { category: string; name: string; total: number };
+// How a stat combines across characters: most add up, but a skill level or
+// "Highest ..." is the best one, and a "per day" is an average (2026-12-23:
+// Cooking read 328 because two characters' skills were added together).
+export type StatHow = "sum" | "best" | "average";
+export type AggregatedStat = { category: string; name: string; total: number; how: StatHow };
+
+export function statHow(name: string): StatHow {
+  if (/^average\b|\bper day\b/i.test(name)) return "average";
+  if (/^(highest|most|largest|longest|best|fastest)\b|\bskill$|\bat maximum skill$|^total factions encountered$/i.test(name)) return "best";
+  return "sum";
+}
+
+// The game's own "Highest Mining skill" can lag behind the skill the addon
+// read, so the higher of the two counts.
+function withCurrentSkills<T extends { character_id: string; name: string; value: string }>(
+  rows: T[],
+  skills: { character_id: string; profession: string; skill: number }[]
+): T[] {
+  const now = new Map(skills.map((s) => [`${s.character_id}|${s.profession.toLowerCase()}`, s.skill]));
+  return rows.map((r) => {
+    const prof = r.name.match(/^(?:highest )?(.+?) skill$/i)?.[1]?.toLowerCase();
+    const skill = prof ? now.get(`${r.character_id}|${prof}`) : undefined;
+    return skill && skill > Number(r.value.replace(/,/g, "")) ? { ...r, value: String(skill) } : r;
+  });
+}
 
 // Only stats whose value parses as a plain number get aggregated - a
 // "Battleground played the most" stat (its value is a zone NAME, not a
@@ -25,16 +49,21 @@ export type AggregatedStat = { category: string; name: string; total: number };
 // "the numbers that are safe to add together" rather than attempting every
 // stat type.
 export function aggregateNumericStatistics(rows: { category: string; name: string; value: string }[]): AggregatedStat[] {
-  const byKey = new Map<string, AggregatedStat>();
+  const byKey = new Map<string, AggregatedStat & { n: number }>();
   for (const r of rows) {
     const n = Number(r.value.replace(/,/g, ""));
     if (!Number.isFinite(n)) continue;
     const key = `${r.category}|||${r.name}`;
     const existing = byKey.get(key);
-    if (existing) existing.total += n;
-    else byKey.set(key, { category: r.category, name: r.name, total: n });
+    if (!existing) byKey.set(key, { category: r.category, name: r.name, total: n, how: statHow(r.name), n: 1 });
+    else {
+      existing.total = existing.how === "best" ? Math.max(existing.total, n) : existing.total + n;
+      existing.n++;
+    }
   }
-  return Array.from(byKey.values()).sort((a, b) => b.total - a.total);
+  return Array.from(byKey.values())
+    .map(({ n, ...s }) => (s.how === "average" ? { ...s, total: Math.round((s.total / n) * 100) / 100 } : s))
+    .sort((a, b) => b.total - a.total);
 }
 
 export type AccountStatisticsData = {
@@ -65,11 +94,14 @@ export async function loadAccountStatisticsData(client: SupabaseClient, userId: 
     return { characters: [], statsByCharacter: {}, aggregated: [] };
   }
 
-  const { data: statRows } = await client
-    .from("character_statistics")
-    .select("character_id, category, name, value")
-    .in("character_id", characterIds);
-  const rows = (statRows ?? []) as { character_id: string; category: string; name: string; value: string }[];
+  const [{ data: statRows }, { data: skillRows }] = await Promise.all([
+    client.from("character_statistics").select("character_id, category, name, value").in("character_id", characterIds),
+    client.from("character_professions").select("character_id, profession, skill").in("character_id", characterIds),
+  ]);
+  const rows = withCurrentSkills(
+    (statRows ?? []) as { character_id: string; category: string; name: string; value: string }[],
+    (skillRows ?? []) as { character_id: string; profession: string; skill: number }[]
+  );
 
   const statsByCharacter: Record<string, StatisticRow[]> = {};
   for (const c of characters) statsByCharacter[c.id] = [];

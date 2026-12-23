@@ -49,8 +49,11 @@ export default function AchievementShowcase({
       <div className="flex items-center justify-between">
         <h3 className="rounded bg-neutral-950/70 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-amber-100">
           Achievements
-          <span className="ml-2 font-normal normal-case text-gray-300">
-            {earnedCount} / {totalCount} · {totalPoints.toLocaleString()} pts
+          <span
+            className="ml-2 font-normal normal-case text-gray-300"
+            title="Every badge counts here, one-offs included. The leaderboard only counts tiered badges, each at its best tier, so its total is lower."
+          >
+            {earnedCount} / {totalCount} · {totalPoints.toLocaleString()} achievement pts
           </span>
         </h3>
         {/* "hero-actions" is the same wrapper class the character page's

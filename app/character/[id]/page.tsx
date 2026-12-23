@@ -45,6 +45,7 @@ import {
   renderUrl,
   sinceText,
 } from "../../../lib/armory";
+import CharacterTabs from "./CharacterTabs";
 
 
 export const dynamic = "force-dynamic";
@@ -381,7 +382,10 @@ export default async function CharacterPage({
           narrow columns, which squeezed the stats, professions and loot
           tables and ended at very different heights. The character sheet
           (gear beside stats) comes first, then runs, then the planners. */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <CharacterTabs
+        tabs={[
+          { key: "gear", label: "Gear & stats", content: (
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <GearCard
             key={character.id}
             items={[...(gear ?? []), ...armoryExtraSlots(armory)]}
@@ -410,13 +414,39 @@ export default async function CharacterPage({
             level={character.level}
           />
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          ) },
+          { key: "goals", label: "Pre-BiS & wishlist", content: (
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <PreBisCard
+            characterId={character.id}
+            ownerId={character.user_id}
+            items={prebis}
+            sets={prebuiltSetsForClass(character.class)}
+            characterName={character.name}
+            suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
+            equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
+            faction={character.faction ?? faction ?? null}
+          />
+          <WishlistCard
+            characterId={character.id}
+            ownerId={character.user_id}
+            items={wishlist ?? []}
+          />
+      </div>
+          ) },
+          { key: "runs", label: "Runs & loot", content: (
+            <>
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 10)} />
           <DungeonsCard stats={statisticRows ?? []} />
       </div>
-
-      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4">
+          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
+      </div>
+            </>
+          ) },
+          { key: "builds", label: "Talents & professions", content: (
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <div className="flex flex-col gap-4">
             <section className="rounded bg-neutral-800 p-4">
               <div className="flex items-center justify-between">
@@ -467,8 +497,10 @@ export default async function CharacterPage({
             professions={professions ?? []}
           />
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          ) },
+          { key: "pvp", label: "PvP & reputation", content: (
+            <>
+      <div className="mt-4">
           <PvpCard
             honor={character.honor_points ?? null}
             rank={character.top_pvp_rank ?? null}
@@ -477,30 +509,15 @@ export default async function CharacterPage({
             stats={statisticRows ?? []}
             armory={armoryPvp}
           />
-          <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
       </div>
 
       <div className="mt-4">
           <ReputationsCard reputations={(reputationRows ?? []) as ReputationRow[]} armory={armoryReps} />
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <WishlistCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={wishlist ?? []}
-          />
-          <PreBisCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={prebis}
-            sets={prebuiltSetsForClass(character.class)}
-            suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
-            equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
-            faction={character.faction ?? faction ?? null}
-          />
-      </div>
-
+            </>
+          ) },
+          { key: "statistics", label: "Statistics", content: (
+            <>
       <div className="mt-4 empty:hidden">
           <ImportPanel
           characterId={character.id}
@@ -513,6 +530,10 @@ export default async function CharacterPage({
       <div className="mt-4">
         <StatisticsCard stats={statisticRows ?? []} />
       </div>
+            </>
+          ) },
+        ]}
+      />
     </main>
   );
 }

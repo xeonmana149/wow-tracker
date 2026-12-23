@@ -120,20 +120,47 @@ const swords = (
   </Icon>
 );
 
+// A calendar with a tick, for the Group Planner
+const plan = (
+  <Icon>
+    <rect x="4" y="5" width="16" height="16" rx="2" />
+    <path d="M4 10h16" />
+    <path d="M8 3v4" />
+    <path d="M16 3v4" />
+    <path d="M9 15.5l2 2 4-4" />
+  </Icon>
+);
+
 // Real routes only (per Jordan's "don't invent functionality" rule on the
 // layout rework) - Account is the new page from Stage 3; the rest are the
 // same destinations the old horizontal SiteNav had, just now the sidebar's
 // primary list instead of a top-bar row. Add to this one array and both the
 // sidebar and (if it's ever needed again) the top bar pick it up.
-export const NAV_LINKS = [
-  { href: "/", label: "Dashboard", icon: shield },
-  { href: "/account", label: "Account", icon: account },
-  { href: "/items", label: "Items", icon: items },
-  { href: "/encyclopedia", label: "Encyclopedia", icon: book },
-  { href: "/auction", label: "Auction House", icon: scales },
-  { href: "/friends", label: "Friends", icon: people },
-  { href: "/leaderboards", label: "Leaderboards", icon: trophy },
-  { href: "/runs", label: "Performance", icon: swords },
-  { href: "/legacy", label: "Legacy", icon: medal },
-  { href: "/news", label: "News", icon: news },
+export const NAV_GROUPS = [
+  {
+    label: "Play",
+    links: [
+      { href: "/", label: "Dashboard", icon: shield },
+      { href: "/planner", label: "Group Planner", icon: plan },
+      { href: "/friends", label: "Friends", icon: people },
+      { href: "/account", label: "Account", icon: account },
+    ],
+  },
+  {
+    label: "Improve",
+    links: [
+      { href: "/runs", label: "Performance", icon: swords },
+      { href: "/leaderboards", label: "Leaderboards", icon: trophy },
+      { href: "/legacy", label: "Legacy", icon: medal },
+    ],
+  },
+  {
+    label: "Explore",
+    links: [
+      { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/items", label: "Items", icon: items },
+      { href: "/encyclopedia", label: "Encyclopedia", icon: book },
+      { href: "/news", label: "News", icon: news },
+    ],
+  },
 ];

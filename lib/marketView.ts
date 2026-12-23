@@ -192,10 +192,31 @@ export function searchItems(m: Market, q: string, cls?: string | null, limit = 6
   return rows.slice(0, limit);
 }
 
+// How much there is behind an item's estimated sales. An auction that goes
+// may have been cancelled, so a handful of them proves nothing (2026-12-23:
+// Imp in a Jar topped the best sellers at 5 million gold on under one "sale"
+// a day). "thin" items stay off the lists that suggest what to do.
+export type Evidence = { sales: number; days: number; level: "good" | "some" | "thin" };
+export function evidence(m: Market, id: number): Evidence {
+  let sales = 0;
+  const prices: number[] = [];
+  for (const h of m.site.items[id]?.h ?? []) {
+    if (!(h[H_SOLD] > 0)) continue;
+    sales += h[H_SOLD];
+    if (h[H_SOLDP] > 0) prices.push(h[H_SOLDP]);
+  }
+  const days = prices.length;
+  prices.sort((a, b) => a - b);
+  // Days that disagree this much aren't a price
+  const wild = days > 1 && prices[days - 1] > prices[Math.floor((days - 1) / 2)] * 10;
+  const level = sales < 5 || days < 2 || wild ? "thin" : sales >= 20 && days >= 4 ? "good" : "some";
+  return { sales, days, level };
+}
+
 export type BestSort = "gold" | "units" | "through";
 
-export function bestSellers(m: Market, cls?: string | null, sort: BestSort = "gold", limit = 100): Row[] {
-  const rows = allRows(m).filter((r) => matchesCls(r, cls) && r.perDay > 0 && r.avgSold > 0);
+export function bestSellers(m: Market, cls?: string | null, sort: BestSort = "gold", limit = 100, thin = false): Row[] {
+  const rows = allRows(m).filter((r) => matchesCls(r, cls) && r.perDay > 0 && r.avgSold > 0 && (thin || evidence(m, r.id).level !== "thin"));
   const key: Record<BestSort, (r: Row) => number> = {
     gold: (r) => r.goldPerDay,
     units: (r) => r.perDay,
@@ -245,12 +266,14 @@ export function recentSold(m: Market, id: number): number {
   return qty > 0 ? Math.round(value / qty) : 0;
 }
 
-export function flipDeals(m: Market, limit = 60): FlipDeal[] {
+// `budget` (copper): the most to spend on one deal; fewer are bought to fit.
+export function flipDeals(m: Market, limit = 60, budget = Infinity): FlipDeal[] {
   if (m.hours < 12) return [];
   const out: FlipDeal[] = [];
   for (const id of Object.keys(m.site.items)) {
     const row = rowFor(m, Number(id));
     if (!(row.speed === "fast" || row.speed === "steady") || row.avgSold <= 0) continue;
+    if (evidence(m, Number(id)).level === "thin") continue;
     const limitQty = Math.max(1, Math.floor(row.perDay));
     // Resell at what it goes for now: a price that has fallen this week
     // isn't coming back just because it was higher on Monday (2026-11-21:
@@ -266,7 +289,8 @@ export function flipDeals(m: Market, limit = 60): FlipDeal[] {
     let maxEach = 0;
     for (const [price, q] of m.ladder[id] ?? []) {
       if (price <= 0 || price > ceiling || qty >= limitQty) break;
-      const take = Math.min(q, limitQty - qty);
+      const take = Math.min(q, limitQty - qty, Math.floor((budget - cost) / price));
+      if (take <= 0) break;
       qty += take;
       cost += take * price;
       maxEach = price;
@@ -330,7 +354,7 @@ export function priceMovers(m: Market, limit = 25): { up: Mover[]; down: Mover[]
     if (usual < 50) continue;
     const row = rowFor(m, Number(id));
     // Ignore things nobody really trades - one listing can swing those.
-    if (row.listed < 5 && row.perDay < 3) continue;
+    if (row.listed < 5 || row.perDay < 1 || evidence(m, Number(id)).level === "thin") continue;
     const change = s.mkt / usual - 1;
     const mv = { row, now: s.mkt, usual: Math.round(usual), change, days: past.length };
     if (change >= 0.2) up.push(mv);
@@ -434,25 +458,16 @@ export async function crafters(): Promise<Map<string, Crafter[]>> {
 
 export const crafterKey = (r: Recipe) => `${r.prof}|${r.name}`.toLowerCase();
 
-// Cheapest way to buy one of something right now.
+// Where a material is bought.
 export type Buy = { each: number; from: "vendor" | "ah" | null };
-
-export function buyPrice(m: Market, id: number): Buy {
-  const vendor = VENDOR_SUPPLIES[id];
-  const s = m.site.items[id];
-  const ah = s ? s.mkt || s.r[3] : 0;
-  if (vendor && (!ah || vendor <= ah)) return { each: vendor, from: "vendor" };
-  if (ah) return { each: ah, from: "ah" };
-  return { each: 0, from: null };
-}
 
 export type CraftLine = {
   recipe: Recipe;
   made: Row;
   yieldAvg: number;
   cost: number | null; // materials for ONE crafted item (null = something can't be bought)
-  missing: number[]; // reagent ids with no price
-  parts: { id: number; qty: number; each: number; from: Buy["from"] }[];
+  missing: number[]; // reagents there aren't enough of to buy
+  parts: { id: number; qty: number; each: number; from: Buy["from"]; got: number }[];
   sellEach: number; // what one sells for
   sellFrom: "sold" | "listed" | null;
   profit: number | null; // per item, after the 5% cut
@@ -467,10 +482,11 @@ export function craftLine(m: Market, r: Recipe, who: Map<string, Crafter[]>): Cr
   const missing: number[] = [];
   const parts: CraftLine["parts"] = [];
   for (const [id, qty] of r.reagents) {
-    const b = buyPrice(m, id);
-    if (!b.from) missing.push(id);
-    total += b.each * qty;
-    parts.push({ id, qty, each: b.each, from: b.from });
+    // What that many really cost, dearer listings included
+    const b = costToBuy(m, id, qty);
+    if (b.got < qty) missing.push(id);
+    total += b.cost;
+    parts.push({ id, qty, each: b.got ? b.cost / b.got : 0, from: b.from === "mixed" ? "ah" : b.from, got: b.got });
   }
   const cost = missing.length ? null : total / yieldAvg;
   const sellEach = made.avgSold > 0 && made.speed !== "rarely" ? Math.min(made.avgSold, made.mkt || made.avgSold) : made.mkt;
@@ -483,7 +499,7 @@ export type CraftSort = "profit" | "gold";
 
 export async function craftProfits(
   m: Market,
-  opts: { prof?: string | null; known?: boolean; sort?: CraftSort; limit?: number } = {}
+  opts: { prof?: string | null; known?: boolean; sort?: CraftSort; limit?: number; unproven?: boolean } = {}
 ): Promise<CraftLine[]> {
   const who = await crafters();
   const out: CraftLine[] = [];
@@ -492,6 +508,9 @@ export async function craftProfits(
     const line = craftLine(m, r, who);
     if (!line || line.profit === null || line.sellFrom === null) continue;
     if (opts.known && line.crafters.length === 0) continue;
+    // An asking price isn't a sale: those are listed apart
+    const unproven = line.sellFrom === "listed" || evidence(m, line.made.id).level === "thin";
+    if (unproven !== !!opts.unproven) continue;
     out.push(line);
   }
   // "gold": profit you could realistically make in a day = profit x how

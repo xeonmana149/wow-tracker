@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_LINKS } from "./navLinks";
+import { NAV_GROUPS } from "./navLinks";
 
 // Left sidebar (2026-09-28 layout rework, matching the reference screenshot
 // Jordan sent) - the site's real navigation now lives here, vertically,
@@ -43,16 +43,23 @@ export default function SiteSidebar() {
         </Link>
 
         <nav className="sidebar-nav">
-          {NAV_LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={() => setOpen(false)}
-              className={`sidebar-link ${isActive(l.href) ? "sidebar-link-active" : ""}`}
-            >
-              {l.icon}
-              <span>{l.label}</span>
-            </Link>
+          {NAV_GROUPS.map((g) => (
+            <div key={g.label} role="group" aria-label={g.label} className="sidebar-nav mb-3">
+              <span className="px-1 text-xs font-semibold text-gray-400" aria-hidden="true">
+                {g.label}
+              </span>
+              {g.links.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className={`sidebar-link ${isActive(l.href) ? "sidebar-link-active" : ""}`}
+                >
+                  {l.icon}
+                  <span>{l.label}</span>
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>

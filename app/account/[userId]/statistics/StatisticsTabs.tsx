@@ -44,7 +44,8 @@ export default function StatisticsTabs({
           />
         </div>
         <p className="mt-1 text-xs text-gray-500">
-          Numeric stats summed across every character on the account. Stats that aren&apos;t plain numbers (money,
+          Every character on the account together. Counts are added up; skills and &quot;highest&quot; stats show the best
+          character; averages are the average of your characters. Stats that aren&apos;t plain numbers (money,
           named zones/battlegrounds) only make sense per-character, so they show up below instead.
         </p>
         {filteredAggregated.length === 0 ? (
@@ -59,7 +60,10 @@ export default function StatisticsTabs({
                 className="flex items-center justify-between gap-2 rounded border border-neutral-700 bg-neutral-900/40 px-3 py-1.5 text-sm"
               >
                 <span className="truncate text-gray-300">{s.name}</span>
-                <span className="shrink-0 font-semibold text-[#c9a566]">{s.total.toLocaleString()}</span>
+                <span className="shrink-0 font-semibold text-[#c9a566]">
+                  {s.how === "sum" ? null : <span className="mr-1 text-xs font-normal text-gray-500">{s.how}</span>}
+                  {s.total.toLocaleString()}
+                </span>
               </div>
             ))}
           </div>

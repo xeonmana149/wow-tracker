@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_LEVEL } from "../lib/progress";
 import Link from "next/link";
 import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
@@ -85,6 +86,8 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
   const xpMax = c.xp_max ?? 0;
   const percent = hasLiveXp ? Math.min(100, Math.round((xp / xpMax) * 100)) : 0;
   const remaining = hasLiveXp ? Math.max(0, xpMax - xp) : 0;
+  // At the cap the game still reports a bar that can't fill
+  const maxed = c.level >= MAX_LEVEL;
   const barText = hasLiveXp ? `${remaining.toLocaleString()} XP to go` : "No XP data yet";
 
   const professions = (c.character_professions ?? [])
@@ -119,7 +122,7 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
           </span>
         </div>
 
-        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-3 text-xs text-gray-500">
           <span>{c.guild ? `<${c.guild}>` : "No guild"}</span>
 
           {professions.length > 0 && (
@@ -145,7 +148,7 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
             // more badges than fit, instead of spilling across whatever
             // sits to the row's right (2026-10-03, "character achievements
             // endlessly scroll over all the other text").
-            <span className="flex min-w-0 shrink items-center gap-1 overflow-x-auto">
+            <span className="flex min-w-0 max-w-full shrink items-center gap-1 overflow-x-auto">
               {sortedAchievementsForDisplay(c.achievements ?? []).map((a) => {
                 if (a.kind === "gold" && a.tier) {
                   const localIcon = TIERED_LOCAL_ICONS.gold;
@@ -187,6 +190,9 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
         </div>
       </div>
 
+      {maxed ? (
+        <span className="hidden w-40 shrink-0 text-right text-xs font-semibold text-amber-300 sm:block">Max level</span>
+      ) : (
       <div className="hidden w-40 shrink-0 sm:block">
         <div className="flex items-center justify-between text-xs text-gray-400">
           <span>XP to next level</span>
@@ -202,6 +208,7 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
         </div>
         <div className="mt-0.5 text-xs text-gray-500">{barText}</div>
       </div>
+      )}
 
       <ChevronRight />
     </Link>

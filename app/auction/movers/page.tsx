@@ -14,7 +14,8 @@ function MoverTable({ rows, house }: { rows: Mover[]; house?: string }) {
             <th className={`${TH} text-right`}>Now</th>
             <th className={`${TH} text-right`}>Usually</th>
             <th className={`${TH} text-right`}>Change</th>
-            <th className={`${TH} text-right`}>Sold / day</th>
+            <th className={`${TH} text-right`}>Est. sold / day</th>
+            <th className={`${TH} text-right`}>Listed</th>
           </tr>
         </thead>
         <tbody>
@@ -34,6 +35,7 @@ function MoverTable({ rows, house }: { rows: Mover[]; house?: string }) {
                 {Math.round(r.change * 100)}%
               </td>
               <td className={`${TD} text-right tabular-nums`}>{perDayText(r.row.perDay)}</td>
+              <td className={`${TD} text-right tabular-nums text-gray-400`}>{r.row.listed.toLocaleString()}</td>
             </tr>
           ))}
         </tbody>
@@ -64,7 +66,7 @@ export default async function MoversPage({ searchParams }: { searchParams: Promi
           Movers need at least two finished days of prices to compare with - {need === 2 ? "check back in two days" : "check back tomorrow"}.
         </Empty>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <section>
             <h2 className="mb-2 text-lg font-semibold text-gray-100">Gone up</h2>
             {up.length ? <MoverTable rows={up} house={house} /> : <Empty>Nothing is more than 20% above its usual price.</Empty>}

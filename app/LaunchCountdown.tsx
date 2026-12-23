@@ -19,15 +19,8 @@ export default function LaunchCountdown() {
 
   const left = now === null ? null : LAUNCH - now;
 
-  if (left !== null && left <= 0) {
-    return (
-      <div className="launch-banner justify-center">
-        <div className="launch-title text-center" style={{ fontSize: "1.3rem" }}>
-          World of Warcraft: Forever is live!
-        </div>
-      </div>
-    );
-  }
+  // Launched: nothing left to count down to (2026-12-23)
+  if (now === null || (left !== null && left <= 0)) return null;
 
   const total = left === null ? 0 : Math.floor(left / 1000);
   const units = [
