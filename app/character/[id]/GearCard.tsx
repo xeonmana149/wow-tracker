@@ -315,8 +315,10 @@ function GearExtras({
 }) {
   const actions = isOwner && entry.item_id != null && entry.item_name;
   if (!weak && !actions) return null;
+  // On a phone the outer columns open inwards, so nothing leaves the screen
+  const side = LEFT.includes(entry.slot) ? "left-0" : RIGHT.includes(entry.slot) ? "right-0 sm:right-auto" : "left-1/2 -translate-x-1/2";
   return (
-    <div className="absolute left-1/2 top-full z-50 w-max max-w-xs -translate-x-1/2 pt-1">
+    <div className={`absolute top-full z-50 w-max max-w-[13rem] pt-1 sm:left-1/2 sm:max-w-xs sm:-translate-x-1/2 ${side}`}>
       <div
         className="rounded-md px-3 py-2 text-left text-sm shadow-lg"
         style={{ background: "linear-gradient(180deg, #0c0c14, #000005)", border: "1px solid #c8aa6e" }}

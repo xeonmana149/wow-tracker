@@ -51,7 +51,7 @@ export default function CharacterTabs({ tabs }: { tabs: CharacterTab[] }) {
         ))}
       </nav>
       {tabs.map((t) => (
-        <div key={t.key} hidden={open !== t.key}>
+        <div key={t.key} hidden={open !== t.key} className="char-panel">
           {t.content}
         </div>
       ))}

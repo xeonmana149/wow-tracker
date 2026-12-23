@@ -477,6 +477,11 @@ input[type="checkbox"] {
 
 /* Phones: one row each, sliding sideways, so the tabs come up sooner */
 @media (max-width: 767px) {
+  /* closed pop-ups near the edge mustn't widen the page */
+  .char-panel {
+    overflow-x: clip;
+  }
+
   .hero-links,
   .showcase-row {
     flex-wrap: nowrap;

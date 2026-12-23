@@ -134,7 +134,7 @@ export default function ProfessionsCard({
           const isOpen = openRecipesId === p.id;
           return (
             <li key={p.id}>
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span className="flex items-center gap-2">
                   <GameIcon name={PROFESSION_ICONS[p.profession]} label={p.profession} size={28} />
                   <span>
@@ -153,7 +153,7 @@ export default function ProfessionsCard({
                 </span>
 
                 {isOwner ? (
-                  <span className="flex items-center gap-2">
+                  <span className="ml-auto flex items-center gap-2">
                     <input
                       key={`${p.id}-${p.skill}`}
                       type="number"

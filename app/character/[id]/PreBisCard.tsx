@@ -205,7 +205,7 @@ export default function PreBisCard({
           <select
             value={setId ?? ""}
             onChange={(e) => setSetId(e.target.value)}
-            className="rounded border border-neutral-600 bg-neutral-900 px-2 py-1"
+            className="min-w-0 max-w-full rounded border border-neutral-600 bg-neutral-900 px-2 py-1"
             aria-label="Pre-built set"
           >
             {sets.map((s) => (
