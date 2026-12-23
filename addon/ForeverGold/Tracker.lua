@@ -565,8 +565,28 @@ function ns.DeleteFarmSession(id)
         return false
     end
     table.remove(ns.db.sessions, i)
+    -- The website drops its copy too (Web.lua); the last 100 are enough.
+    local gone = ns.db.sessionsGone or {}
+    ns.db.sessionsGone = gone
+    table.insert(gone, 1, { t = s.t, who = s.who })
+    gone[101] = nil
     ns.Fire("SESSION")
     return true
+end
+
+-- Where a trip was: the zone with the most kills. You often save it back in
+-- town, so where you are now is only used when nothing was killed.
+function ns.TrackerZone(t)
+    local by, best, most = {}, nil, 0
+    for _, m in pairs(t and t.mob or {}) do
+        for z, n in pairs(m.z or {}) do
+            by[z] = (by[z] or 0) + n
+            if by[z] > most then
+                best, most = z, by[z]
+            end
+        end
+    end
+    return best
 end
 
 -- Saves the trip to "Your measured farming sessions" and clears the tracker.
@@ -609,7 +629,8 @@ function ns.StopSession()
         local started = T().started or time()
         table.insert(ns.db.sessions, 1, { id = started .. ":" .. ns.charKey, t = started, ended = time(),
             secs = max(1, s.secs), act = max(1, s.active), v = floor(s.made),
-            zone = ns.try(GetRealZoneText) or s.zone, top = top, who = ns.Char().name, kills = s.kills,
+            zone = ns.TrackerZone(T()) or ns.try(GetRealZoneText) or s.zone, top = top,
+            sold = floor(s.inc.vendor or 0), spent = floor(s.out.vendor or 0), who = ns.Char().name, kills = s.kills,
             cash = floor(s.net), coin = floor(s.coin), vend = floor(s.vendorTotal), auct = floor(s.auctionTotal),
             from = from, tl = tl, mobs = mobs, items = items })
         for i = #ns.db.sessions, SAVE_KEEP + 1, -1 do
@@ -1135,6 +1156,16 @@ ns.Listen("READY", function()
         t.autoPaused = nil
         t.runAt = time()
         ns.TrackerActivity()
+    end
+    -- A stopped session never reaches your history until it's saved.
+    if t and not t.runAt and (t.secs or 0) >= 600 and ((t.kills or 0) > 0 or (t.gathers or 0) > 0) then
+        ns.Later("unsaved-trip", 8, function()
+            local now = T()
+            if now == t and not t.runAt then
+                ns.Print("you have a farming session that isn't saved (" .. ns.Duration(t.secs)
+                    .. "). Open /gold track and press Save trip to keep it.")
+            end
+        end)
     end
     -- The once-a-minute booking (see bookMinute).
     local f = CreateFrame("Frame")

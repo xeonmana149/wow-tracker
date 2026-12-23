@@ -6,7 +6,7 @@ import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
 
 // The signed-in visitor's own Forever Gold data, checked against the latest
 // auction snapshot: which of their auctions have been undercut, their gold
-// over time, and their farming trips. Needs the visitor's Supabase session
+// over time. Needs the visitor's Supabase session
 // token (Authorization: Bearer <access token>).
 
 type Status = "sold" | "gone" | "undercut" | "tied" | "cheapest" | "unknown";
@@ -92,25 +92,6 @@ export async function GET(req: NextRequest) {
   const order: Record<Status, number> = { undercut: 0, tied: 1, sold: 2, gone: 3, cheapest: 4, unknown: 5 };
   auctions.sort((a, b) => order[a.status] - order[b.status] || a.item.name.localeCompare(b.item.name));
 
-  // Farming trips, plus totals by zone.
-  const anyMarket = markets.values().next().value ?? (await getMarket(marketHouses()[0]));
-  const sessions = f.sessions.slice(0, 100).map((s) => ({
-    ...s,
-    top: (s.top ?? []).map(([id, n]) => ({ n, item: anyMarket ? itemBasics(anyMarket, id) : { id, name: `Item ${id}`, color: "#fff", icon: null } })),
-  }));
-  const zones = new Map<string, { zone: string; trips: number; secs: number; made: number }>();
-  for (const s of f.sessions) {
-    const z = s.zone || "Unknown";
-    const e = zones.get(z) ?? { zone: z, trips: 0, secs: 0, made: 0 };
-    e.trips++;
-    e.secs += s.secs;
-    e.made += s.v;
-    zones.set(z, e);
-  }
-  const byZone = [...zones.values()]
-    .map((z) => ({ ...z, perHour: z.secs > 0 ? Math.round((z.made / z.secs) * 3600) : 0 }))
-    .sort((a, b) => b.perHour - a.perHour);
-
   const chars = Object.values(f.chars)
     .map((c) => ({ name: c.name, faction: c.faction, level: c.level, class: c.class, money: c.money, seen: c.seen }))
     .sort((a, b) => b.money - a.money);
@@ -123,8 +104,6 @@ export async function GET(req: NextRequest) {
       gold: totalGoldSeries(f),
       // Each character's own series, for the chart's per-character views.
       goldByChar: Object.fromEntries(chars.map((c) => [c.name, f.gold[c.name] ?? []])),
-      sessions,
-      byZone,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

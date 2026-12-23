@@ -83,9 +83,9 @@ export function pace(gold: Record<string, [number, number][]>, now: number, days
 export type FarmRate = { perHour: number; trips: number };
 
 // The middle of your saved trips' gold an hour, so one lucky drop doesn't
-// set the expectation. Trips under 15 minutes don't say enough.
-export function farmRate(trips: { secs: number; v: number }[]): FarmRate | null {
-  const rates = trips.filter((t) => t.secs >= 900).map((t) => (t.v / t.secs) * 3600).sort((a, b) => a - b);
+// set the expectation. Trips with under 15 minutes of farming don't say enough.
+export function farmRate(trips: { secs: number; act?: number; v: number }[]): FarmRate | null {
+  const rates = trips.map((t) => ({ v: t.v, secs: t.act || t.secs })).filter((t) => t.secs >= 900).map((t) => (t.v / t.secs) * 3600).sort((a, b) => a - b);
   if (!rates.length) return null;
   const h = rates.length >> 1;
   return { perHour: Math.round(rates.length % 2 ? rates[h] : (rates[h - 1] + rates[h]) / 2), trips: rates.length };

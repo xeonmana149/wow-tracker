@@ -48,6 +48,13 @@ const trophy = (
   </Icon>
 );
 
+const pick = (
+  <Icon>
+    <path d="M4 9c4-5 12-5 16 0" />
+    <path d="M12 5.5V21" />
+  </Icon>
+);
+
 const news = (
   <Icon>
     <path d="M4 5h13a1 1 0 0 1 1 1v13H6a2 2 0 0 1-2-2V5z" />
@@ -195,6 +202,7 @@ export const NAV_GROUPS = [
     label: "Explore",
     links: [
       { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/farming", label: "Farming", icon: pick },
       { href: "/goals", label: "Gold Goals", icon: coins },
       { href: "/requests", label: "Crafting Requests", icon: anvil },
       { href: "/items", label: "Items", icon: items },

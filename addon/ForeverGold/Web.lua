@@ -5,7 +5,8 @@
 -- website. That powers the Auction House "My auctions & gold" page:
 --   * your auctions, so the site can tell you when you've been undercut
 --   * each character's gold, so it can chart your gold over time
---   * your saved farming trips (the Track tab)
+--   * your saved farming trips (the Track tab), and how long and how much any
+--     session you haven't saved yet has made
 --   * your gathering spots, which the site shares with your friends (Shared.lua)
 --   * your latest auction house scan per realm and faction, so a friend whose
 --     prices are older gets yours (Shared.lua) - only the prices that scan
@@ -64,9 +65,27 @@ function ns.BuildWebExport()
         if i > 30 then
             break
         end
-        -- Just the summary: the History view's graph and lists stay in game.
-        sessions[i] = { t = s.t, secs = s.secs, v = s.v, zone = s.zone, top = s.top, who = s.who,
-            kills = s.kills, cash = s.cash, name = s.name }
+        -- The summary, with the best few mobs and items. The graph stays in game.
+        local mobs, items = {}, {}
+        for j = 1, math.min(5, #(s.mobs or {})) do
+            mobs[j] = s.mobs[j]
+        end
+        for j = 1, math.min(8, #(s.items or {})) do
+            items[j] = s.items[j]
+        end
+        sessions[i] = { t = s.t, secs = s.secs, act = ns.FarmSessionActive(s), v = s.v, zone = s.zone, top = s.top,
+            who = s.who, kills = s.kills, cash = s.cash, name = s.name, coin = s.coin, vend = s.vend,
+            sold = s.sold, spent = s.spent, mobs = mobs, items = items }
+    end
+    -- Sessions that aren't saved yet, one a character: only how they stand.
+    local open = {}
+    for guid, t in pairs(db.track or {}) do
+        local c = db.chars and db.chars[guid]
+        local b = type(t) == "table" and t.booked
+        if b and c and c.name and (b.secs or 0) >= 60 then
+            open[#open + 1] = { t = t.started, who = c.name, secs = b.secs, act = b.act, v = math.floor(b.made or 0),
+                kills = b.kills, zone = ns.TrackerZone(t) or t.zone }
+        end
     end
     -- Your gathering spots, shared with your friends (Shared.lua). Never
     -- friends' spots (f), and nothing when "Friends' spots" is off.
@@ -95,8 +114,8 @@ function ns.BuildWebExport()
             end
         end
     end
-    db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, nodes = nodes,
-        scans = scans }
+    db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, open = open,
+        gone = db.sessionsGone, nodes = nodes, scans = scans }
 end
 
 ns.Listen("READY", function()

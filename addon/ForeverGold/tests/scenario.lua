@@ -2010,6 +2010,21 @@ do
     check(toolbarClick("Delete") and M.popup and M.popup.which == "FOREVERGOLD_DELETE_SESSION", "Delete asks first")
     StaticPopupDialogs.FOREVERGOLD_DELETE_SESSION.OnAccept({ data = M.popup.data }, M.popup.data)
     check(#ns.db.sessions == count - 1 and not ns.FarmSessionById(old.id), "Delete removes it")
+    ns.BuildWebExport()
+    local web = ns.db.webExport
+    check(web.gone and web.gone[1].t == old.t and web.gone[1].who == old.who, "the website is told it was deleted")
+    local w = web.sessions[1]
+    check(w.act and w.act <= w.secs and w.coin and w.sold and w.spent and #w.items > 0 and #w.items <= 8 and #w.mobs <= 5 and w.tl == nil,
+        "saved trips go out with farming time, vendor money and best loot, without the graph")
+    local track, chars = ns.db.track, ns.db.chars
+    ns.db.track = { [ns.charKey] = { started = 5, zone = "Orgrimmar", booked = { secs = 5527, act = 5141, made = 196806.5, kills = 189 },
+        mob = { A = { z = { Westfall = 100, Orgrimmar = 2 } }, B = { z = { Westfall = 87 } } } },
+        other = { started = 6, zone = "X", booked = { secs = 3, made = 0 } } }
+    ns.BuildWebExport()
+    local o = ns.db.webExport.open
+    check(#o == 1 and o[1].who == ns.Char().name and o[1].zone == "Westfall" and o[1].v == 196806 and o[1].act == 5141,
+        "an unsaved session goes out with where the kills were")
+    ns.db.track = track
     local backToList = false
     for i = 1, list.count do
         if list.rows[i].d.key == "hist:" .. newest.id then backToList = true end

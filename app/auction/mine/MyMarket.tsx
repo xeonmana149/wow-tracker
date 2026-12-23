@@ -21,9 +21,7 @@ type Auction = {
   cheaperAuctions: number;
 };
 type Char = { name: string; faction?: string; level?: number; class?: string; money: number; seen: number };
-type Trip = { t: number; secs: number; v: number; cash?: number; zone?: string; who?: string; kills?: number; top: { n: number; item: Ref }[] };
-type Zone = { zone: string; trips: number; secs: number; made: number; perHour: number };
-type Mine = { empty?: boolean; updated: number; chars: Char[]; auctions: Auction[]; gold: [number, number][]; goldByChar?: Record<string, [number, number][]>; sessions: Trip[]; byZone: Zone[] };
+type Mine = { empty?: boolean; updated: number; chars: Char[]; auctions: Auction[]; gold: [number, number][]; goldByChar?: Record<string, [number, number][]> };
 
 const STATUS: Record<Auction["status"], { text: string; cls: string }> = {
   undercut: { text: "Undercut", cls: "border-red-500/50 text-red-300" },
@@ -34,16 +32,6 @@ const STATUS: Record<Auction["status"], { text: string; cls: string }> = {
   unknown: { text: "Bid only", cls: "border-neutral-600 text-gray-400" },
 };
 
-const duration = (s: number) => {
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
-  return h ? `${h}h ${m}m` : `${m}m`;
-};
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dateLabel = (t: number) => {
-  const d = new Date(t * 1000);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
 
 function ItemRef({ item }: { item: Ref }) {
   return (
@@ -180,6 +168,7 @@ export default function MyMarket() {
             <Money c={totalNow} /> across {data.chars.length} character{data.chars.length === 1 ? "" : "s"}
           </span>
           <Link href="/goals" className="text-sm text-amber-300 hover:underline">Gold goals</Link>
+          <Link href="/farming" className="text-sm text-amber-300 hover:underline">Farming trips</Link>
         </div>
         <GoldChart points={data.gold} byChar={data.goldByChar} />
         <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
@@ -195,87 +184,6 @@ export default function MyMarket() {
         </ul>
       </Panel>
 
-      <Panel>
-        <h2 className="mb-2 font-semibold text-gray-100">Farming trips</h2>
-        {data.sessions.length === 0 ? (
-          <p className="text-sm text-gray-400">
-            No saved trips yet. In game, start a session in Forever Gold&apos;s Farming Session window (/gold kills, or /gold track) and
-            press Save trip when you&apos;re done.
-          </p>
-        ) : (
-          <>
-            <div className="mb-3 overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead>
-                  <tr>
-                    <th className={TH}>Where</th>
-                    <th className={`${TH} text-right`}>Trips</th>
-                    <th className={`${TH} text-right`}>Time</th>
-                    <th className={`${TH} text-right`}>Made</th>
-                    <th className={`${TH} text-right`}>Per hour</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.byZone.map((z) => (
-                    <tr key={z.zone} className={TR}>
-                      <td className={`${TD} text-gray-200`}>{z.zone}</td>
-                      <td className={`${TD} text-right tabular-nums`}>{z.trips}</td>
-                      <td className={`${TD} text-right tabular-nums`}>{duration(z.secs)}</td>
-                      <td className={`${TD} text-right`}>
-                        <Money c={z.made} />
-                      </td>
-                      <td className={`${TD} text-right font-semibold`}>
-                        <Money c={z.perHour} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <details>
-              <summary className="cursor-pointer text-sm text-gray-400 hover:text-gray-200">Every trip ({data.sessions.length})</summary>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead>
-                    <tr>
-                      <th className={TH}>When</th>
-                      <th className={TH}>Who</th>
-                      <th className={TH}>Where</th>
-                      <th className={`${TH} text-right`}>Time</th>
-                      <th className={`${TH} text-right`}>Made</th>
-                      <th className={`${TH} text-right`}>Kills</th>
-                      <th className={TH}>Best loot</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.sessions.map((s) => (
-                      <tr key={`${s.t}-${s.who}`} className={TR}>
-                        <td className={`${TD} whitespace-nowrap text-gray-400`}>{dateLabel(s.t)}</td>
-                        <td className={`${TD} text-gray-300`}>{s.who ?? "-"}</td>
-                        <td className={`${TD} text-gray-300`}>{s.zone ?? "-"}</td>
-                        <td className={`${TD} text-right tabular-nums`}>{duration(s.secs)}</td>
-                        <td className={`${TD} text-right`}>
-                          <Money c={s.v} />
-                        </td>
-                        <td className={`${TD} text-right tabular-nums`}>{s.kills ?? 0}</td>
-                        <td className={TD}>
-                          <span className="flex flex-wrap gap-2">
-                            {s.top.slice(0, 3).map((t) => (
-                              <span key={t.item.id} className="inline-flex items-center gap-1 text-xs text-gray-400">
-                                <ItemIcon src={t.item.icon} size={16} /> {t.n}
-                              </span>
-                            ))}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </>
-        )}
-      </Panel>
     </div>
   );
 }
