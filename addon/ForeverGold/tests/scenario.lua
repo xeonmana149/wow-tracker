@@ -3260,6 +3260,14 @@ do
     for _, a in ipairs(P.owned) do st[a.auctionID] = a.state end
     check(st[601] == "undercut" and st[602] == "cheapest" and st[603] == "sold",
         "live checks mark undercut, cheapest and sold: " .. tostring(st[601]) .. "/" .. tostring(st[602]) .. "/" .. tostring(st[603]))
+    local ahead
+    for _, a in ipairs(P.owned) do if a.auctionID == 601 then ahead = a.ahead end end
+    local want = 0
+    for _, l in ipairs(M.market[2840] or {}) do if l[1] < 100 and not l[3] then want = want + l[2] end end
+    check(want > 0 and ahead == want, "it counts the cheaper ones in front: " .. tostring(ahead) .. " of " .. want)
+    local sent = {}
+    for _, a in ipairs(ns.Char().webAuctions.list) do sent[a.id] = a end
+    check(sent[603].cost == nil and (sent[601].cost == nil or sent[601].cost >= 0), "what cancelling loses is sent for ones still up: " .. tostring(sent[601].cost))
     A.Refresh()
     check(strip(F.mine.side.cancelNext.text:GetText()) == "Cancel next undercut (1)", "the cancel button counts the undercut ones")
     F.mine.side.cancelNext:Click()

@@ -2678,7 +2678,9 @@ local function refreshMine()
         local st = P.OWNED_STATUS[a.state or "unknown"]
         lines[#lines + 1] = st[2] .. st[1] .. "|r"
         if a.state == "undercut" then
-            lines[#lines + 1] = "Someone else is selling it for " .. ns.Money(a.lowest) .. ". Cancel it and post it again from the Sell tab once it's back from the mail."
+            lines[#lines + 1] = "Someone else is selling it for " .. ns.Money(a.lowest) .. "."
+                .. (a.ahead and (" " .. a.ahead .. " cheaper " .. (a.ahead == 1 and "one is" or "ones are") .. " in front of yours.") or "")
+                .. " A few often sell before yours runs out. To lower your price, cancel it and post it again from the Sell tab once it's back from the mail."
         end
         local cost = P.CancelCost(a)
         if cost and cost > 0 and not a.sold then
@@ -2686,7 +2688,7 @@ local function refreshMine()
         end
     else
         side:SetItem(nil, "Your auctions", plural(active, "active") .. (sold > 0 and (", " .. sold .. " sold") or ""))
-        lines[#lines + 1] = undercut > 0 and ("|cffff6060" .. plural(undercut, "auction") .. " undercut.|r Cancel them one at a time with the button below, then post them again from the Sell tab.")
+        lines[#lines + 1] = undercut > 0 and ("|cffff6060" .. plural(undercut, "auction") .. " undercut.|r Click one to see how many are in front of it. With only a few, waiting is often cheaper than losing the deposit.")
             or "Nothing undercut that I know of."
         lines[#lines + 1] = GREY .. "Prices marked * are from your last scan. Check prices now for live ones.|r"
     end

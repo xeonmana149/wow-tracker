@@ -1886,10 +1886,10 @@ local function buildTodo()
         local bag = ns.BagAdvice()
         if #bag.undercut > 0 then
             rows[#rows + 1] = { icon = ns.Icon(bag.undercut[1].id), key = "todo:undercut",
-                title = "|cffff7070Relist " .. plural(#bag.undercut, "auction") .. "|r",
-                sub = "Undercut  ·  " .. firstNames(bag.undercut, 2, function(u) return u.id end),
+                title = "|cffff7070" .. plural(#bag.undercut, "auction") .. " undercut|r",
+                sub = firstNames(bag.undercut, 2, function(u) return u.id end),
                 onClick = function() ns.ShowTab("sell") end,
-                detail = { sub = "Someone listed under you, so theirs sells first. Cancel yours and relist a little under the lowest price.",
+                detail = { sub = "Someone listed under you, so theirs sells first. If it's only a few, yours may still sell. Cancelling to relist loses the deposit.",
                     lines = itemLines(bag.undercut, function(u) return ns.Money(u.price) end),
                     caption = "the lowest prices now",
                     action = { label = "See undercut auctions", onClick = function() ns.ShowTab("sell") end } } }

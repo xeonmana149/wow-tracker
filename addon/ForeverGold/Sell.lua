@@ -1028,6 +1028,16 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
     end
 end)
 
+-- What cancelling an auction throws away: any fee, and the deposit. The game
+-- only gives deposits again for stackable goods; nil when it isn't known.
+function ns.LostByCancelling(auctionID, id, qty)
+    local deposit = tonumber(ns.try(AH.CalculateCommodityDeposit, id, ns.db.opts.sellDuration or 2, qty))
+    if not deposit then
+        return nil
+    end
+    return math.floor(deposit + (tonumber(ns.try(AH.GetCancelCost, auctionID)) or 0))
+end
+
 local warned = {}
 ns.On("OWNED_AUCTIONS_UPDATED", function()
     if not ns.ready then
@@ -1049,6 +1059,7 @@ ns.On("OWNED_AUCTIONS_UPDATED", function()
                 b = a.buyoutAmount or 0,
                 st = a.status or 0,
                 tl = a.timeLeftSeconds,
+                cost = (a.status or 0) == 0 and ns.LostByCancelling(a.auctionID, key.itemID, math.max(1, a.quantity or 1)) or nil,
             }
         end
     end

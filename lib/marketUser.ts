@@ -5,7 +5,7 @@
 
 import { getJson, putJson } from "./marketStore";
 
-export type OwnedAuction = { id: number; item: number; q: number; b: number; st: number; tl?: number };
+export type OwnedAuction = { id: number; item: number; q: number; b: number; st: number; tl?: number; cost?: number }; // tl: seconds left when seen; cost: lost by cancelling (Forever Gold 1.12.20)
 export type CharInfo = {
   name: string;
   faction?: string;
@@ -70,7 +70,7 @@ function cleanAuctions(v: unknown): CharInfo["auctions"] {
     const r = raw as Record<string, unknown>;
     const item = num(r.item, 0, 1e7);
     if (!item) continue;
-    out.push({ id: num(r.id, 0, 1e13), item, q: num(r.q, 1, 1e6) || 1, b: num(r.b, 0, 1e12), st: num(r.st, 0, 10), tl: num(r.tl, 0, 1e7) || undefined });
+    out.push({ id: num(r.id, 0, 1e13), item, q: num(r.q, 1, 1e6) || 1, b: num(r.b, 0, 1e12), st: num(r.st, 0, 10), tl: num(r.tl, 0, 1e7) || undefined, ...(typeof r.cost === "number" ? { cost: num(r.cost, 0, 1e12) } : {}) });
   }
   return { t: num(a.t, 0, 4e9), list: out };
 }

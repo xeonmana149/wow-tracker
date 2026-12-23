@@ -3,32 +3,23 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import type { MyAuction } from "../../../lib/myAuctions";
 import { ago, Empty, ItemIcon, Money, Panel, TD, TH, TR } from "../ui";
 import GoldChart from "./GoldChart";
+import UndercutDepth from "./UndercutDepth";
 
 type Ref = { id: number; name: string; color: string; icon: string | null };
-type Auction = {
-  char: string;
-  at: number;
-  snapT: number;
-  id: number;
-  item: Ref;
-  qty: number;
-  each: number;
-  status: "sold" | "gone" | "undercut" | "tied" | "cheapest" | "unknown";
-  cheapest: number;
-  cheaperQty: number;
-  cheaperAuctions: number;
-};
+type Auction = MyAuction;
 type Char = { name: string; faction?: string; level?: number; class?: string; money: number; seen: number };
 type Mine = { empty?: boolean; updated: number; chars: Char[]; auctions: Auction[]; gold: [number, number][]; goldByChar?: Record<string, [number, number][]> };
 
 const STATUS: Record<Auction["status"], { text: string; cls: string }> = {
-  undercut: { text: "Undercut", cls: "border-red-500/50 text-red-300" },
+  undercut: { text: "Undercut", cls: "border-red-500/50 text-red-300" }, // shown by UndercutDepth
   tied: { text: "Same price as others", cls: "border-amber-500/50 text-amber-300" },
   cheapest: { text: "Cheapest", cls: "border-emerald-500/50 text-emerald-300" },
   sold: { text: "Sold - check your mail", cls: "border-emerald-500/50 text-emerald-300" },
   gone: { text: "Gone since you looked", cls: "border-neutral-500/60 text-gray-300" },
+  ended: { text: "Time ran out - check your mail", cls: "border-neutral-500/60 text-gray-300" },
   unknown: { text: "Bid only", cls: "border-neutral-600 text-gray-400" },
 };
 
@@ -100,6 +91,7 @@ export default function MyMarket() {
 
   const totalNow = data.chars.reduce((n, c) => n + c.money, 0);
   const undercut = data.auctions.filter((a) => a.status === "undercut").length;
+  const waiting = data.auctions.filter((a) => a.depth?.verdict === "wait").length;
 
   return (
     <div className="space-y-4">
@@ -109,8 +101,8 @@ export default function MyMarket() {
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
           <h2 className="font-semibold text-gray-100">Your auctions</h2>
           {data.auctions.length > 0 && (
-            <span className={`text-sm ${undercut ? "text-red-300" : "text-gray-400"}`}>
-              {undercut ? `${undercut} undercut` : "Nothing undercut"}
+            <span className={`text-sm ${undercut > waiting ? "text-red-300" : undercut ? "text-amber-300" : "text-gray-400"}`}>
+              {undercut ? `${undercut} undercut${waiting ? `, ${waiting} of them only slightly` : ""}` : "Nothing undercut"}
             </span>
           )}
         </div>
@@ -140,12 +132,7 @@ export default function MyMarket() {
                     <td className={`${TD} text-right`}>{a.each ? <Money c={a.each} /> : "-"}</td>
                     <td className={`${TD} text-right`}>{a.cheapest ? <Money c={a.cheapest} /> : "-"}</td>
                     <td className={TD}>
-                      <span className={`rounded border px-1.5 py-0.5 text-xs ${STATUS[a.status].cls}`}>{STATUS[a.status].text}</span>
-                      {a.status === "undercut" && (
-                        <span className="mt-1 block text-xs text-gray-400">
-                          {a.cheaperQty.toLocaleString("en-US")} cheaper in {a.cheaperAuctions} auction{a.cheaperAuctions === 1 ? "" : "s"}
-                        </span>
-                      )}
+                      {a.depth ? <UndercutDepth d={a.depth} /> : <span className={`rounded border px-1.5 py-0.5 text-xs ${STATUS[a.status].cls}`}>{STATUS[a.status].text}</span>}
                     </td>
                   </tr>
                 ))}
@@ -156,7 +143,7 @@ export default function MyMarket() {
         {data.auctions.length > 0 && (
           <p className="mt-2 text-xs text-gray-500">
             Your list is from {ago(Math.max(...data.auctions.map((a) => a.at)))}; prices from the auction house snapshot{" "}
-            {ago(Math.max(...data.auctions.map((a) => a.snapT)))}.
+            {ago(Math.max(...data.auctions.map((a) => a.snapT)))}. Your own cheaper auctions aren&apos;t counted against you. A cancelled auction can look like a sale, so only half the sales seen are counted on here.
           </p>
         )}
       </Panel>

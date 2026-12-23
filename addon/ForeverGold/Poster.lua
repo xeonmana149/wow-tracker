@@ -1006,6 +1006,7 @@ local function refreshOwnedStatus()
                 a.fromScan = false
             end
             a.lowest = low
+            a.ahead = nil
             if not a.each then
                 a.state = "bid"
             elseif low == false then
@@ -1014,6 +1015,12 @@ local function refreshOwnedStatus()
                 a.state = "unknown"
             elseif low < a.each - 0.5 then
                 a.state = "undercut"
+                -- How many cheaper ones are in front, from this visit's check
+                for _, l in ipairs(P.othersFor[a.id] or {}) do
+                    if l.p < a.each - 0.5 then
+                        a.ahead = (a.ahead or 0) + l.q
+                    end
+                end
             elseif low <= a.each + 0.5 then
                 a.state = "tied"
             else
@@ -1025,7 +1032,9 @@ end
 
 -- Cheapest listing that isn't yours, per item, from live checks this visit.
 -- false = nobody else is selling it.
+-- othersFor: every listing of theirs, { { p =, q = }, ... }
 P.lowestOther = {}
+P.othersFor = {}
 
 ns.On("OWNED_AUCTIONS_UPDATED", function()
     if not ns.ready then
@@ -1091,13 +1100,15 @@ function P.CheckOwned()
             P.ownedChecking.done = P.ownedChecking.done + 1
             if listings then
                 local low = false
+                local others = {}
                 for _, l in ipairs(listings) do
                     -- A price tier that's only partly yours still has someone else in it.
                     if (l.own or 0) < l.q then
-                        low = l.p
-                        break
+                        low = low or l.p
+                        others[#others + 1] = { p = l.p, q = l.q - (l.own or 0) }
                     end
                 end
+                P.othersFor[a.id] = others
                 P.lowestOther[a.id] = low
             end
             if P.ownedChecking.done >= P.ownedChecking.total then
@@ -1187,6 +1198,7 @@ ns.Listen("AH_CLOSED", function()
     P.pending, P.cancelling, P.checking, P.unsure = nil, nil, nil, nil
     P.ownedState = "idle"
     P.lowestOther = {}
+    P.othersFor = {}
     P.message = nil
 end)
 
