@@ -46,14 +46,14 @@ export default function AchievementShowcase({
 
   return (
     <div className="mt-3 border-t border-neutral-700 pt-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="rounded bg-neutral-950/70 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-amber-100">
           Achievements
           <span
             className="ml-2 font-normal normal-case text-gray-300"
             title="Every badge counts here, one-offs included. The leaderboard only counts tiered badges, each at its best tier, so its total is lower."
           >
-            {earnedCount} / {totalCount} · {totalPoints.toLocaleString()} achievement pts
+            {earnedCount} / {totalCount} · {totalPoints.toLocaleString()} pts
           </span>
         </h3>
         {/* "hero-actions" is the same wrapper class the character page's
@@ -72,9 +72,9 @@ export default function AchievementShowcase({
         <div className="hero-actions flex items-center gap-2">
           <Link
             href={`/character/${characterId}/achievements`}
-            className="rounded bg-blue-600 px-4 py-2 text-white"
+            className="shrink-0 whitespace-nowrap rounded bg-blue-600 px-3 py-1.5 text-sm text-white md:px-4 md:py-2 md:text-base"
           >
-            View Achievements
+            View all
           </Link>
         </div>
       </div>
@@ -84,7 +84,7 @@ export default function AchievementShowcase({
           Nothing pinned yet - pick a few earned achievements to show off here.
         </p>
       ) : (
-        <div className="mt-2 flex flex-wrap gap-3">
+        <div className="showcase-row mt-2">
           {items.map((item) => (
             <ShowcaseBadge key={item.key} characterId={characterId} item={item} />
           ))}

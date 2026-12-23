@@ -9,6 +9,7 @@ import { LEGACY_CAP } from "../../../lib/legacy";
 import { characterBars, whatsNext } from "../../../lib/progress";
 import type { AchievementTier } from "../../../lib/achievements";
 import OwnerActions from "./OwnerActions";
+import CharacterRender from "./CharacterRender";
 import ProfessionsCard from "./ProfessionsCard";
 import GearCard from "./GearCard";
 import RacialsCard from "./RacialsCard";
@@ -79,67 +80,54 @@ export default async function CharacterPage({
     notFound();
   }
 
-  const { data: professions } = await supabase
-    .from("character_professions")
-    .select("id, profession, skill, recipes")
-    .eq("character_id", id);
-
-  const { data: gear } = await supabase
-    .from("equipped_gear")
-    .select("slot, item_name, item_link, item_id, item_quality, item_icon, tooltip, items(required_level, required_level_scanned)")
-    .eq("character_id", id);
-
-  const { data: stats } = await supabase
-    .from("character_stats")
-    .select("stat, value")
-    .eq("character_id", id);
-
-  const { data: talentRows } = await supabase
-    .from("character_talents")
-    .select("slot, tree, talent, rank")
-    .eq("character_id", id);
-
-  const { data: legacyRows } = await supabase
-    .from("character_legacy")
-    .select("rank")
-    .eq("character_id", id);
+  // Everything the page shows, asked for side by side
+  const [
+    { data: professions },
+    { data: gear },
+    { data: stats },
+    { data: talentRows },
+    { data: legacyRows },
+    { data: wishlist },
+    { data: statisticRows },
+    { data: reputationRows },
+    { data: achievementRows },
+    { data: prebisRows },
+    runRows,
+    armory,
+    armoryReps,
+    armoryPvp,
+  ] = await Promise.all([
+    supabase.from("character_professions").select("id, profession, skill, recipes").eq("character_id", id),
+    supabase
+      .from("equipped_gear")
+      .select("slot, item_name, item_link, item_id, item_quality, item_icon, tooltip, items(required_level, required_level_scanned)")
+      .eq("character_id", id),
+    supabase.from("character_stats").select("stat, value").eq("character_id", id),
+    supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
+    supabase.from("character_legacy").select("rank").eq("character_id", id),
+    supabase
+      .from("character_wishlist")
+      .select("id, item_id, item_name, note, priority, obtained")
+      .eq("character_id", id)
+      .order("created_at", { ascending: true }),
+    supabase.from("character_statistics").select("category, name, value").eq("character_id", id),
+    supabase
+      .from("character_reputations")
+      .select("name, header, standing, standing_label, value, max")
+      .eq("character_id", id)
+      .order("name"),
+    supabase.from("achievements").select("kind, tier, earned_at, backfilled").eq("character_id", id),
+    supabase.from("character_prebis").select(PREBIS_SELECT).eq("character_id", id).order("created_at", { ascending: true }),
+    // Dungeon and raid runs from the combat log, through lib/runCache (egress)
+    cachedRuns((r) => r.character_id === id, 20),
+    // Blizzard's Forever armory (lib/armory.ts); null when it doesn't know
+    // the character, and the class crest shows instead of the picture
+    getArmoryCharacter(character.name, character.ruleset),
+    getArmoryReputations(character.name, character.ruleset),
+    getArmoryPvp(character.name, character.ruleset),
+  ]);
   const legacySpent = (legacyRows ?? []).reduce((n, r) => n + r.rank, 0);
 
-  const { data: wishlist } = await supabase
-    .from("character_wishlist")
-    .select("id, item_id, item_name, note, priority, obtained")
-    .eq("character_id", id)
-    .order("created_at", { ascending: true });
-
-  const { data: statisticRows } = await supabase
-    .from("character_statistics")
-    .select("category, name, value")
-    .eq("character_id", id);
-
-  const { data: reputationRows } = await supabase
-    .from("character_reputations")
-    .select("name, header, standing, standing_label, value, max")
-    .eq("character_id", id)
-    .order("name");
-
-  // Powers the header's Achievements showcase below - kept as its own
-  // small query (like every other section on this page) rather than
-  // folded into Promise.all with the rest, so it's a one-line addition
-  // instead of restructuring this page's existing sequential-await style.
-  const { data: achievementRows } = await supabase
-    .from("achievements")
-    .select("kind, tier, earned_at, backfilled")
-    .eq("character_id", id);
-
-  // Dungeon and raid runs from the combat log (sql/instance-runs.sql). Before
-  // that table exists the query just errors and the card shows its hint.
-  const runRows = await cachedRuns((r) => r.character_id === id, 20); // lib/runCache (egress)
-
-  const { data: prebisRows } = await supabase
-    .from("character_prebis")
-    .select(PREBIS_SELECT)
-    .eq("character_id", id)
-    .order("created_at", { ascending: true });
   // Supabase returns the joined `items` row as an object here (not an
   // array) since item_id -> items.id is a many-to-one relationship, but the
   // generated types don't always reflect that - cast defensively so
@@ -153,13 +141,6 @@ export default async function CharacterPage({
 
   const faction = RACE_FACTION[character.race];
 
-  // The character's render from Blizzard's Forever armory (lib/armory.ts);
-  // null when the armory doesn't know them, and the crest shows instead
-  const [armory, armoryReps, armoryPvp] = await Promise.all([
-    getArmoryCharacter(character.name, character.ruleset),
-    getArmoryReputations(character.name, character.ruleset),
-    getArmoryPvp(character.name, character.ruleset),
-  ]);
   const render = renderUrl(armory);
   // The title worn in game (addon, else armory) and the PvP rank's name
   const title = characterTitle(character.pvp, armory?.title) ?? shownTitle(character);
@@ -169,8 +150,8 @@ export default async function CharacterPage({
       ? pvpRankName(rankNumber, character.faction, (character.pvp as { rankName?: string } | null)?.rankName)
       : null;
   const box = await renderBox(render);
-  // The header crest uses /api/avatar (head on black); the full picture stands
-  // in the gear card, between the slots, like the game's character window
+  // The full picture stands in the header, and in the gear card between the
+  // slots, like the game's character window
 
   // Points spent in each tree, for each spec
   const perSlot: Record<number, Record<string, number>> = { 1: {}, 2: {} };
@@ -260,15 +241,19 @@ export default async function CharacterPage({
 
       <Link href="/" className="text-blue-400">← Back</Link>
 
-      <header className="char-hero mt-4 p-5 md:p-6">
-        <div className="flex flex-wrap items-center gap-5">
+      <header className="char-hero mt-4 p-4 md:p-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 md:gap-x-6">
+          {render ? (
+            <CharacterRender href={render} box={box} name={character.name} align="xMidYMax" className="hero-figure" />
+          ) : (
           <div className="crest">
             <span className="crest-fallback">{character.class.charAt(0)}</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={armory ? `/api/avatar/${character.id}` : `/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
           </div>
+          )}
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 lg:min-w-[20rem]">
             {/* The title on its own small line above the name, like a
                 nameplate (2026-12-04: beside the name it looked off) */}
             {titleParts(title) ? (
@@ -276,12 +261,12 @@ export default async function CharacterPage({
                 {[titleParts(title)!.before, titleParts(title)!.after.replace(/^,\s*/, "")].filter(Boolean).join(" · ")}
               </p>
             ) : null}
-            <h1 className="text-3xl font-bold md:text-4xl">{character.name}</h1>
-            <p className="mt-2 text-lg font-semibold">
+            <h1 className="text-2xl font-bold sm:text-3xl md:text-4xl">{character.name}</h1>
+            <p className="mt-1 font-semibold md:mt-2 md:text-lg">
               Level {character.level} {character.race} {character.class}
             </p>
 
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-1.5 md:mt-3 md:gap-2">
               {faction && (
                 <span className={`chip ${faction === "Alliance" ? "chip-alliance" : "chip-horde"}`}>
                   {faction}
@@ -295,7 +280,7 @@ export default async function CharacterPage({
               </Link>
             </div>
 
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-1.5 flex flex-wrap gap-1.5 md:mt-2 md:gap-2">
               <span className="chip">
                 Main · {character.main_spec || "No spec"} ({character.main_role})
               </span>
@@ -318,7 +303,7 @@ export default async function CharacterPage({
             </div>
 
             {armory && (
-              <p className="mt-2 text-xs opacity-75">
+              <p className="mt-2 hidden text-xs opacity-75 sm:block">
                 Pictures from the{" "}
                 <a href={armoryUrl(character.name)} target="_blank" rel="noreferrer" className="underline">
                   Forever armory
@@ -328,7 +313,7 @@ export default async function CharacterPage({
             )}
           </div>
 
-          <div className="hero-actions flex flex-wrap items-center gap-3">
+          <div className="hero-actions hero-links">
             <Link
               href={`/character/${character.id}/talents`}
               className="rounded bg-blue-600 px-4 py-2 text-white"
@@ -362,15 +347,15 @@ export default async function CharacterPage({
 
       {/* Progress and What's next (2026-12-03, "make these smaller or
           collapsible"): the bars on one line, and the to-do list folded
-          away under a summary that opens it */}
-      <section className="mt-4 rounded bg-neutral-800 p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          away under a summary that opens it. On phones the bars are in there too. */}
+      <section className="mt-4 rounded bg-neutral-800 px-4 py-3 md:p-4">
+        <div className="hidden items-center gap-6 md:flex">
           <h2 className="shrink-0 font-bold">Progress</h2>
           <div className="min-w-0 flex-1">
             <ProgressBars bars={bars} wide />
           </div>
         </div>
-        <details className="group mt-3 border-t border-neutral-700 pt-2">
+        <details className="group md:mt-3 md:border-t md:border-neutral-700 md:pt-2">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
             <span className="inline-block text-gray-500 transition-transform group-open:rotate-90">▶</span>
             <span className="font-bold">What&apos;s next</span>
@@ -378,6 +363,9 @@ export default async function CharacterPage({
               {todos.length === 0 ? "All caught up" : `${todos.length} to do · ${todos[0].text}`}
             </span>
           </summary>
+          <div className="mt-3 md:hidden">
+            <ProgressBars bars={bars} />
+          </div>
           <div className="mt-2">
             <NextList todos={todos} limit={10} empty="All caught up." dense />
           </div>

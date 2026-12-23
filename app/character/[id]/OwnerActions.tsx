@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
-import DeleteButton from "./DeleteButton";
 
 export default function OwnerActions({
   characterId,
@@ -23,14 +22,8 @@ export default function OwnerActions({
   if (!isOwner) return null;
 
   return (
-    <div className="flex gap-3">
-      <Link
-        href={`/character/${characterId}/edit`}
-        className="mt-8 rounded bg-blue-600 px-4 py-2 text-white"
-      >
-        Edit Character
-      </Link>
-      <DeleteButton id={characterId} />
-    </div>
+    <Link href={`/character/${characterId}/edit`} className="rounded bg-blue-600 px-4 py-2 text-white">
+      Edit character
+    </Link>
   );
 }

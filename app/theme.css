@@ -428,6 +428,86 @@ input[type="checkbox"] {
   background: rgba(0, 0, 0, 0.35);
 }
 
+/* The character's armory picture, standing at the top of their page */
+.hero-figure {
+  flex-shrink: 0;
+  width: 7.5rem;
+  height: 11.5rem;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));
+}
+
+.hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.showcase-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.char-hero .showcase-row > a {
+  width: 5.5rem;
+}
+
+/* The character page's tabs, held at the top while a tab is read */
+.char-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem -0.5rem -0.5rem;
+  padding: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 0 0 8px 8px;
+  background: rgba(20, 17, 12, 0.94);
+}
+
+@media (min-width: 1024px) {
+  .hero-figure {
+    width: 13rem;
+    height: 17rem;
+  }
+}
+
+/* Phones: one row each, sliding sideways, so the tabs come up sooner */
+@media (max-width: 767px) {
+  .hero-links,
+  .showcase-row {
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .hero-links > * {
+    flex-shrink: 0;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .char-hero .showcase-row > a {
+    flex-shrink: 0;
+    width: 4.5rem;
+    zoom: 0.75;
+  }
+
+  /* the names stay for screen readers */
+  .char-hero .showcase-row > a > span:not(:first-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .crest {
   position: relative;
   flex-shrink: 0;

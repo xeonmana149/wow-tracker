@@ -14,6 +14,7 @@ import { classIcon, iconUrl } from "../../../lib/icons";
 import { supabase } from "../../../lib/supabase";
 import { RUN_CLASS_COLORS as CLASS_COLORS } from "../../../lib/runs";
 import { addToPreBis, addToWishlist } from "../../../lib/itemLists";
+import CharacterRender from "./CharacterRender";
 import { isCraftedByLine, isEquipLine, isUseLine, renderTooltipLine } from "../../../lib/tooltip";
 import { TitleLine } from "../../TitledName";
 
@@ -583,21 +584,8 @@ export default function GearCard({
                 {rankName} <span className="text-gray-400">· PvP rank {rankNumber}</span>
               </div>
             ) : null}
-            {/* The render is 1600x1200 with the character somewhere in the
-                middle. The SVG's viewBox is the box around everything drawn
-                (renderBox, measured from the picture), so the character
-                fills as much of the panel as fits with nothing cut off -
-                a wide pose like a sword held out just sits a bit smaller. */}
             <div className="relative min-h-[260px] w-full flex-1">
-              <svg
-                viewBox={renderBox ? `${renderBox.x} ${renderBox.y} ${renderBox.w} ${renderBox.h}` : "330 380 640 620"}
-                preserveAspectRatio="xMidYMid meet"
-                className="absolute inset-0 h-full w-full"
-                role="img"
-                aria-label={`${characterName}'s character`}
-              >
-                <image href={render} x="0" y="0" width="1600" height="1200" />
-              </svg>
+              <CharacterRender href={render} box={renderBox} name={characterName} className="absolute inset-0 h-full w-full" />
             </div>
             <div className="relative text-xs text-gray-300">
               {filled} / {TOTAL_SLOTS} slots equipped
