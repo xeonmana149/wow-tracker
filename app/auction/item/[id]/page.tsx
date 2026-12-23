@@ -3,6 +3,8 @@ import AlertPanel from "../../alerts/AlertForm";
 import { notFound } from "next/navigation";
 import { H_DAY, H_EXP, H_LOW, H_MIN, H_MKT, H_POSTS, H_QTY, H_SOLD, H_SOLDP } from "../../../../lib/market";
 import { AH_CUT, evidence, getMarket, itemBasics, itemDetail, SPEED_TEXT, suspiciousPrice, type CraftLine, type Market } from "../../../../lib/marketView";
+import { gameUpdates } from "../../../../lib/gameUpdates";
+import { mark, naming } from "../../../../lib/patchNotes";
 import AddToList from "../../AddToList";
 import MarketStatus, { NoMarket } from "../../MarketStatus";
 import { dayNumber, Empty, ItemIcon, ItemLink, Money, Panel, perDayText, SpeedBadge, TD, TH, TR } from "../../ui";
@@ -122,6 +124,8 @@ export default async function AuctionItemPage({ params, searchParams }: { params
     );
   }
 
+  const updates = points.length >= 2 ? (await gameUpdates()).map((u) => mark(u, naming(u, r.name))) : [];
+
   const ladder: { price: number; qty: number; n: number; running: number; spent: number; odd: string | null }[] = [];
   for (const [price, qty, n] of d.ladder) {
     const prev = ladder[ladder.length - 1];
@@ -177,7 +181,7 @@ export default async function AuctionItemPage({ params, searchParams }: { params
 
       <Panel>
         {points.length >= 2 ? (
-          <HistoryCharts points={points} today={dayNumber()} itemName={r.name} />
+          <HistoryCharts points={points} today={dayNumber()} itemName={r.name} updates={updates} />
         ) : (
           <p className="text-sm text-gray-400">
             Price history builds up a day at a time (it started {points.length ? "today" : "recently"}). Come back tomorrow for a chart.

@@ -11,11 +11,13 @@ import { bossEntry, bossName, bossUrl, dungeonHeaderUrl } from "./foreverDungeon
 import { instanceBossList } from "./foreverLogs";
 import { iconUrlForFileId, wowIconUrl } from "./icons";
 import { instanceArtUrl } from "./instanceArt";
+import { gameUpdates } from "./gameUpdates";
 import { itemPlaces } from "./collectionLog";
-import { sourceHere, wholePlace } from "./instanceWings";
+import { otherWings, sourceHere, wholePlace } from "./instanceWings";
 import { itemSources } from "./itemSources";
 import { mergeSessions, type AddonSession } from "./runAddon";
 import { coachRun } from "./runCoach";
+import { runUpdates } from "./patchNotes";
 import { runStatus, summarizeBosses, timeSplit } from "./runBosses";
 import { cachedRuns } from "./runCache";
 import { identify } from "./runClass";
@@ -248,7 +250,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
   const theirs = runs.filter((r) => r !== run && r.data.group.some((p) => same(p.name, player.name)) && metricFor(r, player.name, cls) === metric);
   const before = theirs.filter((r) => Date.parse(r.started_at) < start);
   const here = theirs.filter((r) => r.instance === run.instance);
-  const lists = await bossLists([run.instance]);
+  const [lists, patches] = await Promise.all([bossLists([run.instance]), gameUpdates()]);
   const summary = summarize(run, lists, ours);
 
   // Every earlier kill of a boss: which was best, which was last
@@ -449,6 +451,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
   return {
     ...rest,
     coach,
+    updates: runUpdates(patches, cls, [...new Set([run.instance, wholePlace(run.instance)])], otherWings(run.instance)),
     kind: raid ? "raids" : "dungeons",
     url: `/character/${run.character_id}/runs/${run.id}`,
     statusLabel: label,

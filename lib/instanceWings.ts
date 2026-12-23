@@ -92,6 +92,12 @@ export const isWing = (instance: string) => BY_WING.has(instance);
 // other name comes back as it is
 export const wholePlace = (instance: string) => BY_WING.get(instance)?.whole ?? instance;
 
+// The other halves of the place a wing belongs to
+export const otherWings = (instance: string): string[] => {
+  const split = BY_WING.get(instance);
+  return !split || instance === split.full ? [] : split.halves.map((h) => h.name).filter((n) => n !== instance);
+};
+
 // The name to file a run under, from the bosses it pulled
 export function wingName(instance: string, bosses: Pull[] | null | undefined): string {
   const split = SPLITS.find((s) => s.whole === wholePlace(instance));

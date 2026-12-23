@@ -6,6 +6,7 @@ import { characterAvatarUrl, classIcon } from "../../../lib/icons";
 import { addToPreBis } from "../../../lib/itemLists";
 import { copperToParts } from "../../../lib/money";
 import { placeSlug } from "../../../lib/placeSlug";
+import { shortDate, usDate, type RunUpdate } from "../../../lib/patchNotes";
 import { ROLE_LABEL, ROLE_ORDER } from "../../../lib/runRole";
 import { RUN_CLASS_COLORS, formatAmount, formatDuration } from "../../../lib/runs";
 import { fixedSpellIcon } from "../../../lib/spellIcons";
@@ -470,7 +471,7 @@ function BossDetail({
           </div>
         ) : null}
       </dl>
-      {history?.ranks.length ? <Ranks list={history.ranks} unit={unit} now={p?.at ?? null} median={history.median} /> : null}
+      {history?.ranks.length ? <Ranks list={history.ranks} unit={unit} now={p?.at ?? null} median={history.median} d={d} boss={b.name} /> : null}
       <Spells list={d.metric === "hps" ? scope?.healingSpells : scope?.damageSpells} total={d.metric === "hps" ? scope?.healing : scope?.damage} icons={d.icons} max={6} />
       <div className="wr-row">
         <Link href={`${d.url}?pull=${a.index}#performance`} className="wr-link">
@@ -523,7 +524,8 @@ function RankFacts({ p, unit }: { p: KillRank; unit: string }) {
 }
 
 // Every ranked kill of one boss, newest first
-function Ranks({ list, unit, now, median }: { list: KillRank[]; unit: string; now: number | null; median: number | null }) {
+function Ranks({ list, unit, now, median, d, boss }: { list: KillRank[]; unit: string; now: number | null; median: number | null; d: Detail; boss: string }) {
+  const updates = d.updates;
   const best = Math.max(...list.map((r) => r.percent));
   return (
     <div className="wr-ranks">
@@ -539,8 +541,9 @@ function Ranks({ list, unit, now, median }: { list: KillRank[]; unit: string; no
           <span>Time</span>
           <span>Fight</span>
         </div>
-        {list.slice(0, 12).map((r) => (
-          <div key={r.at} className="wr-tr">
+        {list.slice(0, 12).map((r, i) => (
+          <Fragment key={r.at}>
+          <div className="wr-tr">
             <span>
               <LocalTime iso={new Date(r.at).toISOString()} opts={DAY} />
               {now === r.at ? <em>this run</em> : null}
@@ -556,9 +559,52 @@ function Ranks({ list, unit, now, median }: { list: KillRank[]; unit: string; no
             <span>{formatDuration(r.seconds)}</span>
             <span>{r.url ? <Out href={r.url}>Open</Out> : "–"}</span>
           </div>
+          {i < Math.min(list.length, 12) - 1 ? <Updates list={between(updates, new Date(list[i + 1].at).toISOString(), new Date(r.at).toISOString())} d={d} boss={boss} /> : null}
+          </Fragment>
         ))}
       </div>
     </div>
+  );
+}
+
+// The game updates dated after one run and up to the day of the next
+function between(list: RunUpdate[], older: string, newer: string) {
+  const [from, to] = [usDate(older), usDate(newer)];
+  return list.filter((u) => u.date > from && u.date <= to).reverse();
+}
+
+// A line between two runs: what Blizzard changed in between for this class
+// and place. Opens to the notes themselves.
+function Updates({ list, d, boss }: { list: RunUpdate[]; d: Detail; boss?: string }) {
+  const shown = boss ? list.filter((u) => u.cls || u.bosses.some((b) => key(b) === key(boss))) : list;
+  if (!shown.length) return null;
+  return (
+    <>
+      {shown.map((u) => {
+        const onBoss = boss && u.bosses.some((b) => key(b) === key(boss));
+        const notes = boss ? u.notes.filter((n) => /^class/i.test(n.path[0]) || n.path.slice(2).some((x) => key(x) === key(boss))) : u.notes;
+        const about = [u.cls ? `${u.cls} ${d.focus.cls}` : "", boss ? (onBoss ? boss : "") : u.place ? `${u.place} ${d.place}` : ""].filter(Boolean).join(", ");
+        return (
+          <details key={u.date} className="wr-update">
+            <summary>
+              <b>◆ {shortDate(u.date)} game update</b> {u.announced ? `${u.announced} (announced)` : `${about} ${boss && !u.cls ? "changed" : u.cls + (boss ? 0 : u.place) === 1 ? "change" : "changes"}`}
+            </summary>
+            <ul>
+              {notes.slice(0, 15).map((n, i) => (
+                <li key={i}>
+                  {n.path.length > 1 ? <b>{n.path.slice(1).join(", ")}: </b> : null}
+                  {n.text}
+                </li>
+              ))}
+            </ul>
+            <p>
+              {notes.length > 15 ? `And ${notes.length - 15} more. ` : ""}
+              <Out href={u.url}>Blizzard&apos;s patch notes</Out>
+            </p>
+          </details>
+        );
+      })}
+    </>
   );
 }
 
@@ -1194,10 +1240,13 @@ function History({ d, parses, runUrl, follow }: { d: Detail; parses: Parses | nu
           <span>Deaths</span>
           <span>Time</span>
         </div>
-        {h.visits.map((v) => {
+        {h.visits.map((v, i) => {
           const url = runUrl(v.id);
+          // Updates between this run and the older one under it
+          const older = h.visits[i + 1];
           return (
-            <Link key={v.id} href={url} prefetch={false} scroll={false} className="wr-tr" aria-current={v.id === d.id ? "true" : undefined} onClick={(e) => follow(e, url)}>
+            <Fragment key={v.id}>
+            <Link href={url} prefetch={false} scroll={false} className="wr-tr" aria-current={v.id === d.id ? "true" : undefined} onClick={(e) => follow(e, url)}>
               <span>
                 <LocalTime key={v.start} iso={v.start} opts={{ ...DAY, hour: "numeric", minute: "2-digit" }} />
                 {v.id === d.id ? <em>this run</em> : null}
@@ -1214,11 +1263,13 @@ function History({ d, parses, runUrl, follow }: { d: Detail; parses: Parses | nu
               <span>{v.deaths}</span>
               <span>{formatDuration(v.duration)}</span>
             </Link>
+            {older ? <Updates list={between(d.updates, older.start, v.start)} d={d} /> : null}
+            </Fragment>
           );
         })}
       </div>
       <p className="wr-note">
-        Runs here as {d.metric === "hps" ? "a healer" : "damage or tank"}, newest first{h.runs > h.visits.length ? `, the last ${h.visits.length} of ${h.runs}` : ""}. Deaths are {d.focus.name}&apos;s own.
+        Runs here as {d.metric === "hps" ? "a healer" : "damage or tank"}, newest first{h.runs > h.visits.length ? `, the last ${h.visits.length} of ${h.runs}` : ""}. Deaths are {d.focus.name}&apos;s own.{d.updates.length ? ` ◆ marks game updates that changed ${[d.focus.cls, d.place].filter(Boolean).join(" or ")}, by Blizzard's US dates.` : ""}
       </p>
 
       {d.bosses.some((b) => b.best || b.killed) ? (

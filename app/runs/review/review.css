@@ -146,6 +146,11 @@
 .wr-th button:hover, .wr-th button[aria-pressed="true"] { color: var(--gold); }
 button.wr-tr:hover, a.wr-tr:hover { background: rgba(242, 198, 90, 0.06); }
 .wr-open > .wr-tr, a.wr-tr[aria-current] { background: rgba(242, 198, 90, 0.1); }
+.wr-update { border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); padding: 0.35rem 1.1rem; font-size: 0.78rem; color: var(--muted); }
+.wr-update summary { cursor: pointer; }
+.wr-update summary b { color: #ece0c6; font-weight: 600; margin-right: 0.35rem; }
+.wr-update ul { margin: 0.4rem 0; padding-left: 1.1rem; list-style: disc; }
+.wr-update li { margin-block: 0.15rem; }
 .wr-name { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
 .wr-name img, .wr-item img { flex: none; border: 1px solid #000; border-radius: 4px; }
 .wr-name a:hover { text-decoration: underline; }

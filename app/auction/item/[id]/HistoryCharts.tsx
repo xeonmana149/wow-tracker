@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { shortDate, unixDay, type UpdateMark } from "../../../../lib/patchNotes";
 
 // An item's history, a day at a time: a price chart and an activity chart
 // that share the day axis and one crosshair. Kept as two charts rather than
@@ -149,7 +150,7 @@ function Summary({ label, value, note }: { label: string; value: React.ReactNode
   );
 }
 
-export default function HistoryCharts({ points: all, today, itemName }: { points: Point[]; today: number; itemName?: string }) {
+export default function HistoryCharts({ points: all, today, itemName, updates = [] }: { points: Point[]; today: number; itemName?: string; updates?: UpdateMark[] }) {
   const sortedAll = useMemo(() => [...all].sort((a, b) => a.day - b.day), [all]);
   const span = sortedAll.length ? sortedAll[sortedAll.length - 1].day - sortedAll[0].day + 1 : 0;
   const [range, setRange] = useState<RangeKey>(span > 30 ? "30" : "all");
@@ -157,6 +158,7 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
   const [activity, setActivity] = useState<ActivityKey>("sold");
   const [avg, setAvg] = useState(false);
   const [fromZero, setFromZero] = useState(false);
+  const [patches, setPatches] = useState(true);
   const [hover, setHover] = useState<number | null>(null);
 
   const r = RANGES.find((x) => x.key === range) ?? RANGES[RANGES.length - 1];
@@ -168,6 +170,12 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
   const d1 = Math.max(d0 + 1, lastDay);
   const plotW = W - PAD_L - PAD_R;
   const x = (day: number) => PAD_L + ((day - d0) / (d1 - d0)) * plotW;
+
+  // Game updates in the range. The ones that name this item get a line down
+  // the chart; the rest only a tick on the day axis.
+  const inRange = updates.map((u) => ({ ...u, day: unixDay(u.date) })).filter((u) => u.day >= d0 && u.day <= d1);
+  const named = inRange.filter((u) => u.notes.length);
+  const others = inRange.filter((u) => !u.notes.length);
 
   // Values per series: raw or 7-day average (worked out over all the data so
   // the first days of a short range still have a full week behind them).
@@ -261,6 +269,18 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
 
   const crosshair = (top: number, bottom: number) =>
     h ? <line x1={x(h.day)} x2={x(h.day)} y1={top} y2={bottom} stroke="#6b5229" strokeWidth={1} /> : null;
+  const patchMarks = (top: number, bottom: number) =>
+    patches &&
+    inRange.map((u) =>
+      u.notes.length ? (
+        <g key={u.date}>
+          <line x1={x(u.day)} x2={x(u.day)} y1={top} y2={bottom} stroke={INK} strokeWidth={1} strokeDasharray="3 3" opacity={0.7} />
+          <path d={`M${x(u.day)},${top - 5}l5,5l-5,5l-5,-5Z`} fill={INK} stroke="#14110c" strokeWidth={2} />
+        </g>
+      ) : (
+        <line key={u.date} x1={x(u.day)} x2={x(u.day)} y1={bottom - 5} y2={bottom + 3} stroke={AXIS_TEXT} strokeWidth={2} />
+      )
+    );
   const hoverRect = (height: number) => (
     <rect x={PAD_L - 6} y={0} width={plotW + 12} height={height} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
   );
@@ -285,6 +305,7 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
         <span className="mx-1 h-5 w-px bg-neutral-800" />
         <Toggle on={avg} onClick={() => setAvg(!avg)}>7-day average</Toggle>
         <Toggle on={fromZero} onClick={() => setFromZero(!fromZero)}>Start at zero</Toggle>
+        {inRange.length > 0 && <Toggle on={patches} onClick={() => setPatches(!patches)}>Game updates</Toggle>}
       </div>
 
       {/* The range in numbers */}
@@ -318,6 +339,7 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
               </g>
             ))}
             {dayAxis(PH - 8)}
+            {patchMarks(pTop, pBot)}
             {crosshair(pTop, pBot)}
             {series.map((s) => (
               <path key={s.key} d={path(s.vals)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -365,10 +387,45 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
                   </div>
                 ))}
               </div>
+              {patches && inRange.some((u) => u.day === h.day) && (
+                <div className="mt-1 max-w-[230px] border-t border-neutral-800 pt-1 text-gray-200">
+                  {inRange.filter((u) => u.day === h.day).map((u) => (u.notes.length ? `◆ Game update: ${u.notes[0].text}` : "Game update, nothing naming this item"))}
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {patches && inRange.length > 0 && (
+        <div className="space-y-1.5 text-xs text-gray-400">
+          {named.map((u) => (
+            <div key={u.date}>
+              <span className="text-gray-100">◆ {shortDate(u.date)}</span>{" "}
+              {u.notes.slice(0, 3).map((n) => n.text).join(" ")}
+              {u.notes.length > 3 ? ` And ${u.notes.length - 3} more.` : ""}{" "}
+              <a href={u.url} target="_blank" rel="noreferrer" className="text-amber-300 hover:underline">
+                Patch notes ↗
+              </a>
+            </div>
+          ))}
+          {others.length > 0 && (
+            <div>
+              {named.length ? "Small ticks: " : "Small ticks are game updates that don't name this item: "}
+              {others.map((u, i) => (
+                <span key={u.date}>
+                  {i ? ", " : ""}
+                  <a href={u.url} target="_blank" rel="noreferrer" className="hover:text-gray-200 hover:underline" title={u.announced ?? `${u.total} changes`}>
+                    {shortDate(u.date)}
+                  </a>
+                </span>
+              ))}
+              {named.length ? ", updates that don't name this item" : ""}
+            </div>
+          )}
+          <div className="text-gray-500">Blizzard&apos;s hotfix dates, in US time. A price moving near one doesn&apos;t mean the update caused it.</div>
+        </div>
+      )}
 
       {/* Activity chart */}
       <div>
@@ -387,6 +444,7 @@ export default function HistoryCharts({ points: all, today, itemName }: { points
               </text>
             </g>
           ))}
+          {patchMarks(vTop, vBot)}
           {crosshair(vTop, vBot)}
           {points.map((p, i) => {
             const v = p[activity];

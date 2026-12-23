@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { MouseEvent } from "react";
 import { formatAmount, formatDuration } from "../../../lib/runs";
+import { shortDate, usDate } from "../../../lib/patchNotes";
 import LocalTime from "../../LocalTime";
 import type { CoachChange, Detail } from "./model";
 
@@ -26,6 +27,7 @@ export default function RunCoach({
   const pull = focus?.pull;
   const v = focus?.versus;
   const unit = d.metric.toUpperCase();
+  const patched = since ? d.updates.filter((u) => u.date > usDate(since.start) && u.date <= usDate(d.start)) : [];
   return (
     <section className="wr-coach" aria-label="Run review">
       <div className="wr-coachtop">
@@ -103,6 +105,7 @@ export default function RunCoach({
               rows={since.rows.map((r) => [<span key="l" title={r.hint}>{r.label}</span>, r.then, <span key="n">{r.now}{r.pct != null ? <Shift row={r} /> : null}</span>])}
             />
             {since.notes.length ? <p>Not quite like for like: {since.notes.join(". ")}.</p> : null}
+            {patched.length ? <p>The game changed in between: updates on {patched.map((u) => shortDate(u.date)).join(", ")} touched {[patched.some((u) => u.cls) ? d.focus.cls : null, patched.some((u) => u.place) ? d.place : null].filter(Boolean).join(" and ")}. See the History tab.</p> : null}
             {since.gear.length ? <p>New epics first seen on {d.focus.name} in between: {since.gear.join(", ")}.</p> : null}
             <small>
               Two runs are never the same: pulls, buffs and group all move these.{" "}

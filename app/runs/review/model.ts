@@ -4,6 +4,8 @@ import type { Role } from "../../../lib/runRole";
 // Numbers here all come from the tray app's combat log; Warcraft Logs
 // parses arrive separately (Parses, from /api/runs/parses).
 
+import type { RunUpdate } from "../../../lib/patchNotes";
+
 export type Kind = "dungeons" | "raids";
 export type Metric = "dps" | "hps";
 export type StatusKind = "full" | "partial" | "wipe" | "kills" | "none";
@@ -123,6 +125,7 @@ export type Coach = {
 };
 
 export type Detail = Summary & {
+  updates: RunUpdate[]; // game updates that touched their class or this place, oldest first
   coach: Coach;
   kind: Kind;
   url: string;
