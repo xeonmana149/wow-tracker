@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get("part") === "parse") {
     const metric = c.main_role === "Healer" ? "hps" : "dps";
     const ranks = wclConfigured() ? await wclRankings([{ name: c.name, ruleset: c.ruleset }], metric) : null;
-    const all = allRaids(ranks?.get(c.name.toLowerCase()));
+    const ranked = ranks?.get(c.name.toLowerCase());
+    const all = allRaids(ranked);
     return NextResponse.json({
       // No answer isn't the same as no parses
       state: !ranks ? "unavailable" : all?.best == null ? "none" : "ok",
@@ -31,6 +32,11 @@ export async function GET(req: NextRequest) {
       best: all?.best ?? null,
       color: wclColor(all?.best),
       bosses: all?.bosses ?? 0,
+      // The bosses with most room to improve, lowest first
+      weakest: (ranked?.zones ?? [])
+        .flatMap((z) => z.bosses.flatMap((b) => (b.rankPercent == null ? [] : [{ raid: z.zone, boss: b.boss, percent: b.rankPercent }])))
+        .sort((a, b) => a.percent - b.percent)
+        .slice(0, 12),
     } satisfies DashboardParse);
   }
 

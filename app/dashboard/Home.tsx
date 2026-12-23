@@ -166,7 +166,7 @@ function ForCharacter({ c, person, mine, userId, gold, pick, editing, order }: {
     get("").then((d) => alive && setData(d), () => alive && setFailed(true));
     get("&part=parse").then(
       (p) => alive && setParse(p),
-      () => alive && setParse({ state: "unavailable", metric: "dps", best: null, color: "", bosses: 0 })
+      () => alive && setParse({ state: "unavailable", metric: "dps", best: null, color: "", bosses: 0, weakest: [] })
     );
     return () => {
       alive = false;
@@ -181,7 +181,7 @@ function ForCharacter({ c, person, mine, userId, gold, pick, editing, order }: {
   ].map((t) => ({ ...t, character: null }));
 
   const body: Record<WidgetId, ReactNode> = {
-    tonight: c.level >= MAX_LEVEL ? <Tonight characterId={c.id} /> : null,
+    tonight: c.level >= MAX_LEVEL ? <Tonight characterId={c.id} market={data?.market ?? null} parse={parse} /> : null,
     goals: <Goals gold={gold} todos={todos} name={c.name} />,
     friends: <Friends userId={userId} />,
     runs: <Runs data={data} failed={failed} who={c.id} name={c.name} />,

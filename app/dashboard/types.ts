@@ -10,4 +10,4 @@ export type DashboardData = {
   runs: DashboardRun[] | null;
   market: { snapT: number; vendor: DashboardDeal[]; flips: DashboardDeal[] } | null;
 };
-export type DashboardParse = { state: "ok" | "none" | "unavailable"; metric: "dps" | "hps"; best: number | null; color: string; bosses: number };
+export type DashboardParse = { state: "ok" | "none" | "unavailable"; metric: "dps" | "hps"; best: number | null; color: string; bosses: number; weakest: { raid: string; boss: string; percent: number }[] };
