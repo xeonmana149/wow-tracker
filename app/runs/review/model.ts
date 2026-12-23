@@ -105,7 +105,25 @@ export type PreBis = {
   here: { id: number; item: string; slot: string | null; from: string; color: string | null; icon: string | null }[]; // still needed, drops here
 };
 
+// The review above the tabs (lib/runCoach.ts)
+export type CoachChange = { label: string; then: string; now: string; pct: number | null; better: "up" | null; hint: string };
+type PullSide = { length: number; deaths: number; group: number; rate: number | null; kicks: number | null };
+export type Coach = {
+  // The one thing most worth fixing; null when nothing stands out
+  focus: {
+    title: string;
+    why: string;
+    pull: { boss: number; name: string; index: number; label: string } | null;
+    deaths: { name: string; into: number; hits: { spell: string; amount: number }[] }[];
+    versus: { wipe: PullSide; kill: PullSide } | null;
+  } | null;
+  good: string[];
+  // Against their last run here in the same role
+  since: { runId: string; start: string; rows: CoachChange[]; notes: string[]; gear: string[] } | null;
+};
+
 export type Detail = Summary & {
+  coach: Coach;
   kind: Kind;
   url: string;
   statusLabel: string;

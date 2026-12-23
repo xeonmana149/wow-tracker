@@ -14,6 +14,7 @@ import LocalTime from "../../LocalTime";
 import WclReportBox from "../../character/[id]/runs/[runId]/WclReportBox";
 import BossPortrait from "../BossPortrait";
 import RoleIcon from "../RoleIcon";
+import RunCoach from "./RunCoach";
 import type { Attempt, Boss, Detail, KillRank, Loot, Mark, Member, Parses, Scope, Spell } from "./model";
 
 // One run, for one of its players: bosses, abilities, loot, the group and
@@ -99,6 +100,8 @@ export default function Report({
   follow: Follow;
   go: (url: string) => void;
 }) {
+  // A pull the review pointed at, for the boss list to open
+  const [jump, setJump] = useState<{ boss: number; index: number; n: number } | null>(null);
   const me = d.focus;
   const unit = d.metric.toUpperCase();
   const rate = me[d.metric];
@@ -213,6 +216,16 @@ export default function Report({
         ))}
       </div>
 
+      <RunCoach
+        d={d}
+        runUrl={runUrl}
+        follow={follow}
+        openPull={(boss, index) => {
+          setTab("Bosses");
+          setJump({ boss, index, n: (jump?.n ?? 0) + 1 });
+        }}
+      />
+
       <div className="wr-tabs" role="group" aria-label="Parts of the run">
         {TABS.map((t) => (
           <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)}>
@@ -222,7 +235,7 @@ export default function Report({
       </div>
 
       {tab === "Bosses" ? (
-        <Bosses d={d} parses={parses} runUrl={runUrl} follow={follow} />
+        <Bosses key={jump?.n ?? 0} jump={jump} d={d} parses={parses} runUrl={runUrl} follow={follow} />
       ) : tab === "Meters" ? (
         <Meters key={d.id} d={d} playerUrl={playerUrl} follow={follow} />
       ) : tab === "Breakdown" ? (
@@ -275,9 +288,13 @@ function WclBar({ d, parses }: { d: Detail; parses: ParseState }) {
   );
 }
 
-function Bosses({ d, parses, runUrl, follow }: { d: Detail; parses: ParseState; runUrl: (id: string) => string; follow: Follow }) {
-  const [open, setOpen] = useState<string | null>(null);
+function Bosses({ d, parses, runUrl, follow, jump }: { jump: { boss: number; index: number } | null; d: Detail; parses: ParseState; runUrl: (id: string) => string; follow: Follow }) {
+  const target = jump ? d.bosses.find((b) => b.id === jump.boss) : null;
+  const [open, setOpen] = useState<string | null>(target ? `${target.id}-${target.name}` : null);
   const [show, setShow] = useState<"all" | "wipes">("all");
+  useEffect(() => {
+    if (jump) document.querySelector(".wr-open")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [jump]);
   const live = typeof parses === "object" ? parses : null;
   const raid = d.kind === "raids";
   const unit = d.metric.toUpperCase();
@@ -344,7 +361,7 @@ function Bosses({ d, parses, runUrl, follow }: { d: Detail; parses: ParseState; 
                     <span>{b.killed && b.last && a?.rate != null ? <Delta now={a.rate} was={b.last.value} /> : <span className="wr-dash">–</span>}</span>
                   )}
                 </button>
-                {on ? <BossDetail d={d} b={b} live={live} history={history} runUrl={runUrl} follow={follow} /> : null}
+                {on ? <BossDetail pull={jump?.boss === b.id ? jump.index : null} d={d} b={b} live={live} history={history} runUrl={runUrl} follow={follow} /> : null}
               </div>
             );
           })}
@@ -375,7 +392,9 @@ function BossDetail({
   history,
   runUrl,
   follow,
+  pull,
 }: {
+  pull: number | null;
   d: Detail;
   b: Boss;
   live: Parses | null;
@@ -383,7 +402,7 @@ function BossDetail({
   runUrl: (id: string) => string;
   follow: Follow;
 }) {
-  const [index, setIndex] = useState(b.shown);
+  const [index, setIndex] = useState(pull ?? b.shown);
   const unit = d.metric.toUpperCase();
   const a = b.attempts.find((x) => x.index === index) ?? b.attempts[0];
   const scope = d.pulls[a.index];
@@ -1143,7 +1162,7 @@ function History({ d, parses, runUrl, follow }: { d: Detail; parses: Parses | nu
             <dd>{h.best ? <MarkLink m={h.best} text={h.best.value.toLocaleString("en-US")} runUrl={runUrl} follow={follow} /> : "–"}</dd>
           </div>
           <div>
-            <dt>Fastest full clear</dt>
+            <dt>Fastest clear</dt>
             <dd>{h.fastest ? <MarkLink m={h.fastest} text={formatDuration(h.fastest.value)} runUrl={runUrl} follow={follow} /> : "None yet"}</dd>
           </div>
           <div>

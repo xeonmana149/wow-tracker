@@ -14,6 +14,7 @@ import { instanceArtUrl } from "./instanceArt";
 import { wholePlace } from "./instanceWings";
 import { itemSources } from "./itemSources";
 import { mergeSessions, type AddonSession } from "./runAddon";
+import { coachRun } from "./runCoach";
 import { runStatus, summarizeBosses, timeSplit } from "./runBosses";
 import { cachedRuns } from "./runCache";
 import { identify } from "./runClass";
@@ -340,13 +341,21 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
   const lootIds = [...new Set((loot?.rows ?? []).flatMap((r) => r.id ?? []))];
   const raid = isRaid(run);
   const users = [...new Set(group.flatMap((p) => ours.get(low(p.name))?.user_id ?? []))];
-  const [prebisAnswer, wornAnswer, itemAnswer, reportAnswer] = await Promise.all([
+  // Their last run here in the same role, for the review
+  const role = roles.get(low(player.name)) ?? roleIn(run, player.name, cls) ?? "dps";
+  const lastHere = here
+    .filter((r) => Date.parse(r.started_at) < start && roleIn(r, player.name, cls) === role)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0] ?? null;
+  const [prebisAnswer, wornAnswer, itemAnswer, reportAnswer, gearAnswer] = await Promise.all([
     memberIds.length
       ? supabase.from("character_prebis").select("character_id, item_id, slot, items(name, quality_color, icon, icon_name)").in("character_id", memberIds)
       : null,
     mine ? supabase.from("equipped_gear").select("item_id").eq("character_id", mine.id) : null,
     lootIds.length ? supabase.from("items").select("id, inventory_type").in("id", lootIds) : null,
     raid ? supabase.from("instance_runs").select("wcl_report").in("id", [run.id, ...run.parts, ...run.alsoLoggedBy.map((r) => r.id)]) : null,
+    mine && lastHere
+      ? supabase.from("activity_log").select("label").eq("character_id", mine.id).eq("kind", "epic_gear").gt("created_at", lastHere.started_at).lt("created_at", run.started_at).limit(20)
+      : null,
   ]);
   const wantedRows = (prebisAnswer?.data ?? []) as unknown as PrebisRow[];
   const slotOf = new Map(((itemAnswer?.data ?? []) as { id: number; inventory_type: string | null }[]).map((i) => [i.id, SLOT_OF.get(i.inventory_type ?? "") ?? null]));
@@ -413,9 +422,27 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
       kicks.set(id, e);
     }
 
+  const specOf = (r: RunRow | null) => {
+    const p = r?.data.group.find((g) => same(g.name, player.name));
+    return p ? identify(p).spec : null;
+  };
+  const coach = coachRun({
+    run,
+    before: lastHere,
+    also: lists.get(run.instance) ?? null,
+    player,
+    role,
+    specs: { now: specOf(run), then: specOf(lastHere) },
+    metric,
+    visits,
+    loot: lootRows,
+    gear: [...new Set(((gearAnswer?.data ?? []) as { label: string }[]).flatMap((g) => g.label.split(" equipped ")[1]?.replace(/ \(\w+\)$/, "") ?? []))],
+  });
+
   const { label, missing, ...rest } = summary;
   return {
     ...rest,
+    coach,
     kind: raid ? "raids" : "dungeons",
     url: `/character/${run.character_id}/runs/${run.id}`,
     statusLabel: label,
