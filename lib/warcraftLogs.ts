@@ -1,4 +1,4 @@
-import { stableCache } from "./stableCache";
+import { checkRest, keptCache, noteAnswer } from "./wclLast";
 
 // Server only (reads WCL_CLIENT_ID / WCL_CLIENT_SECRET). Raid rankings from
 // Warcraft Logs Forever (2026-12-03, "I want to use this one for all the
@@ -68,6 +68,7 @@ async function getToken(): Promise<string | null> {
 // for one zone (Forever's spare raid ids now answer "Unable to load rankings
 // data for this zone") doesn't spoil the rest.
 async function gql<T>(query: string): Promise<T> {
+  checkRest();
   const t = await getToken();
   if (!t) throw new Error("Warcraft Logs: no token");
   const res = await fetch(API, {
@@ -77,8 +78,10 @@ async function gql<T>(query: string): Promise<T> {
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
+  noteAnswer(res.status);
   if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
   const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  noteAnswer(res.status, j.errors);
   const fatal = (j.errors ?? []).find((e) => /points|rate|throttl|auth/i.test(e.message));
   if (fatal || !j.data) throw new Error(`Warcraft Logs: ${fatal?.message ?? j.errors?.[0]?.message ?? "no data"}`);
   return j.data;
@@ -171,8 +174,9 @@ type RawChar = ({ id: number; name: string } & Record<string, RawRanks>) | null;
 
 // One character on one server, cached (3 hours); a failed ask throws, so it
 // isn't kept and the last good answer is served meanwhile
-const charRanks = stableCache(
+const charRanks = keptCache(
   "wcl-char-ranks",
+  3,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- `slot` is only part of the cache key
   async (name: string, slug: string, metric: string, slot: number): Promise<RawChar> => {
     const data = await gql<{ characterData: { c: RawChar } }>(
@@ -186,18 +190,10 @@ const charRanks = stableCache(
 // The answer from the current slot of `minutes`, so it's never older than
 // that. (2026-12-22, Headshock's Hyjal kills showed as 0: a plain cache
 // hands out the old answer once more after it runs out, however old.) When
-// Warcraft Logs can't answer, the last few slots' answers are used.
+// Warcraft Logs can't answer, the last answer it gave is used.
 async function freshRanks(name: string, slug: string, metric: string, minutes: number): Promise<RawChar> {
   const slot = Math.floor(Date.now() / (minutes * 60_000)) * minutes;
-  let error: unknown;
-  for (let back = 0; back < 4; back++) {
-    try {
-      return await charRanks(name, slug, metric, slot - back * minutes);
-    } catch (e) {
-      error = e;
-    }
-  }
-  throw error;
+  return (await charRanks(name, slug, metric, slot)).v;
 }
 
 // Raid rankings for many characters. Returns a map by lower-cased name;

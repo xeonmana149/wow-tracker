@@ -180,45 +180,64 @@ const anvil = (
   </Icon>
 );
 
-// Real routes only (per Jordan's "don't invent functionality" rule on the
-// layout rework) - Account is the new page from Stage 3; the rest are the
-// same destinations the old horizontal SiteNav had, just now the sidebar's
-// primary list instead of a top-bar row. Add to this one array and both the
-// sidebar and (if it's ever needed again) the top bar pick it up.
-export const NAV_GROUPS = [
+// The menu's pages, also used by the search box. "quick" stays at the top,
+// "group" sections fold, "footer" stays at the bottom (SiteSidebar.tsx).
+type NavGroup = { section: "quick" | "group" | "footer"; label: string; links: { href: string; label: string; icon: ReactNode }[] };
+export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Play",
+    section: "quick",
+    label: "Quick access",
     links: [
       { href: "/", label: "Dashboard", icon: shield },
+      { href: "/runs", label: "Performance", icon: swords },
+      { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/farming", label: "Farming", icon: pick },
+    ],
+  },
+  {
+    section: "group",
+    label: "Raids & groups",
+    links: [
       { href: "/planner", label: "Group Planner", icon: plan },
       { href: "/raids", label: "Raid Prep", icon: checklist },
       { href: "/wishlist", label: "Group Wishlist", icon: chest },
-      { href: "/competitions", label: "Competitions", icon: flag },
-      { href: "/recap", label: "Weekly Recap", icon: news },
-      { href: "/friends", label: "Friends", icon: people },
-      { href: "/account", label: "Account", icon: account },
     ],
   },
   {
-    label: "Improve",
+    section: "group",
+    label: "Gold & crafting",
     links: [
-      { href: "/runs", label: "Performance", icon: swords },
-      { href: "/leaderboards", label: "Leaderboards", icon: trophy },
-      { href: "/collections", label: "Collection Log", icon: chest },
-      { href: "/legacy", label: "Legacy", icon: medal },
-    ],
-  },
-  {
-    label: "Explore",
-    links: [
-      { href: "/auction", label: "Auction House", icon: scales },
-      { href: "/farming", label: "Farming", icon: pick },
       { href: "/goals", label: "Gold Goals", icon: coins },
       { href: "/plans", label: "Plans", icon: checklist },
       { href: "/requests", label: "Crafting Requests", icon: anvil },
+    ],
+  },
+  {
+    section: "group",
+    label: "Community",
+    links: [
+      { href: "/friends", label: "Friends", icon: people },
+      { href: "/competitions", label: "Competitions", icon: flag },
+      { href: "/leaderboards", label: "Leaderboards", icon: trophy },
+      { href: "/recap", label: "Weekly Recap", icon: news },
+    ],
+  },
+  {
+    section: "group",
+    label: "Library",
+    links: [
+      { href: "/collections", label: "Collection Log", icon: chest },
+      { href: "/legacy", label: "Legacy", icon: medal },
       { href: "/items", label: "Items", icon: items },
       { href: "/encyclopedia", label: "Encyclopedia", icon: book },
+    ],
+  },
+  {
+    section: "footer",
+    label: "More",
+    links: [
       { href: "/news", label: "News", icon: news },
+      { href: "/account", label: "Account", icon: account },
     ],
   },
 ];

@@ -21,6 +21,7 @@
 // that is.
 
 import { stableCache } from "./stableCache";
+import { checkRest, keptCache, noteAnswer } from "./wclLast";
 import { RAID_ZONES, WCL_API, WCL_TOKEN, WCL_URL } from "./warcraftLogs";
 import { userAccess, userGql } from "./wclUser";
 
@@ -114,13 +115,9 @@ async function getToken(): Promise<string | null> {
 // spend Warcraft Logs' "database points", which run out (seen live
 // 2026-12-10: "no database points remaining" inside a 200 response); the
 // caches below then keep serving the last good answer.
-// Once they've run out, nothing is asked for 5 minutes (2026-12-22): a
-// refused question still costs a point, and pages kept asking.
-const OUT = "no database points remaining";
-const REST = 5 * 60_000;
-let restUntil = 0;
+// Once they've run out, nothing is asked for 5 minutes (lib/wclLast).
 async function gql<T>(query: string): Promise<T> {
-  if (Date.now() < restUntil) throw new Error(`Warcraft Logs: ${OUT} (waiting)`);
+  checkRest();
   const t = await getToken();
   if (!t) throw new Error("Warcraft Logs: no token");
   const res = await fetch(API, {
@@ -130,9 +127,10 @@ async function gql<T>(query: string): Promise<T> {
     cache: "no-store",
     signal: AbortSignal.timeout(25_000),
   });
+  noteAnswer(res.status);
   if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
   const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
-  if (j.errors?.some((e) => e.message.includes(OUT))) restUntil = Date.now() + REST;
+  noteAnswer(res.status, j.errors);
   if (j.errors?.length || !j.data) throw new Error(`Warcraft Logs: ${j.errors?.[0]?.message ?? "no data"}`);
   return j.data;
 }
@@ -142,11 +140,17 @@ async function gql<T>(query: string): Promise<T> {
 // on every page view)
 const cached = <A extends (string | number | null)[], R>(name: string, fn: (...a: A) => Promise<R>, ttl = TTL) =>
   stableCache(`wcl-raids-${name}`, fn, ttl);
+// The same, falling back to the last good answer (`same`: see keptCache)
+const kept = <A extends (string | number | null)[], R>(name: string, same: number, fn: (...a: A) => Promise<R>, ttl = TTL) => {
+  const ask = keptCache(`wcl-raids-${name}`, same, fn, ttl);
+  return async (...a: A) => (await ask(...a)).v;
+};
 async function safe<T>(p: Promise<T>): Promise<T | null> {
   try {
     return await p;
   } catch (e) {
-    console.error(String(e));
+    // A member who hasn't connected Warcraft Logs is no fault
+    if (!/not connected/i.test(String(e))) console.error(String(e));
     return null;
   }
 }
@@ -200,8 +204,9 @@ const ranked = (list: Omit<Ranking, "rank">[]): Ranking[] =>
 const quote = (s: string) => JSON.stringify(s);
 
 // Encounters in a raid (cached a day)
-const encounters = cached(
+const encounters = kept(
   "encounters",
+  1,
   async (zoneId: number): Promise<{ id: number; name: string }[]> => {
     const d = await gql<{ worldData: { zone: { encounters: { id: number; name: string }[] } | null } }>(
       `{ worldData { zone(id: ${zoneId}) { encounters { id name } } } }`
@@ -213,7 +218,7 @@ const encounters = cached(
 
 type Lists = { dps: Omit<Ranking, "rank">[]; healers: Omit<Ranking, "rank">[]; tanks: Omit<Ranking, "rank">[] };
 
-// One boss's three lists (5 rankings, ~9 points), cached 6 hours: all 23
+// One boss's three lists (5 rankings, ~9 points), cached 12 hours: all 23
 // bosses cost most of an hour's points, which left none for our own parses
 const bossLists = cached("boss", async (encounterId: number, cls: string | null): Promise<Lists> => {
   const clsArg = cls ? `, className: ${quote(cls)}` : "";
@@ -230,7 +235,7 @@ const bossLists = cached("boss", async (encounterId: number, cls: string | null)
     healers: page("h").filter((r) => roleOf(r.cls, r.spec) === "healers"),
     tanks: tanks.flatMap((_, i) => page(`t${i}`)),
   };
-}, 6 * 3600);
+}, 12 * 3600);
 
 // Every boss of a raid, unfiltered by region/ruleset (see raidBoard). A
 // boss that can't be had shows empty; null when none can.
@@ -447,8 +452,9 @@ export const reportInfo = cached(
 // only ever saw the newest 50). `who` is "name|server" per member, joined
 // by commas; a report has to list two of them. `slot` is only part of the
 // cache key, so a report uploaded later is found.
-const groupKills = cached(
+const groupKills = kept(
   "group-kills",
+  3,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async (who: string, fromMs: number, toMs: number, slot: number): Promise<ReportKill[]> => {
     const parts = who.split(",").map((w, i) => {
@@ -493,8 +499,9 @@ const signedInKills = cached("signed-in-kills-2", async (siteUserId: string, fro
 
 type RawFightRank = { name: string; class: string; spec: string; amount: number; rankPercent: number; totalParses: number };
 // One fight's parses, cached 3 days (~2 points each)
-const fightParses = cached(
+const fightParses = kept(
   "fight",
+  2,
   async (code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
     const d = await gql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
       `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
@@ -678,8 +685,9 @@ type RawHistory = {
   }[];
 } | null;
 
-const charHistory = cached(
-  "char-history",
+const charHistory = keptCache(
+  "wcl-raids-char-history",
+  4,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async (name: string, slug: string, metric: string, zoneId: number, slot: number): Promise<{ id: number; bosses: BossHistory[] } | null> => {
     const list = await encounters(zoneId);
@@ -724,16 +732,9 @@ const charHistory = cached(
 );
 
 // Never older than `minutes`, unless Warcraft Logs can't answer: then the
-// last few answers are tried. Throws when there is none.
+// last answer it gave, marked `stale`. Throws when there is none.
 export async function characterHistory(name: string, slug: "pvp" | "pve", metric: "dps" | "hps", zoneId: number, minutes: number) {
   const slot = Math.floor(Date.now() / (minutes * 60_000)) * minutes;
-  let error: unknown;
-  for (let back = 0; back < 3; back++) {
-    try {
-      return await charHistory(name, slug, metric, zoneId, slot - back * minutes);
-    } catch (e) {
-      error = e;
-    }
-  }
-  throw error;
+  const { v, stale } = await charHistory(name, slug, metric, zoneId, slot);
+  return v && { ...v, stale };
 }

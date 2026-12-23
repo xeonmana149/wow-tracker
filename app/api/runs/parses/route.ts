@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
         return null;
       })
     : null;
+  if (history?.stale) failed = true; // an earlier answer: this raid may not be in it
 
   const shown = (k: RankedKill): KillRank => ({ at: k.at, percent: k.percent, today: k.today, pool: k.pool, amount: k.amount, seconds: k.seconds, spec: k.spec, url: k.url });
   let code: string | null = null;

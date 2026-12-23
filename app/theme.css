@@ -1051,109 +1051,142 @@ html {
   );
 }
 
-/* ---------- Left sidebar (2026-09-28 layout rework) ---------- */
-/* Same dark-bronze/gold panel language as .nav-bar/.nav-btn above, just
-   arranged as a persistent vertical rail instead of a horizontal strip -
-   matches the reference screenshot's left nav while staying visually part
-   of this site rather than introducing a second theme. */
-
+/* ---------- Left sidebar (redesigned 2026-12-24) ---------- */
+/* Site menu. Reserve space for the masthead, four headings and the footer.
+   The remaining height fits the 18 main links. Keep overflow as a fallback
+   for large text, very small windows and future additions. */
 .sidebar {
+  --row-size: clamp(1.8125rem, calc((100dvh - 244px) / 18), 2.5rem);
   display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
+  flex: 0 0 230px;
   width: 230px;
-  padding: 1.1rem 0.9rem;
-  gap: 1.25rem;
-  background: linear-gradient(180deg, #221c14, #14110c);
-  outline: 1px solid var(--frame);
-  outline-offset: -1px;
-  box-shadow: inset -1px 0 0 rgba(255, 224, 150, 0.05), 4px 0 18px rgba(0, 0, 0, 0.35);
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding-inline: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(160deg, #292115, #1b170f 18%, #15120e 77%, #1c180f);
+  border-right: 1px solid var(--frame);
+  box-shadow: inset -2px 0 #110e09, 4px 0 18px #0004;
 }
 
-@media (min-width: 768px) {
-  .sidebar {
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-  }
+.sidebar-masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 57px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #66502999;
+  margin-bottom: 6px;
 }
 
 .sidebar-brand {
-  padding: 0.1rem 0.2rem;
-  font-family: var(--font-heading), Georgia, serif;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 8px;
+  color: #f2d58e;
+  font: 700 1rem/1.15 var(--font-heading), Georgia, serif;
   text-transform: uppercase;
-  background: linear-gradient(180deg, #fff3c4 0%, #f2c65a 38%, #b9852f 72%, #8a5f1f 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 2px 2px rgba(0, 0, 0, 0.7), 0 0 20px rgba(242, 198, 90, 0.35);
+  text-decoration: none;
+  text-shadow: 0 2px 3px #000;
 }
+
+.sidebar-brand small {
+  display: block;
+  font: 600 0.625rem/1.4 var(--font-body), sans-serif;
+  letter-spacing: 0.34em;
+  color: #d2b775;
+}
+
+.sidebar-close { display: none; }
 
 .sidebar-nav {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: 0.35rem;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-.sidebar-link {
+.sidebar-link, .sidebar-heading {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: #e6d6ac;
+  width: 100%;
+  min-height: var(--row-size);
+  gap: 11px;
+  padding: 3px 11px;
+  border-radius: 5px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink);
   text-decoration: none;
-  background: linear-gradient(180deg, #3a3124, #221c13);
-  outline: 1px solid #5a4526;
-  outline-offset: -1px;
-  box-shadow: inset 0 1px 0 rgba(255, 232, 170, 0.12);
 }
 
-.sidebar-link:hover {
-  filter: brightness(1.2);
-  outline-color: var(--gold-soft);
-  color: #fff;
+.sidebar-link svg { color: #b9a47d; flex-shrink: 0; }
+.sidebar-quick .sidebar-link { font-weight: 650; color: #f4e7c9; }
+.sidebar-quick .sidebar-link svg { color: #dbbc7d; }
+.sidebar .sidebar-link:hover, .sidebar-heading:hover { background: #ffffff0e; color: #fff7dc; }
+.sidebar .sidebar-link[aria-current="page"] {
+  color: #ffe09a;
+  background: linear-gradient(90deg, #62481999, #44331c80);
+  box-shadow: inset 3px 0 var(--gold), inset 0 0 0 1px #b4873838;
+  font-weight: 700;
+}
+.sidebar-link[aria-current="page"] svg { color: var(--gold); }
+
+.sidebar-heading {
+  padding: 3px 9px;
+  min-height: 32px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #c2aa80;
+}
+.sidebar-heading span {
+  flex: 1;
+  border-top: 1px solid #9c794341;
+}
+.sidebar-heading[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.sidebar-heading[aria-expanded="false"][data-current] { color: var(--gold); background: #58401d55; }
+.sidebar-footer {
+  margin-top: auto;
+  padding-block: 5px;
+  border-top: 1px solid #66502999;
+}
+.sidebar-footer > div { display: grid; grid-template-columns: 1fr 1fr; }
+.sidebar-footer .sidebar-link { min-height: 38px; font-size: .875rem; gap: 7px; padding-inline: 7px; }
+.sidebar :is(a, button):focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+@media (max-height: 767px) {
+  .sidebar { --row-size: clamp(2rem, 6dvh, 2.75rem); }
+  .sidebar-heading { min-height: var(--row-size); }
 }
 
-.sidebar-link-active {
-  color: #22150a;
-  background: linear-gradient(180deg, #e0b555 0%, #b98a32 48%, #8f6520 100%);
-  outline-color: #f6dc95;
-  outline-offset: -2px;
-  text-shadow: 0 1px 0 rgba(255, 236, 170, 0.45);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 244, 200, 0.55);
-}
-
-.sidebar-link-active:hover {
-  color: #22150a;
-}
-
-/* Below md: off-canvas, slides in from the left over an overlay instead of
-   sitting in the flex row - "collapse into a compact/mobile-friendly
-   navigation". */
 @media (max-width: 767px) {
   .sidebar {
+    --row-size: 44px;
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 50;
-    width: 260px;
-    overflow-y: auto;
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); /* clear of the phone bar */
+    width: min(280px, 93vw);
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.18s ease;
+    transition: transform .18s ease;
   }
+  .sidebar-nav { padding-bottom: 0; }
+  .sidebar-heading, .sidebar-footer .sidebar-link { min-height: 44px; }
+  .sidebar-open { transform: translateX(0); visibility: visible; }
+  .sidebar-close { display: grid; width: 44px; height: 44px; place-items: center; }
+}
 
-  .sidebar-open {
-    transform: translateX(0);
-  }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
 }
 
 /* Phones: the pages used most along the bottom, within thumb reach */
