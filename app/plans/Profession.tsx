@@ -82,7 +82,7 @@ export default function Profession({ p, who, prof, from, to }: { p: ProfessionPl
         </Panel>
       )}
       <p className="text-xs text-gray-500">
-        The cheapest recipe for each point, from what {who.name} knows what trainers should teach, and up to eight recipes for sale. Orange recipes always give a point; yellow and green are counted as about 3 in 4 and 1 in 4, which are estimates.
+        The cheapest recipe for each point, from what {who.name} knows, what trainers should teach, and up to eight recipes for sale. Orange recipes always give a point; yellow and green are counted as about 3 in 4 and 1 in 4, which are estimates.
         {p.unpriced > 0 && ` ${p.unpriced} recipe${p.unpriced === 1 ? " was" : "s were"} left out because the materials aren't all for sale.`} Skill and recipes are from {who.name}&apos;s last sync.
       </p>
     </div>
