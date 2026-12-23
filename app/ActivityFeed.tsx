@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { hiddenCharacterIds, notHidden } from "../lib/accountPrivacy";
 import { characterAvatarUrl, classIcon, iconUrlForFileId } from "../lib/icons";
 import GameIcon from "./GameIcon";
 import ActivityAchievementIcon from "./ActivityAchievementIcon";
@@ -226,8 +227,9 @@ export default function ActivityFeed({
     let cancelled = false;
 
     let hidden = new Set<string>();
+    let hiddenCharacters: string[] = [];
     async function loadInitial() {
-      hidden = await hiddenAccounts();
+      [hidden, hiddenCharacters] = await Promise.all([hiddenAccounts(), hiddenCharacterIds(supabase).catch(() => [])]);
       let query = supabase
         .from("activity_log")
         .select(SELECT_COLUMNS)
@@ -235,6 +237,7 @@ export default function ActivityFeed({
         .order("created_at", { ascending: false })
         .limit(RAW_LIMIT);
       if (hidden.size > 0) query = query.not("user_id", "in", `(${[...hidden].join(",")})`);
+      if (hiddenCharacters.length > 0) query = query.or(notHidden(hiddenCharacters));
       const { data } = await query;
       if (!cancelled) {
         setEvents((data ?? []) as unknown as Event[]);
@@ -254,8 +257,8 @@ export default function ActivityFeed({
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "activity_log" },
         async (payload) => {
-          const row = payload.new as { id: string; kind: string; user_id: string };
-          if (row.kind === "profile_updated" || hidden.has(row.user_id)) return;
+          const row = payload.new as { id: string; kind: string; user_id: string; character_id: string | null };
+          if (row.kind === "profile_updated" || hidden.has(row.user_id) || (row.character_id && hiddenCharacters.includes(row.character_id))) return;
           const newId = row.id;
           const { data } = await supabase
             .from("activity_log")

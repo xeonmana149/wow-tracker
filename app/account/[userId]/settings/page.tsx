@@ -278,7 +278,12 @@ export default function AccountSettingsPage() {
 
       {/* PRIVACY */}
       <section className="mt-4 rounded-md border border-neutral-700 bg-neutral-800 p-4">
-        <h2 className="text-lg">Privacy</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg">Privacy</h2>
+          <Link href={`/account/${userId}/preview`} className="text-xs text-amber-400 hover:underline">
+            See what others see (save changes first) →
+          </Link>
+        </div>
         <div className="mt-3 flex flex-col gap-2 text-sm">
           <label className="flex items-center gap-2">
             <input
@@ -356,8 +361,9 @@ export default function AccountSettingsPage() {
           </div>
         )}
         <p className="mt-3 text-xs text-gray-500">
-          A hidden character is left out of your Account Overview, the Friends/Items/Crafting lists and
-          Leaderboards - it still exists and still syncs, it&apos;s just not shown anywhere public.
+          A hidden character is left out of your account page, the Friends/Items/Crafting lists, Leaderboards and the
+          activity feed. It still syncs, anyone with its direct link can still open it, and it can still appear in
+          group runs and raid parses.
         </p>
       </section>
 

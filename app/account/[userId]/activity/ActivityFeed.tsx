@@ -76,6 +76,7 @@ export default function ActivityFeed({ accountUserId, accountName }: { accountUs
     supabase
       .from("characters")
       .select("name")
+      .not("hidden", "is", true)
       .order("name")
       .then(({ data }) => setCharacterNames((data ?? []).map((c: { name: string }) => c.name)));
   }, []);

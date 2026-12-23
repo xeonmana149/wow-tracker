@@ -51,6 +51,7 @@ export function AccountView({
   headerActions,
   belowHeader,
   onEditShowcase,
+  hidePlaytime = false,
 }: {
   data: AccountViewData;
   headerActions?: ReactNode;
@@ -60,6 +61,8 @@ export function AccountView({
   // AccountShowcase.tsx's own comment on the `onEdit` prop this threads
   // through to.
   onEditShowcase?: () => void;
+  // The owner turned off "Show total playtime on my account page"
+  hidePlaytime?: boolean;
 }) {
   const {
     userId,
@@ -221,7 +224,7 @@ export function AccountView({
         <h2 className="text-lg">Account Overview</h2>
         <p className="mt-1 text-sm text-gray-400">Your overall WoW Forever progress across all characters.</p>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className={`mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 ${hidePlaytime ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
           {/* Characters */}
           <div className="rounded border border-neutral-700 bg-neutral-900 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-400/70">Characters</p>
@@ -291,7 +294,7 @@ export function AccountView({
           </div>
 
           {/* Total Playtime */}
-          <div className="rounded border border-neutral-700 bg-neutral-900 p-3">
+          {!hidePlaytime && <div className="rounded border border-neutral-700 bg-neutral-900 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-400/70">Total Playtime</p>
             <p className="mt-1 text-xl font-bold text-amber-300">
               {playHours}h {playMinutes}m
@@ -326,7 +329,7 @@ export function AccountView({
                 </div>
               </>
             )}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -495,7 +498,7 @@ export function AccountView({
                         Lv.{c.level} {c.race} {c.class}
                       </span>
                     </span>
-                    <span className="text-xs text-gray-500">{(c.time_played_hours ?? 0).toLocaleString()}h</span>
+                    {!hidePlaytime && <span className="text-xs text-gray-500">{(c.time_played_hours ?? 0).toLocaleString()}h</span>}
                   </Link>
                 ))}
               {characters.length === 0 && <p className="text-sm text-gray-500">No characters synced yet.</p>}

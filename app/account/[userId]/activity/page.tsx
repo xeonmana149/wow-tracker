@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
+import { loadAccountPrivacy } from "../../../../lib/accountPrivacy";
+import PrivateAccount from "../PrivateAccount";
 import ActivityFeed from "./ActivityFeed";
 
 // Account Activity (2026-10-03, "The activity button should be a page of
@@ -13,6 +15,7 @@ import ActivityFeed from "./ActivityFeed";
 // own "use client" piece).
 export default async function AccountActivityPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
+  if ((await loadAccountPrivacy(supabaseAdmin, userId)).isPrivate) return <PrivateAccount userId={userId} page="activity" />;
 
   const { data: profileRow } = await supabaseAdmin.from("profiles").select("display_name").eq("id", userId).maybeSingle();
   const accountName = profileRow?.display_name ?? "Unknown";

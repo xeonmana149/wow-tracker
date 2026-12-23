@@ -243,9 +243,16 @@ export default function AccountOverviewPage() {
       // in.
       onEditShowcase={openEditProfile}
       headerActions={
-        <button type="button" onClick={openEditProfile} className="rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold">
-          Edit Profile
-        </button>
+        <>
+          <button type="button" onClick={openEditProfile} className="rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold">
+            Edit Profile
+          </button>
+          {userId && (
+            <Link href={`/account/${userId}/preview`} className="rounded bg-neutral-700 px-3 py-1.5 text-sm font-semibold">
+              What others see
+            </Link>
+          )}
+        </>
       }
       belowHeader={
         editingProfile && (

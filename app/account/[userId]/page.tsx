@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { loadAccountViewData } from "../../../lib/accountView";
+import { loadAccountPrivacy } from "../../../lib/accountPrivacy";
 import { AccountView } from "../../AccountView";
+import PrivateAccount from "./PrivateAccount";
 
 // Public account view (2026-09-30, answering "how do we see other players
 // account pages?") - a read-only look at ANY player's account overview by
@@ -30,6 +32,8 @@ export default async function PublicAccountPage({ params }: { params: Promise<{ 
   // not the actual id string, which is why supabase-js's admin API
   // rejected it with "Expected parameter to be UUID but is not".)
   const { userId } = await params;
+  const privacy = await loadAccountPrivacy(supabaseAdmin, userId);
+  if (privacy.isPrivate) return <PrivateAccount userId={userId} page="overview" />;
 
   const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
   const data = await loadAccountViewData(supabaseAdmin, userId, authUser?.user?.created_at ?? null, false);
@@ -48,5 +52,5 @@ export default async function PublicAccountPage({ params }: { params: Promise<{ 
     );
   }
 
-  return <AccountView data={data} />;
+  return <AccountView data={data} hidePlaytime={!privacy.showPlaytime} />;
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hiddenCharacterIds, notHidden } from "./accountPrivacy";
 
 // Site-wide Activity Log (2026-10-03, see sql/activity-log.sql) - a single
 // shared `activity_log` table, one row per event, scoped by `user_id`. This
@@ -164,6 +165,10 @@ export async function loadActivityPage(
     if (hiddenIds.length > 0) query = query.not("user_id", "in", `(${hiddenIds.join(",")})`);
   }
   if (before) query = query.lt("created_at", before);
+
+  // Characters their player has hidden stay out of both views
+  const hiddenCharacters = await hiddenCharacterIds(client);
+  if (hiddenCharacters.length > 0) query = query.or(notHidden(hiddenCharacters));
 
   query = query.not("kind", "in", `(${HIDDEN_KINDS.join(",")})`);
   // `%` and `_` are wildcards in ilike - strip them so a search is literal
