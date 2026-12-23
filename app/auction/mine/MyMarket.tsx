@@ -179,6 +179,7 @@ export default function MyMarket() {
           <span className="text-sm text-gray-300">
             <Money c={totalNow} /> across {data.chars.length} character{data.chars.length === 1 ? "" : "s"}
           </span>
+          <Link href="/goals" className="text-sm text-amber-300 hover:underline">Gold goals</Link>
         </div>
         <GoldChart points={data.gold} byChar={data.goldByChar} />
         <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">

@@ -2,6 +2,7 @@
 
 import Tonight from "./Tonight";
 import RequestsNotice from "./requests/RequestsNotice";
+import { FreeGold } from "./goals/FreeGold";
 import { MAX_LEVEL } from "../lib/progress";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -475,7 +476,10 @@ export default function Dashboard({
           </div>
           <div className="flex items-center gap-2">
             <div className="text-xl font-bold leading-tight"><MoneyDisplay copper={totalCopper} /></div>
-            <div className="text-xs text-gray-400">Total gold</div>
+            <div className="flex flex-col">
+              <span className="text-xs text-gray-400">Total gold</span>
+              <FreeGold />
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {ICON_STAR}

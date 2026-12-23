@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { flipDeals, getMarket, vendorDeals } from "../../../lib/marketView";
 import MarketStatus, { NoMarket } from "../MarketStatus";
+import { SpendFree } from "../../goals/FreeGold";
 import { ago, Empty, ItemLink, Money, perDayText, SpeedBadge, TD, TH, TR } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const m = await getMarket(sp.house);
   if (!m) return <NoMarket />;
   const house = sp.house;
-  const max = BUDGETS.includes(Number(sp.max)) ? Number(sp.max) : 0;
+  const asked = Number(sp.max);
+  const max = Number.isInteger(asked) && asked > 0 && asked <= 1_000_000 ? asked : 0;
   const flips = flipDeals(m, 60, max ? max * 10000 : Infinity);
   const href = (g: number) => `/auction/deals?${new URLSearchParams({ ...(house ? { house } : {}), ...(g ? { max: String(g) } : {}) })}`;
   const vendor = vendorDeals(m);
@@ -43,6 +45,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
               {g ? `${g}g` : "Any amount"}
             </Link>
           ))}
+          <SpendFree active={max} house={house} />
           <span className="text-gray-500">on one deal</span>
         </div>
         {m.hours < 12 ? (

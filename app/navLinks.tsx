@@ -148,6 +148,15 @@ const flag = (
   </Icon>
 );
 
+// A stack of coins for Gold Goals
+const coins = (
+  <Icon>
+    <ellipse cx="12" cy="6" rx="7" ry="3" />
+    <path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6" />
+    <path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" />
+  </Icon>
+);
+
 // An anvil for Crafting Requests
 const anvil = (
   <Icon>
@@ -186,6 +195,7 @@ export const NAV_GROUPS = [
     label: "Explore",
     links: [
       { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/goals", label: "Gold Goals", icon: coins },
       { href: "/requests", label: "Crafting Requests", icon: anvil },
       { href: "/items", label: "Items", icon: items },
       { href: "/encyclopedia", label: "Encyclopedia", icon: book },

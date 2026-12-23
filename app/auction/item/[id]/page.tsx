@@ -151,6 +151,7 @@ export default async function AuctionItemPage({ params, searchParams }: { params
           <div className="text-xs text-gray-500">
             {[r.cls, r.sub].filter(Boolean).join(" / ") || "Item"} · id {id}
           </div>
+          <Link href={`/goals?item=${id}`} className="text-xs text-amber-300 hover:underline">Save up for it</Link>
         </div>
         <SpeedBadge speed={r.speed} />
         <span className="ml-auto">

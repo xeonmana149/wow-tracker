@@ -48,6 +48,18 @@ export async function getJson<T>(name: string): Promise<T | null> {
   }
 }
 
+// For files a person fills in: null only when there really isn't one yet, so
+// a failed read is never mistaken for an empty file and saved over.
+export async function getJsonOrThrow(name: string): Promise<unknown> {
+  const buf = await getFile(name);
+  if (buf) return JSON.parse(buf.toString("utf8"));
+  const cut = key(name).lastIndexOf("/");
+  const [folder, base] = [key(name).slice(0, cut), key(name).slice(cut + 1)];
+  const { data, error } = await supabaseAdmin.storage.from(BUCKET).list(folder, { search: base });
+  if (error || data?.some((f) => f.name === base)) throw new Error(`couldn't read ${name}`);
+  return null;
+}
+
 export const putJson = (name: string, value: unknown) =>
   putFile(name, Buffer.from(JSON.stringify(value)), "application/json");
 
