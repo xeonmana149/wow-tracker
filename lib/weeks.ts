@@ -14,6 +14,10 @@ function local(t: number): number {
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) / 1000;
 }
 
+// The evening a moment belongs to, by its date. After midnight still counts
+// as the night before, until 6 am.
+export const nightOf = (t: number) => new Date((local(t) - 6 * 3600) * 1000).toISOString().slice(0, 10);
+
 export function weekOf(t: number): string {
   const day = Math.floor(local(t) / DAY);
   // Day 0 (1 Jan 1970) was a Thursday

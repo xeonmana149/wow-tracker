@@ -9,6 +9,8 @@ import { Money } from "../auction/ui";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import { ROLE_LABEL, type Role } from "../../lib/runRole";
 import type { Person, PlannerData } from "../../lib/goalTypes";
+import VoteBox, { VoteButtons } from "./VoteBox";
+import { useVotes, type Votes } from "./useVotes";
 import { options, stillNeed, timeNote, type Kind, type Minutes, type Option } from "./planning";
 
 export type PlannerStart = { time?: string; who?: string; kind?: string; place?: string; roles?: string };
@@ -23,7 +25,8 @@ const count = (o: Option) => o.helps.reduce((n, h) => n + h.goals.length, 0);
 
 const tab = (on: boolean) => `tab-btn ${on ? "tab-btn-active" : ""}`;
 
-export default function Planner({ data, start }: { data: PlannerData; start: PlannerStart }) {
+export default function Planner({ data, start, places }: { data: PlannerData; start: PlannerStart; places: { name: string; raid: boolean }[] }) {
+  const votes = useVotes();
   const [minutes, setMinutes] = useState<Minutes>(start.time === "30" ? 30 : start.time === "60" ? 60 : 90);
   const [kind, setKind] = useState<Kind>(() => {
     if (start.kind === "raids") return "raids";
@@ -62,6 +65,14 @@ export default function Planner({ data, start }: { data: PlannerData; start: Pla
     const s = q.toString();
     window.history.replaceState(window.history.state, "", `/planner${s ? `?${s}` : ""}`);
   }, [minutes, kind, out, here, roles, place]);
+
+  // A voted place opens its plan, switching to raids or dungeons for it
+  const kindOf = (name: string): Kind => (places.find((p) => p.name === name)?.raid ? "raids" : "dungeons");
+  const planned = (name: string) => options(data, here, minutes, kindOf(name)).some((o) => o.place === name);
+  function open(name: string) {
+    setKind(kindOf(name));
+    setPlace(name);
+  }
 
   function surprise() {
     const pool = list.filter((o) => o.fit !== "long" && o.place !== picked?.place);
@@ -161,6 +172,8 @@ export default function Planner({ data, start }: { data: PlannerData; start: Pla
         </div>
       </section>
 
+      <VoteBox votes={votes} places={places} planned={planned} onOpen={open} />
+
       {here.length === 0 ? (
         <p className="text-gray-400">Tick at least one person.</p>
       ) : (
@@ -193,7 +206,7 @@ export default function Planner({ data, start }: { data: PlannerData; start: Pla
               </ul>
             )}
           </section>
-          {picked ? <Plan o={picked} here={here} roles={roles} minutes={minutes} onCopy={copy} copied={copied} /> : null}
+          {picked ? <Plan o={picked} here={here} roles={roles} minutes={minutes} onCopy={copy} copied={copied} votes={places.some((p) => p.name === picked.place) ? votes : null} /> : null}
         </div>
       )}
 
@@ -207,7 +220,7 @@ export default function Planner({ data, start }: { data: PlannerData; start: Pla
   );
 }
 
-function Plan({ o, here, roles, minutes, onCopy, copied }: { o: Option; here: Person[]; roles: Record<string, Role>; minutes: Minutes; onCopy: (t: string, w: string) => void; copied: string }) {
+function Plan({ o, here, roles, minutes, onCopy, copied, votes }: { o: Option; here: Person[]; roles: Record<string, Role>; minutes: Minutes; onCopy: (t: string, w: string) => void; copied: string; votes: Votes | null }) {
   const need = o.raid ? "" : stillNeed(here.map((p) => roles[p.id]));
   const support = here.filter((p) => !o.helps.some((h) => h.person.id === p.id));
   const text = [
@@ -224,7 +237,10 @@ function Plan({ o, here, roles, minutes, onCopy, copied }: { o: Option; here: Pe
     .replace(/\n{3,}/g, "\n\n");
   return (
     <section className="rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">
-      <h2 className="text-2xl font-bold">{o.place}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-bold">{o.place}</h2>
+        {votes ? <VoteButtons place={o.place} votes={votes} /> : null}
+      </div>
       <p className="mt-1 text-sm text-gray-300">{timeNote(o, minutes)}.</p>
       {o.stats && o.stats.wipes > 0 ? (
         <p className="text-sm text-gray-400">

@@ -39,6 +39,8 @@ const RAID_LOOT = raidLoot as unknown as Record<string, { bosses: { name: string
 
 let placeList: LogPlace[] | null = null;
 
+export const logPlaces = () => places();
+
 function places(): LogPlace[] {
   if (placeList) return placeList;
   const E = encyclopedia();

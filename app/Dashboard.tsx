@@ -2,6 +2,7 @@
 
 import Tonight from "./Tonight";
 import RequestsNotice from "./requests/RequestsNotice";
+import VoteNotice from "./planner/VoteNotice";
 import AlertNotice from "./auction/alerts/AlertNotice";
 import { FreeGold } from "./goals/FreeGold";
 import { MAX_LEVEL } from "../lib/progress";
@@ -438,6 +439,7 @@ export default function Dashboard({
 
       <RequestsNotice />
       <AlertNotice />
+      <VoteNotice />
       {tonightId && <Tonight characterId={tonightId} />}
 
       {/* Account Overview - one glanceable strip instead of a boxed grid,
