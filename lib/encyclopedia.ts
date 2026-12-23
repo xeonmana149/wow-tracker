@@ -655,6 +655,17 @@ function build(): Index {
     for (const id of [17204, 17193]) { const p = items.get(id); if (p) addSource(sulfuras, { type: "Combined from", ref: itemRef(p.id, p.name) }); }
   }
 
+  // The item list's "Crafted: Blacksmithing 320" is the recipe's difficulty,
+  // not the skill it needs; the recipe itself knows that
+  for (const it of items.values()) {
+    const m = it.summary?.match(/^Crafted: (.+?) \d+/);
+    if (!m) continue;
+    const need = it.sources
+      .map((s) => (s.type === "Crafted" && s.ref ? recipes.get(s.ref.id) : null))
+      .find((r) => r?.profession === m[1] && r.skill)?.skill;
+    if (need) it.summary = it.summary!.replace(/^Crafted: .+? \d+/, `Crafted: ${m[1]} ${need}`);
+  }
+
   // Drops sorted by chance, sells by name
   for (const x of npcs.values()) {
     x.drops.sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1));

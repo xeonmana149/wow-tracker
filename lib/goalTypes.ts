@@ -27,6 +27,7 @@ export type GoalAction = {
   listed: number;
   craft: CraftInfo | null;
   at: GoalPlace | null;
+  vendor: { name: string; zone: string; copper: number | null; tokens: { n: number; name: string } | null } | null;
 };
 
 export type Goal = GoalAction & { itemId: number; name: string; color: string | null; slot: string };

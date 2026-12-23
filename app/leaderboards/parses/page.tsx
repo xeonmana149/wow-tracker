@@ -69,7 +69,7 @@ export default async function ParseLeaderboard({ searchParams }: { searchParams:
         <a href={WCL_URL} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">
           Warcraft Logs Forever
         </a>
-        , for kills someone also uploaded there. The overall board averages each character&apos;s best parse across the bosses they&apos;ve killed.
+        , for kills someone also uploaded there. The overall board averages each character&apos;s best parse across the bosses in runs logged here, so it can differ from the Average raid parse on their page, which counts every kill on Warcraft Logs.
       </p>
 
       <nav className="mt-4 flex flex-wrap gap-2 text-sm">

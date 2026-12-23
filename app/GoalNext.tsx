@@ -12,11 +12,23 @@ export const plannerHref = (place: string) => `/planner?place=${encodeURICompone
 // says the listed price, for places that don't show it already.
 export default function GoalNext({ action, buy = false }: { action: GoalAction; buy?: boolean }) {
   const { craft, at } = action;
+  // The Pre-BiS card names the vendor itself
+  const vendor = buy ? action.vendor : null;
   const saves = craft?.cost != null && action.buy ? action.buy - craft.cost : null;
-  const nothing = !craft && !at && !(buy && action.buy);
+  const nothing = !craft && !at && !vendor && !(buy && action.buy);
   if (nothing) return buy ? <p className="text-xs text-gray-500">No known way to get this yet.</p> : null;
   return (
     <div className="flex flex-col gap-1 text-xs text-gray-300">
+      {vendor ? (
+        <p className="flex flex-wrap items-center gap-1">
+          <span className="font-semibold text-emerald-300">
+            Sold by {vendor.name} in {vendor.zone}
+          </span>
+          <span className="inline-flex items-center gap-1 text-gray-400">
+            for {vendor.copper ? <Money c={vendor.copper} /> : vendor.tokens ? `${vendor.tokens.n} ${vendor.tokens.name}` : null}
+          </span>
+        </p>
+      ) : null}
       {at ? (
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <Link href={at.guide} className="font-semibold text-amber-200 hover:underline">

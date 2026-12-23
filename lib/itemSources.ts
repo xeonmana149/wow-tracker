@@ -6,6 +6,7 @@
 // Forever; that one replaces the Classic numbers (wowheadDrop below).
 
 import sourceData from "./data/item-sources.json";
+import vendorData from "./data/vendor-sources.json";
 import bis from "./bisLists.json";
 
 import type { PrebisSource } from "./bisSlots";
@@ -21,13 +22,35 @@ type Raw = { n: number; s: [string, number, string, string, number | null, strin
 const data = sourceData as unknown as Record<string, Raw>;
 const places = ((bis as unknown as { places?: Record<string, string> }).places ?? {}) as Record<string, string>;
 
+// Forever's dungeon set and Undermine vendors, which Classic's data doesn't
+// have (2026-12-23, "source unknown" on the Soulforge pieces). To add a
+// vendor, copy what its Wowhead page sells into lib/data/vendor-sources.json.
+const vendors = vendorData as unknown as {
+  currency: string;
+  vendors: Record<string, [string, string, "Alliance" | "Horde" | null]>;
+  items: Record<string, { v: number[]; c?: number; t?: number }>;
+};
+
+function vendorSources(id: number): ItemSource[] {
+  const sold = vendors.items[id];
+  return (sold?.v ?? []).map((v) => {
+    const [name, zone, faction] = vendors.vendors[v];
+    return {
+      kind: "vendor" as const, id: v, name, zone, chance: null, faction,
+      url: `https://www.wowhead.com/forever/npc=${v}`,
+      ...(sold.c ? { copper: sold.c } : {}),
+      ...(sold.t ? { tokens: { n: sold.t, name: vendors.currency } } : {}),
+    };
+  });
+}
+
 export function itemSources(id: number): { sources: ItemSource[]; more: number; place: string | null } {
   const raw = data[id];
   const sources = (raw?.s ?? []).map(([k, sid, name, zone, chance, side]) => {
     const kind = KINDS[k] ?? "drop";
     return { kind, id: sid, name, zone, chance, url: PAGE[kind] && sid ? `https://www.wowhead.com/forever/${PAGE[kind]}=${sid}` : null, faction: side === "A" ? ("Alliance" as const) : side === "H" ? ("Horde" as const) : null };
   });
-  return { sources, more: raw ? raw.n - sources.length : 0, place: places[id] ?? null };
+  return { sources: [...vendorSources(id), ...sources], more: raw ? raw.n - sources.length : 0, place: places[id] ?? null };
 }
 
 const WEEK = 7 * 24 * 3600;

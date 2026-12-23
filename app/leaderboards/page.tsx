@@ -58,6 +58,7 @@ type StatRow = { character_id: string; category: string; name: string; value: st
 type LegacyDef = { achievement_id: number; name: string; category: string; ui_points: number | null };
 type LegacyRow = { user_id: string; achievement_id: number; completed: boolean; criteria: { text?: string; completed?: boolean }[] | null };
 type RunData = {
+  average?: Record<string, number>; // Warcraft Logs average over every raid
   parses: Record<string, Record<string, { percent: number; runId: string; loggerId: string; metric: string }>>;
   bosses: { boss: string; location: string }[];
   runs: Record<string, number>;
@@ -336,6 +337,8 @@ export default function LeaderboardsPage() {
       return t;
     };
     const parseAvg = (c: Character) => {
+      const known = runData.average?.[c.id];
+      if (known != null) return known;
       const list = Object.values(runData.parses[c.id] ?? {});
       return list.length ? Math.round(list.reduce((a, p) => a + p.percent, 0) / list.length) : null;
     };
@@ -401,7 +404,7 @@ export default function LeaderboardsPage() {
         id: "parse",
         label: "Avg parse",
         group: "Overall",
-        hint: "Average best parse per boss, from instance runs",
+        hint: "Best Warcraft Logs parse on each raid boss, averaged over every boss: the same as Average raid parse on a character's page",
         cell: (e) => {
           const v = max(e.characters.map(parseAvg));
           return { value: v, color: v != null ? parseColor(v) : undefined };

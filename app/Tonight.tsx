@@ -37,7 +37,12 @@ export default function Tonight({ characterId }: { characterId: string }) {
   // Nothing fits: the quickest of them, which says it runs over
   const best = runs.find((o) => o.fit !== "long") ?? [...runs].sort((a, b) => (a.stats?.median ?? 0) - (b.stats?.median ?? 0))[0] ?? null;
   const other = runs.filter((o) => o !== best)[0] ?? null;
-  const next = me.goals.filter((g) => g.at || g.craft || g.buy).slice(0, 3);
+  // What can be had for certain first: sold, crafted by a friend, then drops
+  const sure = (g: (typeof me.goals)[number]) => (g.vendor ? 0 : g.craft?.crafters.length ? 1 : g.at ? 2 : 3);
+  const next = me.goals
+    .filter((g) => g.at || g.craft || g.buy || g.vendor)
+    .sort((a, b) => sure(a) - sure(b))
+    .slice(0, 4);
 
   return (
     <section className="mt-4 rounded-lg border border-amber-700/60 bg-neutral-900/85 p-4">

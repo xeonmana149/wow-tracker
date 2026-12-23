@@ -303,7 +303,7 @@ function Meanwhile({ here }: { here: Person[] }) {
 }
 
 export function Solo({ p }: { p: Person }) {
-  const gear = p.goals.filter((g) => g.buy || g.craft?.crafters.length).slice(0, 3);
+  const gear = p.goals.filter((g) => g.vendor || g.buy || g.craft?.crafters.length).slice(0, 4);
   if (!gear.length && !p.crafts.length && !p.skills.length) return <p className="mt-1 text-sm text-gray-400">Nothing to suggest right now.</p>;
   return (
     <ul className="mt-2 flex flex-col gap-2 text-sm">

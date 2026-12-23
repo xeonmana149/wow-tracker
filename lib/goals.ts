@@ -62,10 +62,12 @@ function whereabouts() {
   return bossIndex;
 }
 
-async function placeFor(itemId: number, faction: string | null): Promise<GoalPlace | null> {
+async function whereFrom(itemId: number, faction: string | null): Promise<Pick<GoalAction, "at" | "vendor">> {
   const { sources } = await itemSourcesForever(itemId);
   const { bosses, quests } = whereabouts();
   const mine = sources.filter((s) => !s.faction || !faction || s.faction === faction);
+  const v = mine.find((s) => s.kind === "vendor" && (s.copper || s.tokens));
+  const vendor = v ? { name: v.name, zone: v.zone, copper: v.copper ?? null, tokens: v.tokens ?? null } : null;
   let best: GoalPlace | null = null;
   for (const s of mine) {
     if (s.kind !== "drop") continue;
@@ -74,12 +76,12 @@ async function placeFor(itemId: number, faction: string | null): Promise<GoalPla
     if (!best || (s.chance ?? 0) > (best.chance ?? 0))
       best = { ...at, boss: s.name, quest: null, chance: s.chance, forever: !!s.forever, kills: null };
   }
-  if (best) return best;
+  if (best) return { at: best, vendor };
   for (const s of mine) {
     const at = s.kind === "quest" ? quests.get(String(s.id)) : undefined;
-    if (at) return { ...at, boss: null, quest: s.name, chance: null, forever: false, kills: null };
+    if (at) return { at: { ...at, boss: null, quest: s.name, chance: null, forever: false, kills: null }, vendor };
   }
-  return null;
+  return { at: null, vendor };
 }
 
 function killsOf(runs: ReviewRun[], character: string, boss: string): number {
@@ -126,9 +128,9 @@ function craftFor(m: Market, itemId: number, who: Who, bop: boolean, character: 
 }
 
 async function actionFor(itemId: number, faction: string | null, m: Market | null, who: Who, runs: ReviewRun[], character: string | null, bop: Set<number>): Promise<GoalAction> {
-  const at = await placeFor(itemId, faction);
+  const { at, vendor } = await whereFrom(itemId, faction);
   if (at?.boss && character) at.kills = killsOf(runs, character, at.boss);
-  if (!m) return { buy: null, listed: 0, craft: null, at };
+  if (!m) return { buy: null, listed: 0, craft: null, at, vendor };
   const one = costToBuy(m, itemId, 1);
   const odd = one.got ? suspiciousPrice(m, itemId, one.cost) : null;
   return {
@@ -136,6 +138,7 @@ async function actionFor(itemId: number, faction: string | null, m: Market | nul
     listed: m.site.items[itemId]?.r[4] ?? 0,
     craft: craftFor(m, itemId, who, bop.has(itemId), character),
     at,
+    vendor,
   };
 }
 

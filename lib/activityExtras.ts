@@ -176,13 +176,19 @@ export async function logInstanceClears(
   bossGroups?: BossGroupEntry[],
   nowSeconds: number = Math.floor(Date.now() / 1000)
 ): Promise<void> {
-  const covered = new Set(
-    stats
-      .filter((s) => s.category === BOSS_KILLS_CATEGORY)
-      .map((s) => parseBossStat(s.name).place?.toLowerCase())
-      .filter((p): p is string => !!p)
-  );
-  const runs = instanceRuns(bossGroups, nowSeconds).filter((r) => !covered.has(r.where.toLowerCase()));
+  // The counters and the addon can name a place differently: "Upper Blackrock
+  // Spire" against "Blackrock Spire", "Shaper's Terrace" against "The
+  // Shaper's Terrace". Those clears were posted twice until 2026-12-23, so a
+  // run with a boss that has a counter counts as covered too.
+  const plain = (s: string) => s.toLowerCase().replace(/^the /, "").trim();
+  const counters = stats.filter((s) => s.category === BOSS_KILLS_CATEGORY).map((s) => parseBossStat(s.name));
+  const places = counters.map((c) => c.place && plain(c.place)).filter((p): p is string => !!p);
+  const bosses = new Set(counters.map((c) => plain(c.boss)));
+  const covered = (r: InstanceRun) => {
+    const where = plain(r.where);
+    return places.some((p) => p === where || p.endsWith(` ${where}`)) || r.bosses.some((b) => bosses.has(plain(b)));
+  };
+  const runs = instanceRuns(bossGroups, nowSeconds).filter((r) => !covered(r));
   const byPlace = new Map<string, InstanceRun[]>();
   for (const r of runs) byPlace.set(r.where, [...(byPlace.get(r.where) ?? []), r]);
   for (const [where, placeRuns] of byPlace) {

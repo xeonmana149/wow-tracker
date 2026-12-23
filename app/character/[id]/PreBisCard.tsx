@@ -684,8 +684,16 @@ const KIND_LABEL: Record<PrebisSource["kind"], string> = {
   container: "Found in",
 };
 
+// What a vendor asks for it
+function costText(s: PrebisSource) {
+  if (s.tokens) return `${s.tokens.n} ${s.tokens.name}`;
+  if (!s.copper) return "";
+  const g = Math.floor(s.copper / 10000);
+  return `${g ? `${g}g ` : ""}${Math.floor((s.copper % 10000) / 100)}s`;
+}
+
 function sourceText(s: PrebisSource) {
-  return [`${KIND_LABEL[s.kind]} ${s.name}`, s.zone, s.chance != null ? chanceText(s.chance) : ""].filter(Boolean).join(" · ");
+  return [`${KIND_LABEL[s.kind]} ${s.name}`, s.zone, costText(s), s.chance != null ? chanceText(s.chance) : ""].filter(Boolean).join(" · ");
 }
 
 // One line for the picker's suggestions
