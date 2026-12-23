@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isGoldStat } from "../../../lib/goldStats";
+import { supabase } from "../../../lib/supabase";
 
 export type StatisticRow = {
   category: string;
@@ -218,11 +220,35 @@ function pickHeadline(
   return best ? { name: best.name, value: best.value } : null;
 }
 
-export default function StatisticsCard({ stats }: { stats: StatisticRow[] }) {
+// The signed-in player's own gold statistics, asked for once per page
+let asked: { token: string; answer: Promise<Record<string, StatisticRow[]>> } | null = null;
+async function ownGold(): Promise<Record<string, StatisticRow[]>> {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  if (!token) return {};
+  if (asked?.token !== token)
+    asked = {
+      token,
+      answer: fetch("/api/statistics/gold", { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})),
+    };
+  return asked.answer;
+}
+
+export default function StatisticsCard({ stats: shown, characterId }: { stats: StatisticRow[]; characterId: string }) {
+  const [gold, setGold] = useState<Record<string, StatisticRow[]>>({});
+  useEffect(() => {
+    let live = true;
+    ownGold().then((g) => { if (live) setGold(g); });
+    return () => { live = false; };
+  }, []);
+  const mine = gold[characterId];
+  const stats = useMemo(() => (mine ? [...shown, ...mine] : shown), [shown, mine]);
   const [hideUntouched, setHideUntouched] = useState(true);
   const [query, setQuery] = useState("");
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
+  const hasGold = stats.some(isGoldStat);
   const trackedTotal = stats.filter((s) => isTracked(s.value)).length;
 
   const grouped = useMemo(() => {
@@ -266,6 +292,7 @@ export default function StatisticsCard({ stats }: { stats: StatisticRow[] }) {
           {trackedTotal} of {stats.length} discovered
         </span>
       </div>
+      <p className="mt-1 text-xs text-gray-500">{hasGold ? "Only you can see the gold here." : "Gold only shows to the player."}</p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input

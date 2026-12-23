@@ -24,6 +24,7 @@ import EnchantsCard from "./EnchantsCard";
 import PreBisCard from "./PreBisCard";
 import { PREBIS_SELECT } from "../../../lib/gearTotals";
 import StatisticsCard from "./StatisticsCard";
+import { withoutGold, withoutGoldAmounts } from "../../../lib/goldStats";
 import StatPeriods from "../../StatPeriods";
 import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
@@ -352,7 +353,7 @@ export default async function CharacterPage({
         <AchievementShowcase
           characterId={character.id}
           ownerId={character.user_id}
-          items={showcaseItems}
+          items={withoutGoldAmounts(showcaseItems)}
           earnedCount={earnedAchievementCount}
           totalCount={achievementItems.length}
           totalPoints={achievementPoints}
@@ -446,7 +447,7 @@ export default async function CharacterPage({
             <>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 10)} />
-          <DungeonsCard stats={statisticRows ?? []} />
+          <DungeonsCard stats={withoutGold(statisticRows ?? [])} />
       </div>
       <div className="mt-4">
           <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />
@@ -514,7 +515,7 @@ export default async function CharacterPage({
             rank={character.top_pvp_rank ?? null}
             faction={character.faction ?? null}
             pvp={(character.pvp ?? null) as PvpData}
-            stats={statisticRows ?? []}
+            stats={withoutGold(statisticRows ?? [])}
             armory={armoryPvp}
           />
       </div>
@@ -537,7 +538,7 @@ export default async function CharacterPage({
 
       <div className="mt-4 space-y-4">
         {character.user_id && !character.hidden && <StatPeriods userId={character.user_id} characterId={character.id} />}
-        <StatisticsCard stats={statisticRows ?? []} />
+        <StatisticsCard characterId={character.id} stats={withoutGold(statisticRows ?? [])} />
       </div>
             </>
           ) },

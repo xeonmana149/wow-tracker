@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // expects means the per-character tab on the new Statistics page can just
 // hand it this data directly, no reshaping needed.
 import type { StatisticRow } from "../app/character/[id]/StatisticsCard";
+import { withoutGold } from "./goldStats";
 
 // Account Statistics page (2026-10-03, "Statistics should go to a tab with
 // account-wide statistics plus an area with all character statistics but
@@ -105,7 +106,7 @@ export async function loadAccountStatisticsData(client: SupabaseClient, userId: 
 
   const statsByCharacter: Record<string, StatisticRow[]> = {};
   for (const c of characters) statsByCharacter[c.id] = [];
-  for (const r of rows) {
+  for (const r of withoutGold(rows)) {
     statsByCharacter[r.character_id]?.push({ category: r.category, name: r.name, value: r.value });
   }
 

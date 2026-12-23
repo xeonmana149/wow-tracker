@@ -1,5 +1,6 @@
 "use client";
 
+import { GOLD_BADGES } from "../lib/goldStats";
 import { useState } from "react";
 import { localBadgeIconSrc, TIER_FRAME_SRC, FRAME_HOLE_RATIO, TIER_MEDAL_SRC } from "../lib/badgeFrames";
 import { iconUrlForFileId } from "../lib/icons";
@@ -51,6 +52,10 @@ export default function AchievementRow({
   // The bar now runs the FULL Copper -> Platinum range (previously it reset
   // to 0-100% of just "progress toward the next tier"), so the milestone
   // dots for every tier can sit at their real position along one bar.
+  // How much gold someone has made is theirs to see (lib/goldStats.ts):
+  // others get the tier reached, not the amount.
+  const secret = !isOwner && GOLD_BADGES.has(item.key);
+  const reached = secret ? Math.max(0, ...(item.thresholds ?? []).filter((t) => (item.value ?? 0) >= t.value).map((t) => t.value)) : (item.value ?? 0);
   const maxThreshold = item.thresholds?.[item.thresholds.length - 1]?.value ?? 1;
 
   // Hover preview - blows the same art up big enough to actually see the
@@ -212,14 +217,14 @@ export default function AchievementRow({
         {item.tiered ? (
           <>
             <MilestoneBar
-              value={item.value ?? 0}
+              value={reached}
               maxValue={maxThreshold}
               thresholds={item.thresholds ?? []}
               className="w-full max-w-sm"
             />
             <div className="mt-1 text-[11px] text-gray-500">
-              {Math.floor(item.value ?? 0).toLocaleString()}
-              {item.nextThreshold !== null ? ` / ${item.nextThreshold.toLocaleString()}` : " (maxed)"}
+              {secret ? "The amount only shows to the player" : Math.floor(item.value ?? 0).toLocaleString()}
+              {secret ? "" : item.nextThreshold !== null ? ` / ${item.nextThreshold.toLocaleString()}` : " (maxed)"}
               {item.thresholds && (
                 <span className="ml-2">
                   {item.thresholds.map((t) => `${t.tier} ${t.value.toLocaleString()}`).join(" · ")}

@@ -124,22 +124,11 @@ async function fetchAll<T>(table: string, columns: string): Promise<T[]> {
   return out;
 }
 
-// A statistic as a number: plain counts, or money text with coin icons
-// (read as gold). "--" and anything unreadable is null.
+// A statistic as a number. "--" and anything unreadable is null, and so is
+// gold: those statistics only show to their player (lib/goldStats.ts), so
+// they can't be picked as a column.
 function statNumber(value: string | null | undefined): number | null {
   if (typeof value !== "string") return null;
-  if (value.includes("|T")) {
-    let gold = 0;
-    let found = false;
-    const re = /(\d[\d,]*)\s*\|T[^|]*UI-(Gold|Silver|Copper)Icon[^|]*\|t/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(value))) {
-      found = true;
-      const n = Number(m[1].replace(/,/g, ""));
-      gold += m[2] === "Gold" ? n : m[2] === "Silver" ? n / 100 : n / 10000;
-    }
-    return found ? gold : null;
-  }
   const n = Number(value.replace(/,/g, ""));
   return Number.isFinite(n) ? n : null;
 }

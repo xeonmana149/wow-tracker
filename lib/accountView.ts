@@ -1,3 +1,4 @@
+import { withoutGoldAmounts } from "./goldStats";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAchievementItems, type AchievementBoardItem } from "../app/achievementBoard";
 import {
@@ -380,10 +381,10 @@ export async function loadAccountViewData(
       }),
     }));
     const merged = mergeAccountItems(perCharacterItems);
-    mergedItems = merged.items;
+    mergedItems = withoutGoldAmounts(merged.items);
     itemOwner = merged.ownerByKey;
     mainCharacterItems = mainCharacter
-      ? perCharacterItems.find((p) => p.characterId === mainCharacter.id)?.items ?? []
+      ? withoutGoldAmounts(perCharacterItems.find((p) => p.characterId === mainCharacter.id)?.items ?? [])
       : [];
 
     // Same totalAchievementCount quirk checkAccountAchievements has -

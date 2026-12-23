@@ -86,7 +86,7 @@ export default function StatisticsTabs({
           ))}
         </div>
         <div className="mt-3">
-          <StatisticsCard stats={statsByCharacter[activeCharacterId] ?? []} />
+          <StatisticsCard characterId={activeCharacterId} stats={statsByCharacter[activeCharacterId] ?? []} />
         </div>
       </section>
     </div>
