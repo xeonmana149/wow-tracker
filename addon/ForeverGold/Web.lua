@@ -7,7 +7,6 @@
 --   * each character's gold, so it can chart your gold over time
 --   * your saved farming trips (the Track tab), and how long and how much any
 --     session you haven't saved yet has made
---   * your gathering spots, which the site shares with your friends (Shared.lua)
 --   * your latest auction house scan per realm and faction, so a friend whose
 --     prices are older gets yours (Shared.lua) - only the prices that scan
 --     read, never one that came from a friend
@@ -87,23 +86,6 @@ function ns.BuildWebExport()
                 kills = b.kills, zone = ns.TrackerZone(t) or t.zone }
         end
     end
-    -- Your gathering spots, shared with your friends (Shared.lua). Never
-    -- friends' spots (f), and nothing when "Friends' spots" is off.
-    local nodes
-    if not (db.opts and db.opts.friendSpots == false) then
-        nodes = {}
-        for mapID, list in pairs(db.nodes or {}) do
-            local out = {}
-            for _, n in ipairs(type(list) == "table" and list or {}) do
-                if type(n) == "table" and not n.f and n.x and n.y and n.k then
-                    out[#out + 1] = { n.x, n.y, n.k, n.n or "", n.c or 1, n.t or 0 }
-                end
-            end
-            if #out > 0 then
-                nodes[tostring(mapID)] = out
-            end
-        end
-    end
     local scans
     if not (db.opts and db.opts.shareScans == false) then
         scans = {}
@@ -115,7 +97,7 @@ function ns.BuildWebExport()
         end
     end
     db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, open = open,
-        gone = db.sessionsGone, nodes = nodes, scans = scans }
+        gone = db.sessionsGone, scans = scans }
 end
 
 ns.Listen("READY", function()

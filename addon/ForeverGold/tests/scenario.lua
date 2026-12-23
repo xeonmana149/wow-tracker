@@ -56,8 +56,7 @@ do
     issecretvalue = function(value) return value == "restricted target" end
     local errors = #ns.errors
     M.fire("UNIT_SPELLCAST_SENT", "player", "restricted target", "cast", 3365)
-    check(not ns.IsChestName("restricted target") and #ns.errors == errors,
-        "restricted spell targets are not inspected by gathering or farming trackers")
+    check(#ns.errors == errors, "restricted spell targets are not inspected by the farming tracker")
     issecretvalue = previous
 end
 check(ns.realmKey == "6801-Horde", "price book key " .. tostring(ns.realmKey))
@@ -77,7 +76,7 @@ M.market[12347] = { { 0, 1 } }              -- cloak: bids only
 out("== window before any data")
 SlashCmdList["FOREVERGOLD"]("")
 check(ForeverGoldFrame and ForeverGoldFrame:IsShown(), "window opens")
-for _, key in ipairs({ "today", "craft", "farm", "bags", "deals", "routes", "tips" }) do
+for _, key in ipairs({ "today", "craft", "farm", "bags", "deals", "tips" }) do
     ns.ShowTab(key)
     pokeRows()
 end
@@ -239,7 +238,7 @@ check(#deals == 1 and deals[1].id == 5772, "vendor->auction deal: pattern 5s at 
 check(select(1, ns.VendorBuy(2880)) == 100, "weak flux vendor price learned")
 
 out("== tabs with data")
-for _, key in ipairs({ "today", "craft", "farm", "bags", "deals", "routes", "tips" }) do
+for _, key in ipairs({ "today", "craft", "farm", "bags", "deals", "tips" }) do
     ns.ShowTab(key)
     pokeRows()
 end
@@ -255,10 +254,10 @@ do
     check(first == 1, "To do numbers its list, best first")
     -- the Make switch
     ns.ShowTab("make")
-    F.toolbar.buttons[3]._scripts.OnClick(F.toolbar.buttons[3])
-    check(ns.UI.makeMode == "routes" and F.plot:IsShown(), "Make > Routes shows the map")
+    F.toolbar.buttons[2]._scripts.OnClick(F.toolbar.buttons[2])
+    check(ns.UI.makeMode == "farm", "Make > Farm")
     F.toolbar.buttons[1]._scripts.OnClick(F.toolbar.buttons[1])
-    check(ns.UI.makeMode == "craft" and not F.plot:IsShown(), "Make > Craft hides it")
+    check(ns.UI.makeMode == "craft", "Make > Craft")
     -- the details pane
     local function paneText()
         local t = { strip(F.pane.title:GetText() or "") }
@@ -740,809 +739,99 @@ do
     ns.db.opts.postQty = nil
 end
 
-out("== gathering + route")
-local spots = { { 0.50, 0.50 }, { 0.40, 0.45 }, { 0.60, 0.40 }, { 0.45, 0.60 }, { 0.52, 0.48 }, { 0.47, 0.42 }, { 0.58, 0.55 } }
-for i, s in ipairs(spots) do
-    M.player.x, M.player.y = s[1], s[2]
-    M.fire("UNIT_SPELLCAST_SENT", "player", i % 2 == 0 and "Tin Vein" or "Copper Vein", "cast", 2575)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2575)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2575) -- second swing at the same vein
-end
-M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2657) -- smelting must not count
--- Find Herbs / Find Minerals only turn on minimap tracking: no spot
-M.player.x, M.player.y = 0.10, 0.90
-for _, id in ipairs({ 2383, 2580 }) do
-    M.fire("UNIT_SPELLCAST_SENT", "player", "", "cast", id)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", id)
-end
-check(ns.GatherKind(2383) == nil and ns.GatherKind(2580) == nil and ns.GatherKind(2366) == "herb",
-    "Find Herbs and Find Minerals aren't gathering; Herb Gathering is")
-do -- each spot shows what it gives, not a generic leaf or pickaxe
-    local copper = C_Item.GetItemIconByID(2770)
-    check(copper and ns.NodeIcon({ k = "ore", n = "Copper Vein" }) == copper
-        and ns.NodeIcon({ k = "ore", n = "Ooze Covered Copper Vein" }) == copper, "a copper vein shows Copper Ore")
-    local herbIcon = C_Item.GetItemIconByID(2447)
-    check(herbIcon and ns.NodeIcon({ k = "herb", n = "Peacebloom" }) == herbIcon
-        and ns.NodeIcon({ k = "herb", n = "Wilted Peacebloom" }) == herbIcon, "a Peacebloom (and WoW Forever's Wilted Peacebloom) shows Peacebloom")
-    check(ns.NodeIcon({ k = "herb" }) == ns.KINDS.herb.icon and ns.NodeIcon({ k = "herb", n = "Mystery Weed" }) == ns.KINDS.herb.icon
-        and ns.NodeIcon({ k = "fish", n = "Fishing spot" }) == ns.KINDS.fish.icon, "unknown, nameless and fishing spots keep the kind's picture")
-    -- an item the game hasn't loaded yet gives the question mark (2026-11-21:
-    -- an ore vein showed as a "?" for good): the kind's picture until it loads
-    local real = C_Item.GetItemIconByID
-    C_Item.GetItemIconByID = function() return 134400 end
-    check(ns.NodeIcon({ k = "ore", n = "Silver Vein" }) == ns.KINDS.ore.icon, "an ore not loaded yet shows the ore picture, not a question mark")
-    C_Item.GetItemIconByID = real
-    check(ns.NodeIcon({ k = "ore", n = "Silver Vein" }) == real(2775), "and its own picture once it has loaded")
-end
-do -- spots an older version saved for Find Herbs (no name) are cleared once
-    ns.db.nodes[4343] = { { x = 0.1, y = 0.1, k = "herb", n = "", c = 3, t = time() },
-        { x = 0.2, y = 0.2, k = "herb", n = "Peacebloom", c = 1, t = time() },
-        { x = 0.3, y = 0.3, k = "ore", c = 1, t = time() } }
-    ns.db.nodes[4344] = { { x = 0.5, y = 0.5, k = "herb", c = 1, t = time() } }
-    ns.db.opts.findHerbsFixed = nil
-    ns.InitDB()
-    local left = ns.db.nodes[4343]
-    check(#left == 2 and left[1].n == "Peacebloom" and left[2].k == "ore" and ns.db.nodes[4344] == nil and ns.db.opts.findHerbsFixed,
-        "nameless herb spots are removed, real herbs and ore are kept")
-    ns.db.nodes[4343] = nil
-end
-M.fishing = true; M.player.x, M.player.y = 0.30, 0.30; M.fire("LOOT_READY"); M.advance(1); M.fishing = false
-check(#ns.db.nodes[1413] == 8, "7 veins + 1 fishing spot recorded (repeat swings merged): " .. #ns.db.nodes[1413])
-ns.ShowTab("routes"); pokeRows(); dumpRows("Routes", 8)
+out("== the gathering side is gone; routes through a list of places still work")
 do
-    local F = ForeverGoldFrame
-    local P, plotter = F.plot, F.plotter
-    local function msg() return strip(P.msg:GetText() or "") end
-    local function markerFor(node)
-        for i = 1, plotter.usedMarks do
-            if plotter.marks[i].node == node then return plotter.marks[i] end
-        end
+    -- Find Herbs / Find Minerals only turn on minimap tracking
+    check(ns.GatherKind(2383) == nil and ns.GatherKind(2580) == nil and ns.GatherKind(2366) == "herb",
+        "Find Herbs and Find Minerals aren't gathering; Herb Gathering is")
+    -- spots saved by an older version are left alone, and nothing adds to them
+    ns.db.nodes = { [1413] = { { x = 0.1, y = 0.1, k = "ore", n = "Copper Vein", c = 1, t = 1 } } }
+    M.player.x, M.player.y = 0.50, 0.50
+    M.fire("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast", 2575)
+    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2575)
+    M.fire("UNIT_SPELLCAST_SENT", "player", "Battered Chest", "Cast-1", 3365)
+    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3365)
+    M.fishing = true; M.fire("LOOT_READY"); M.advance(1); M.fishing = false
+    ns.BuildWebExport()
+    check(#ns.db.nodes[1413] == 1 and ns.db.webExport.nodes == nil, "gathering records no spots, and none are sent to the website")
+    ns.db.nodes = nil
+    for _, gone in ipairs({ "RecordNode", "NewPlotter", "MergeSharedNodes", "Beam", "ToggleMapMenu", "MinimapPins", "RedrawWorldMap" }) do
+        check(ns[gone] == nil, gone .. " is gone")
     end
-    local function check2(kind) for _, cb in ipairs(P.checks) do if cb.kind == kind then return cb end end end
-    ns.UI.routeKinds.ore, ns.UI.routeKinds.herb, ns.UI.routeKinds.fish = true, true, false
-    ns.RefreshUI(true)
-    check(P:IsShown() and plotter.usedTiles - plotter.pieceTiles == 12 and P.artState == "ok", "the zone's own map is drawn under the spots: "
-        .. tostring(plotter.usedTiles) .. " tiles")
-    check(plotter.pieceTiles == 12, "explored areas (2 tiles) plus the rest of the zone revealed (10): " .. tostring(plotter.pieceTiles))
-    ns.db.opts.revealMap = false
-    ns.RefreshUI(true)
-    check(plotter.pieceTiles == 2, "with reveal off, only what you've explored: " .. tostring(plotter.pieceTiles))
-    ns.db.opts.revealMap = true
-    ns.RefreshUI(true)
-    check(F.list.rows[1].d.type == "header" and strip(F.list.rows[1].d.text) == "Kalimdor", "zones are grouped by continent")
-    check(F.zoneSearch:IsShown(), "with a search box over the list")
-    check(F.list.rows[2] and strip(F.list.rows[2].sub:GetText()) == "7 ore veins · 1 fishing spot · No herbs recorded",
-        "zone row says what's there: " .. strip(F.list.rows[2] and F.list.rows[2].sub:GetText() or ""))
-    check(strip(P.count:GetText()) == "7 matching spots" and msg() == "", "Include row counts matching spots: " .. strip(P.count:GetText()))
-    check(strip(P.sum:GetText()):find("^7 stops") and P.start:IsShown() and not P.start.disabled and not P.finish:IsShown(),
-        "it previews a loop with Start route before anything starts: " .. strip(P.sum:GetText()))
-    check(strip(P.sum:GetText()):find("about [%d,]+ yards$"), "with a rough distance in yards")
-    check(strip(P.sub:GetText()):find("^Suggested loop through your recorded gathering spots"), "and says it's only a suggestion")
-    check(ns.route == nil, "previewing doesn't start a route")
-    -- unticking ore leaves nothing: the map says so
-    check2("ore"):Click()
-    check(not check2("ore").checked and msg():find("match what's ticked") and msg():find("Ore"), "nothing ticked that's here: " .. msg())
-    check(P.start.disabled, "and Start is off")
-    check2("ore"):Click()
-    -- leave a spot out, then start from another
-    local nodes = ns.db.nodes[1413]
-    local odd, startAt
-    for _, n in ipairs(nodes) do
-        if n.k == "ore" then
-            if not odd then odd = n elseif not startAt then startAt = n end
-        end
+    ns.ShowTab("make"); pokeRows()
+    local labels = {}
+    for _, b in ipairs(ForeverGoldFrame.toolbar.buttons) do if b:IsShown() then labels[#labels + 1] = strip(b.text:GetText()) end end
+    check(not table.concat(labels, ","):find("Routes") and labels[1] == "Craft" and labels[2] == "Farm", "Make has Craft and Farm: " .. table.concat(labels, ","))
+
+    -- the beams' game settings go back to what they were
+    local cvars = {}
+    local realSet, realUI = SetCVar, ForeverUIDB
+    SetCVar = function(k, v) cvars[k] = v end
+    ns.db.beamCVars = { softTargetInteract = "1", SoftTargetIconInteract = "0" }
+    ForeverUIDB = nil
+    M.fire("PLAYER_REGEN_ENABLED")
+    check(cvars.softTargetInteract == "1" and cvars.SoftTargetIconInteract == "0" and ns.db.beamCVars == nil, "the beams' game settings are put back once")
+    cvars = {}
+    ns.db.beamCVars = { softTargetInteract = "1", SoftTargetIconInteract = "0" }
+    ForeverUIDB = { nodeGlowState = { nodeGlowCVars = {} } }
+    M.fire("PLAYER_REGEN_ENABLED")
+    check(cvars.softTargetInteract == nil and cvars.SoftTargetIconInteract == "0", "but not the ones Forever UI's sparkles use")
+    SetCVar, ForeverUIDB = realSet, realUI
+end
+do
+    local spots = { { 0.50, 0.50 }, { 0.40, 0.45 }, { 0.60, 0.40 }, { 0.45, 0.60 }, { 0.52, 0.48 }, { 0.47, 0.42 }, { 0.58, 0.55 } }
+    local pts, naive = {}, {}
+    for i, p in ipairs(spots) do
+        pts[i] = { x = p[1], y = p[2], k = "mob", n = "Coyote", c = 1 }
+        naive[i] = { x = p[1], y = p[2] }
     end
-    markerFor(odd):Click("LeftButton"); M.advance(1)
-    check(odd.skip and strip(P.sum:GetText()):find("^6 stops") and strip(P.count:GetText()):find("1 left out"),
-        "clicking a spot leaves it out: " .. strip(P.sum:GetText()) .. " / " .. strip(P.count:GetText()))
-    markerFor(startAt):Click("RightButton"); M.advance(1)
-    local plan = ns.UI.plan
-    check(plan and plan.pts[plan.first] == startAt and markerFor(startAt).tag:GetText() == "Start", "right-click picks where to start")
-    -- Save, then Start
-    P.save:Click()
-    check(ns.db.routes[1413] and ns.db.routes[1413].kinds.ore and ns.db.routes[1413].start, "Save route keeps what's ticked and the start")
-    P.start:Click(); M.advance(1)
-    check(ns.route and ns.route.n == 6 and ns.route.pts[ns.route.i] == startAt, "Start route follows the previewed loop")
-    check(P.pause:IsShown() and P.skip:IsShown() and P.finish:IsShown() and not P.start:IsShown(),
-        "running: Pause, Skip stop and End route replace Start")
-    check(strip(P.sum:GetText()):find("^Stop 1 of 6"), "with progress: " .. strip(P.sum:GetText()))
-    P.skip:Click(); M.advance(1)
-    check(strip(P.sum:GetText()):find("^Stop 2 of 6"), "Skip stop moves on: " .. strip(P.sum:GetText()))
-    P.pause:Click(); M.advance(1)
-    M.update(0.2)
-    check(ns.route.paused and strip(P.sum:GetText()):find("paused") and strip(ForeverGoldGuide.line1:GetText()) == "Route paused",
-        "Pause holds your place and says so on the arrow")
+    M.player.x, M.player.y = 0.50, 0.505
+    local route = ns.StartRoute(ns.PlanRouteThrough(1413, pts))
+    check(route and route.n == 7, "a route through 7 places")
+    local function len(list)
+        local t = 0
+        for i = 1, #list do
+            local a, b = list[i], list[(i % #list) + 1]
+            t = t + math.sqrt(((a.x - b.x) * 1.5) ^ 2 + (a.y - b.y) ^ 2)
+        end
+        return t
+    end
+    check(route.length <= len(naive) + 1e-9, "at least as short as the order given")
+    check(M.waypoint ~= nil, "map waypoint set")
+    check(ForeverGoldGuide and ForeverGoldGuide:IsShown(), "guide arrow shown")
+    M.update(1.1)
+    local st = ns.RouteStatus()
+    check(st.onMap and st.name == "Coyote" and st.yards and st.yards > 0, "distance in yards: " .. string.format("%.0f", st.yards or -1))
+    -- due south of the target facing north: the arrow points straight ahead
+    local pt = route.pts[route.i]
+    M.player.x, M.player.y, M.player.facing = pt.x, pt.y + 0.05, 0
+    st = ns.RouteStatus()
+    check(math.abs(st.angle) < 0.01, "target due north while facing north -> arrow straight ahead")
+    M.player.facing = math.pi / 2
+    st = ns.RouteStatus()
+    check(math.abs(st.angle + math.pi / 2) < 0.01, "facing west -> arrow points right")
+    local before = route.i
+    M.player.x, M.player.y = pt.x, pt.y + 0.001
+    M.update(1.1)
+    check(ns.route.i ~= before, "arriving advances to the next stop")
+    local g = ForeverGoldGuide
+    g.pause._scripts.OnClick(g.pause); M.update(0.2)
     local held = ns.route.i
     M.player.x, M.player.y = ns.route.pts[held].x, ns.route.pts[held].y
     M.update(0.5)
-    check(ns.route.i == held, "paused routes don't move on when you arrive")
-    P.pause:Click(); M.advance(1)
-    check(not ns.route.paused and strip(P.pause.text:GetText()) == "Pause", "Resume carries on")
-    check(strip(F.status:GetText()):find("^Route running in The Barrens: stop") and not F.scanButton:IsShown(),
-        "the footer shows the route and your spots, not auction prices: " .. strip(F.status:GetText()))
-    P.finish:Click(); M.advance(1)
-    check(ns.route == nil and P.start:IsShown(), "End route goes back to the preview")
-    -- the zone menu
-    P.zoneBtn:Click()
-    check(P.menu:IsShown() and not P.menu.a.disabled, "the zone menu offers to put left-out spots back")
-    P.menu.a:Click(); M.advance(1)
-    check(not odd.skip and not P.menu:IsShown(), "which it does")
-    ns.db.routes[1413] = nil
-    ns.UI.routeStart[1413] = nil
-    -- forgetting a zone needs a second click
-    ns.db.nodes[4242] = { { x = 0.2, y = 0.2, k = "herb", c = 1, t = time() }, { x = 0.3, y = 0.3, k = "herb", c = 1, t = time() } }
-    ns.Fire("NODES_UPDATED"); M.advance(1)
-    local function search(text)
-        F.zoneSearch:SetText(text)
-        F.zoneSearch._scripts.OnTextChanged(F.zoneSearch)
-        M.advance(1)
-        local titles = {}
-        for i = 1, F.list.count do
-            local d = F.list.rows[i].d
-            titles[#titles + 1] = strip(d.type == "header" and ("[" .. (d.text or "") .. "]") or (d.title or d.text or ""))
-        end
-        return table.concat(titles, " | ")
-    end
-    check(search("zone 42") == "[Other places] | Zone 4242", "searching finds a zone by name: " .. search("zone 42"))
-    check(search("kalim") == "[Kalimdor] | The Barrens", "or every zone on a continent: " .. search("kalim"))
-    check(search("nowhere"):find("No zones or continents match"), "and says when nothing matches")
-    search("")
-    local row4242
-    for i = 1, F.list.count do
-        if F.list.rows[i].d.key == "zone:4242" then row4242 = F.list.rows[i] end
-    end
-    row4242._scripts.OnClick(row4242)
-    check(ns.UI.routeMap == 4242 and ns.UI.routeKinds.herb, "picking a herb-only zone ticks Herbs")
-    check(P.artState == "none" and strip(P.note:GetText()):find("plain grid"), "no map picture: says so and draws a grid")
-    P.zoneBtn:Click(); P.menu.c:Click()
-    check(ns.db.nodes[4242] and strip(P.menu.text:GetText()):find("^Forget all 2 spots"), "Forget asks first")
-    P.menu.b:Click()
-    check(ns.db.nodes[4242] and not P.menu:IsShown(), "Keep them keeps them")
-    P.zoneBtn:Click(); P.menu.c:Click(); P.menu.a:Click(); M.advance(1)
-    check(ns.db.nodes[4242] == nil, "Forget them forgets")
-    ns.UI.routeMap = 1413
-    -- other tabs don't show any of it (the zone name used to stay on screen)
-    ns.ShowTab("chars")
-    check(not F.plot:IsShown(), "the map and its zone name hide on other tabs")
-    ns.ShowTab("routes")
-end
-M.player.x, M.player.y = 0.50, 0.505
-local route = ns.BuildRoute(1413, { ore = true, herb = true, fish = false })
-check(route and route.n == 7, "route through 7 ore spots")
--- the loop should not be longer than the naive recorded order
-local function len(pts) local t = 0; for i = 1, #pts do local a, b = pts[i], pts[(i % #pts) + 1]; t = t + math.sqrt(((a.x - b.x) * 1.5) ^ 2 + (a.y - b.y) ^ 2) end return t end
-local naive = {}
-for i, s in ipairs(spots) do naive[i] = { x = s[1], y = s[2] } end
-out(string.format("  route length %.4f vs gathered order %.4f", route.length, len(naive)))
-check(route.length <= len(naive) + 1e-9, "route is at least as short as the order you gathered in")
-check(M.waypoint ~= nil, "map waypoint set")
-check(ForeverGoldGuide and ForeverGoldGuide:IsShown(), "guide arrow shown")
-M.update(1.1)
-out("  guide: " .. strip(ForeverGoldGuide.line1:GetText()) .. " | " .. strip(ForeverGoldGuide.line2:GetText()))
-local st = ns.RouteStatus()
-check(st.onMap and st.yards and st.yards > 0, "distance in yards: " .. string.format("%.0f", st.yards or -1))
--- stand due south of the target facing north: arrow should point straight ahead
-local pt = route.pts[route.i]
-M.player.x, M.player.y, M.player.facing = pt.x, pt.y + 0.05, 0
-st = ns.RouteStatus()
-check(math.abs(st.angle) < 0.01, "target due north while facing north -> arrow straight ahead")
-M.player.facing = math.pi / 2 -- now facing west: target is to the right => negative (clockwise) turn
-st = ns.RouteStatus()
-check(math.abs(st.angle + math.pi / 2) < 0.01, "facing west -> arrow points right")
-local before = route.i
-M.player.x, M.player.y = pt.x, pt.y + 0.001
-M.update(1.1)
-check(ns.route.i ~= before, "arriving advances to the next stop")
--- loot beam: a gold column on the game's waypoint marker while on a route
-do
-    local B = ns.Beam
-    check(ns.db.opts.lootBeam == false, "loot beams start off")
-    ns.db.opts.lootBeam = true -- exercise the optional beam implementation below
-    M.navDistance = 60
-    M.update(0.05)
-    local f = B.frame
-    check(f and f:IsShown() and f.color[1] == 1 and f.color[3] < 0.2, "on a route: a bright gold beam on the next stop")
-    check(f:GetParent() == WorldFrame, "drawn on the world's layer, under nameplates and the UI")
-    check(#f.halos == 3 and #f.core == 8 and f.coreRGB[1] > f.color[1] - 0.001 and f.coreRGB[3] > f.color[3],
-        "a core lifted towards white, inside three halos, each a run of segments")
-    -- A settled reading: the tilt is smoothed over a few frames.
-    local function settle(n)
-        for _ = 1, n or 12 do M.update(0.05) end
-    end
-    local function show(label)
-        return label .. string.format(" (tilt %.0f deg, %.0f px tall, lean %.1f, pool %.2f)",
-            math.deg(f.tilt or 0), f.len or 0, f.dx or 0, f.flat or 0)
-    end
-
-    -- The camera is worked out from the marker: check the sums both ways.
-    do
-        local focal = 450 / (math.tan(math.rad(45)) * 0.75)
-        for _, case in ipairs({ { 0.30, 0.2, 60 }, { 0.9, -0.3, 15 }, { -0.1, 0.05, 120 } }) do
-            local tilt, bearing, dist = case[1], case[2], case[3]
-            local sx, sy = B.Project(tilt, dist * math.cos(bearing), dist * math.sin(bearing), -1.9, 12, focal)
-            local t2, b2 = B.SolveCamera(sx, sy, dist, -1.9, 12, focal)
-            check(math.abs(t2 - tilt) < 0.01 and math.abs(b2 - bearing) < 0.01,
-                string.format("the camera's tilt comes back from where the spot is on screen (%.2f -> %.2f)", tilt, t2))
-        end
-    end
-
-    -- Put the marker where a camera at this tilt would see the spot.
-    local eye = (IsMounted and IsMounted()) and 3.2 or 1.9
-    local focal = 450 / (math.tan(math.rad(45)) * 0.75)
-    local function seeAt(tilt, bearing, dist)
-        local zoom = GetCameraZoom and GetCameraZoom() or 12
-        local sx, sy = B.Project(tilt, dist * math.cos(bearing), dist * math.sin(bearing), -eye, zoom, focal)
-        M.navX, M.navY, M.navDistance = 800 + sx, 450 + sy, dist
-        settle()
-    end
-    -- Seen from the side: a tall, upright column.
-    seeAt(0.12, 0, 25)
-    local side = f.len
-    check(math.abs(f.tilt - 0.12) < 0.03 and f.dy > 0 and math.abs(f.dx) < 1, show("from the side it stands up straight"))
-    check(f.flat < 0.5, show("and its pool on the ground is a thin ellipse"))
-    -- Zoomed right out: a spot just ahead, seen nearly side-on, then from above.
-    GetCameraZoom = function() return 35 end
-    seeAt(0.2, 0, 3)
-    local level = f.len
-    seeAt(1.2, 0, 3)
-    check(math.abs(f.tilt - 1.2) < 0.03 and f.len < level * 0.7 and f.flat > 0.8,
-        show("looking down on it from above, it's foreshortened over a round pool"
-        .. string.format(" (%.0f px side-on)", level)))
-    GetCameraZoom = nil
-    -- Looking down, upright things lean outwards towards the sides.
-    seeAt(0.9, -0.5, 15)
-    local leftLean = f.dx
-    seeAt(0.9, 0.5, 15)
-    check(leftLean < -1 and f.dx > 1, show("on the left it leans left, on the right it leans right"
-        .. string.format(" (%.1f / %.1f)", leftLean, f.dx)))
-    -- Nearer parts look wider: looking down, the top is nearer than the foot.
-    check(f.topW >= f.coreW, "looking down, its top is a touch wider than its foot")
-    seeAt(0.12, 0, 25)
-    M.navDistance = 60
-    settle()
-    local near = f.len
-    M.navDistance = 300
-    settle()
-    check(f:IsShown() and f.len < near, "further away, a shorter beam")
-    M.navDistance = 3000
-    settle()
-    check(f:IsShown() and f.len >= 40 and f.coreW >= 1.6, show("a long way off it still stands out, never a speck"))
-    seeAt(0.3, 0, 6)
-    check(f.len <= 900 * 0.45 + 0.01 and f.coreW <= 4.5, show("up close it stays slim, never filling the screen"))
-    local y1 = select(5, f.motes[1]:GetPoint(1))
-    M.advance(0.4); M.update(0.05)
-    local y2 = select(5, f.motes[1]:GetPoint(1))
-    check(#f.motes == 4 and y1 and y2 and y1 ~= y2, "motes of light drift up the shaft")
-    M.navX, M.navY = nil, nil
-    M.navOffscreen = true
-    M.update(0.05)
-    check(not f:IsShown(), "spot off screen: no beam")
-    M.navOffscreen = nil
-    M.navDistance = 2
-    M.update(0.05)
-    check(not f:IsShown(), "standing on the spot: the beam fades away")
-    M.navDistance = 60
-    ns.db.opts.lootBeam = false
-    M.update(0.05)
-    check(not f:IsShown(), "loot beams can be switched off")
-    ns.db.opts.lootBeam = true
-    M.update(0.05)
-    check(f:IsShown(), "and back on")
-
-    -- One part failing doesn't take the others down, is saved with where
-    -- it failed, and is tried again later.
-    local soft = B.parts[2]
-    local realRun = soft.run
-    local calls = 0
-    soft.run = function() calls = calls + 1; error("boom") end
-    local errsBefore = #ns.errors
-    M.update(0.05)
-    check(calls == 1 and #ns.errors == errsBefore + 1, "a failing part is caught")
-    local saved = ns.db.errorLog and ns.db.errorLog[1]
-    check(saved and saved.w == "loot-beam (on the object)" and saved.e:find("boom", 1, true) and saved.v == ns.VERSION
-        and saved.e:find(":%d+:") and saved.s and saved.s ~= "", "and saved with the version and where it failed: " .. tostring(saved and saved.e))
-    M.update(0.05)
-    check(f:IsShown(), "the marker's beam keeps going")
-    check(calls == 1, "the failing part waits before trying again")
-    M.advance(31)
-    M.update(0.05)
-    check(calls == 2 and ns.db.errorLog[1].n == 2, "half a minute later it's tried again (same error counted, not repeated)")
-    for _ = 1, 4 do M.advance(31); M.update(0.05) end
-    local stuck = calls
-    M.advance(31); M.update(0.05)
-    check(calls == stuck and stuck == 5, "after 5 failures it stays off until /reload")
-    soft.run, soft.fails, soft.off = realRun, nil, nil
-    M.printed = M.printed or {}
-    local printedBefore = #M.printed
-    SlashCmdList.FOREVERGOLD("debug")
-    local said = {}
-    for i = printedBefore + 1, #M.printed do said[#said + 1] = strip(M.printed[i]) end
-    local joined = table.concat(said, " / ")
-    check(joined:find("saved errors", 1, true) and joined:find("loot-beam (on the object)  (x5): ", 1, true)
-        and joined:find("boom", 1, true), "/gold debug shows the saved error, with how often")
-    -- These were on purpose: not errors for the end-of-run count.
-    for _ = 1, #ns.errors - errsBefore do table.remove(ns.errors, 1) end
-    ns.db.errorLog = nil
-end
-ForeverGoldGuide.skip._scripts.OnClick(ForeverGoldGuide.skip)
-WorldMapFrame.OnMapChanged(WorldMapFrame)
-WorldMapFrame._scripts.OnShow(WorldMapFrame)
-do
-    local wp = ns.WorldMapPlot()
-    check(wp and wp.usedMarks == 8 and wp.usedLines > 0, "world map: every spot and the route: " .. tostring(wp and wp.usedMarks))
-    local mk = wp.marks[1]
-    check((not mk.back:IsShown() or mk.back._masks) and mk._mouse,
-        "spot icons have a round background or none, and notice the mouse")
-    GameTooltip._lines = {}
-    mk._scripts.OnEnter(mk)
-    local tipHead = strip(GameTooltip._lines[1] or "")
-    check(mk.node and tipHead == mk.node.n and strip(GameTooltip._lines[2] or ""):find("gathered"),
-        "hovering a spot on the map says what it is: " .. tipHead .. " / " .. strip(GameTooltip._lines[2] or ""))
-    -- OpenMap's stitched map: spots placed through its API, our switch in its menu
-    local toggles, events = {}, {}
-    OpenMapAPI = {
-        IsStitched = function() return true end,
-        WorldFromMap = function(m, x, y) if m == 1413 then return 0.4 + x * 0.1, 0.3 + y * 0.1 end end,
-        MapFromWorld = function(host, u, v) return (u - 0.4) * 3, (v - 0.3) * 3 end,
-        ArtTopLevel = function() return 900 end,
-        RegisterCallback = function(owner, event, fn) events[event] = fn end,
-        RegisterMenuToggle = function(owner, spec) toggles[spec.id] = spec end,
-    }
-    M.fire("ADDON_LOADED", "OpenMap")
-    ns.RedrawWorldMap()
-    check(toggles.spots and toggles.minimap and events.OpenMap_StitchedChanged, "OpenMap gets our switches and tells us when it changes")
-    check(wp.usedMarks == 8, "spots drawn on OpenMap's stitched map too")
-    do
-        -- zooming: every spot keeps its size on screen and its place, nothing drawn again
-        local zoom = 2
-        local oldScale = WorldMapFrame.GetCanvasScale
-        WorldMapFrame.GetCanvasScale = function() return zoom end
-        ns.RedrawWorldMap()
-        local mk, lines = wp.marks[1], wp.usedLines
-        local function placed(m)
-            local p = m._points[1]
-            return p[4] * m:GetScale(), -p[5] * m:GetScale()
-        end
-        local x0, y0 = placed(mk)
-        check(math.abs(mk:GetScale() - 0.5) < 1e-9 and math.abs(x0 - mk.px) < 1e-6 and math.abs(y0 - mk.py) < 1e-6,
-            "a spot on a zoomed map is scaled down by the zoom and stays where it belongs")
-        local draws, realDraw = 0, wp.Draw
-        wp.Draw = function(...) draws = draws + 1; return realDraw(...) end
-        zoom = 5
-        M.update(0.016)
-        local x1, y1 = placed(mk)
-        check(draws == 0 and wp.marks[1] == mk and math.abs(mk:GetScale() - 0.2) < 1e-9
-            and math.abs(x1 - x0) < 1e-6 and math.abs(y1 - y0) < 1e-6 and wp.usedLines >= lines,
-            "zooming on rescales the same spots the very next frame, in place, without drawing them again")
-        check(wp.usedLines > lines, "and the route's legs, longer on screen now, get their direction arrows")
-        wp.Draw = realDraw
-        WorldMapFrame.GetCanvasScale = oldScale
-        ns.RedrawWorldMap()
-        check(mk:GetScale() == 1, "back at no zoom: full size")
-    end
-    do
-        -- zooming fades the spots and the route out, and back in once it stops
-        local zoom = 1
-        local oldScale = WorldMapFrame.GetCanvasScale
-        WorldMapFrame.GetCanvasScale = function() return zoom end
-        ns.RedrawWorldMap()
-        local function frames(n, zooming)
-            for _ = 1, n do
-                if zooming then zoom = zoom * 1.02 end
-                M.clock = M.clock + 1 / 60
-                M.update(1 / 60)
-            end
-        end
-        frames(40)      -- (the zoom checks above left a fade under way)
-        check(ns.ZoomFadeAlpha() == 1 and wp.markFrame:IsShown(), "still: the spots show")
-        frames(12, true)
-        check(ns.ZoomFadeAlpha() == 0 and not wp.markFrame:IsShown() and not wp.lineFrame:IsShown(),
-            "zooming: the spots and the route fade out and are hidden")
-        frames(3)
-        check(ns.ZoomFadeAlpha() == 0, "a moment's pause in the zoom keeps them away")
-        frames(12)      -- (stopped after 0.08 s, back in over 0.1 s)
-        check(ns.ZoomFadeAlpha() == 1 and wp.markFrame:IsShown() and wp.lineFrame:IsShown(),
-            "the zoom stopped: they fade back in")
-        OpenMapDB = { worldmap = { zoomHidePins = false } }
-        frames(12, true)
-        check(ns.ZoomFadeAlpha() == 1 and wp.markFrame:IsShown(), "OpenMap's fade-icons switch off: ours stay too")
-        OpenMapDB = nil
-        frames(12, true)
-        WorldMapFrame:Hide(); WorldMapFrame:Show()
-        check(ns.ZoomFadeAlpha() == 1 and wp.markFrame:IsShown(), "a map closed mid-zoom opens with them showing")
-        WorldMapFrame.GetCanvasScale = oldScale
-        ns.RedrawWorldMap()
-    end
-    do
-        -- only the zone you're looking at: not a neighbour's spots, not on another map
-        local all, lines = wp.usedMarks, wp.usedLines
-        ns.db.nodes[1411] = { { x = 0.5, y = 0.5, k = "herb", n = "Peacebloom" } }
-        ns.RedrawWorldMap()
-        check(wp.usedMarks == all, "a neighbouring zone's spots aren't drawn on this one")
-        local oldID, oldFrom = WorldMapFrame.GetMapID, OpenMapAPI.WorldFromMap
-        OpenMapAPI.WorldFromMap = function(m, x, y) return 0.4 + x * 0.1, 0.3 + y * 0.1 end
-        WorldMapFrame.GetMapID = function() return 1411 end
-        ns.RedrawWorldMap()
-        check(wp.usedMarks == 1 and wp.usedLines == 0, "looking at that zone: only its spot, and no route from elsewhere")
-        OpenMapAPI.WorldFromMap = oldFrom
-        WorldMapFrame.GetMapID = function() return 1414 end
-        ns.RedrawWorldMap()
-        check(wp.usedMarks == 0 and wp.usedLines == 0, "on the continent: no spots at all")
-        WorldMapFrame.GetMapID = oldID
-        ns.db.nodes[1411] = nil
-        ns.RedrawWorldMap()
-        check(wp.usedMarks == all and wp.usedLines == lines, "back on the zone: its spots and route again")
-    end
-    toggles.spots.set(false)
-    check(wp.usedMarks == 0 and toggles.spots.get() == false and ns.db.opts.worldMapSpots == false, "its switch hides them")
-    toggles.spots.set(true)
-
-    -- The map's gathering button and its filter
-    local mb = ForeverGoldMapButton
-    check(mb and mb:IsShown(), "the world map has a gathering button")
-    check(mb.icon._texture == "Interface\\AddOns\\ForeverGold\\Icon" and mb.edge._texture == "Interface\\Minimap\\MiniMap-TrackingBorder",
-        "it's round with a gold ring like the map's other buttons, showing Forever Gold's logo")
-    check(toggles["kind-herb"] and toggles["kind-ore"] and toggles["kind-fish"] and toggles["kind-chest"] and toggles.route,
-        "OpenMap's menu has a switch per kind and the route line (each can be starred onto its bar)")
-    mb:Click()
-    local menu = ForeverGoldMapFilter
-    check(menu and menu:IsShown() and #menu.rows == 7, "clicking it opens the filter")
-    local all, ores = wp.usedMarks, 0
-    for _, n in ipairs(ns.db.nodes[1413]) do if n.k == "ore" then ores = ores + 1 end end
-    menu.rows[3]:Click() -- Ore
-    check(ores > 0 and wp.usedMarks == all - ores and not ns.MapKindOn("ore") and toggles["kind-ore"].get() == false,
-        "untick Ore: only the ore spots go: " .. wp.usedMarks .. " of " .. all)
-    toggles["kind-ore"].set(true)
-    check(wp.usedMarks == all and ns.MapKindOn("ore") and menu.rows[3].get(), "OpenMap's switch brings them back, and the menu agrees")
-    menu.rows[6]:Click() -- Route line
-    check(wp.usedLines == 0 and wp.usedMarks == all, "untick Route line: the line goes, the spots stay")
-    menu.rows[6]:Click()
-    check(wp.usedLines > 0, "and back")
-    mb:Click("RightButton")
-    check(wp.usedMarks == 0 and ns.db.opts.worldMapSpots == false and toggles.spots.get() == false,
-        "right-click: everything off at once")
-    mb:Click("RightButton")
-    check(wp.usedMarks == all, "right-click again: back on")
-    -- A character without Mining doesn't see veins
-    M.lostProf = "Mining"
-    M.fire("SKILL_LINES_CHANGED")
-    M.advance(1.1)
-    check(not ns.CanGather("ore") and ns.CanGather("herb") and ns.CanGather("chest")
-        and wp.usedMarks == all - ores, "no Mining: the veins leave the map, the rest stay: " .. wp.usedMarks .. " of " .. all)
-    ns.db.opts.onlyMyProfs = false
-    ns.RedrawWorldMap()
-    check(wp.usedMarks == all, "the setting off: every spot again")
-    ns.db.opts.onlyMyProfs = true
-    M.lostProf = nil
-    M.fire("SKILL_LINES_CHANGED")
-    M.advance(1.1)
-    check(wp.usedMarks == all and ns.CanGather("ore"), "learn Mining: the veins come back")
-    mb:Click()
-    check(not menu:IsShown(), "clicking the button again closes the filter")
-    -- Other addons' round buttons (Krowi_WorldMapButtons) down the top left: ours goes under them
-    local function krowiButton(shown)
-        local b = CreateFrame("Button", nil, WorldMapFrame)
-        b:SetSize(32, 32)
-        if not shown then b:Hide() end
-        return b
-    end
-    local krowi = { AnchorPoint = "TOPLEFT", XOffset = 3, YOffset = 0,
-        Buttons = { krowiButton(true), krowiButton(true), krowiButton(false), krowiButton(true) } }
-    function krowi.SetPoints() end
-    LibStub = { GetLibrary = function(_, name, silent) if name == "Krowi_WorldMapButtons-1.4" then return krowi end end }
-    ns.RedrawWorldMap()
-    local p, _, rp, bx, by = mb:GetPoint()
-    check(p == "TOPLEFT" and rp == "TOPLEFT" and bx == 4 and by == -97,
-        "with three round buttons on the left, ours sits fourth in their column: " .. tostring(p) .. " " .. tostring(bx) .. "," .. tostring(by))
-    mb:Click()
-    local mp, mrel, mrp = menu:GetPoint()
-    check(menu:IsShown() and mp == "TOPLEFT" and mrel == mb and mrp == "TOPRIGHT", "its filter opens to the right of it")
-    mb:Click()
-    krowi.Buttons[3]:Show()
-    krowi.SetPoints()
-    p, _, rp, bx, by = mb:GetPoint()
-    check(by == -129, "another round button shows: ours moves down one: " .. tostring(by))
-    LibStub = nil
-    ns.RedrawWorldMap()
-    p = mb:GetPoint()
-    check(p == "TOPRIGHT", "without them it goes back to the top right")
-    mb:Click()
-    mp = menu:GetPoint()
-    check(mp == "TOPRIGHT", "and its filter drops down under it")
-    mb:Click()
-    OpenMapAPI = nil
-    ns.RedrawWorldMap()
-    -- the minimap: nearby spots, and the next stop on the edge when it's far
-    M.player.x, M.player.y = 0.50, 0.505
-    ns.UpdateMinimapPins()
-    local near = ns.MinimapPins.used
-    check(near >= 2, "minimap shows the spots around you and the next stop: " .. near)
-    local pin = ns.MinimapPins.pins[1]
-    local kind = pin.node.k
-    local filterButton = ns.MinimapPins.button
-    local buttonPoint, buttonOwner, buttonAnchor, buttonX, buttonY = filterButton:GetPoint()
-    check(buttonPoint == "TOPRIGHT" and buttonOwner == Minimap and buttonAnchor == "TOPLEFT"
-        and buttonX < 0 and buttonY == 0, "gathering filter occupies the upper slot outside the minimap")
-    filterButton:Click()
-    check(filterButton.menu:IsShown(), "gathering filter opens on left click")
-    local menuPoint, menuParent, menuRelativePoint, menuX = filterButton.menu:GetPoint()
-    check(menuPoint == "TOPRIGHT" and menuParent == filterButton and menuRelativePoint == "TOPLEFT" and menuX < 0,
-        "the gathering filter opens to the left of its button without covering the minimap")
-    local kindRow
-    for _, row in ipairs(filterButton.menu.rows) do if row.kind == kind then kindRow = row end end
-    check(kindRow ~= nil, "the minimap filter includes the recorded kind")
-    kindRow:Click()
-    local kindHidden = true
-    for i=1,ns.MinimapPins.used do if ns.MinimapPins.pins[i].node.k == kind then kindHidden = false end end
-    check(kindHidden and ns.db.opts.minimapKinds[kind] == false,
-        "the kind filter hides matching minimap pins, including route pins")
-    kindRow:Click()
-    check(ns.MinimapPins.used == near and ns.db.opts.minimapKinds[kind] == nil,
-        "turning the kind back on restores its pins")
-    filterButton:Click("RightButton")
-    check(ns.MinimapPins.used == 0 and ns.db.opts.minimapSpots == false and filterButton.off:IsShown(),
-        "right click hides all minimap spots and indicates they are off")
-    filterButton:Click("RightButton")
-    check(ns.MinimapPins.used == near and ns.db.opts.minimapSpots == true and not filterButton.off:IsShown(),
-        "right click restores minimap spots")
-    filterButton:Click()
-    local oldTracking = C_Minimap
-    local ids = { herb = 2383, ore = 2580, fish = 43308, chest = 2481 }
-    C_Minimap = { GetNumTrackingTypes = function() return 1 end,
-        GetTrackingInfo = function() return { spellID = ids[kind], active = true } end }
-    ns.UpdateMinimapPins()
-    local markersOK, foundTracked = true, false
-    for i=1,ns.MinimapPins.used do
-        local p = ns.MinimapPins.pins[i]
-        if p.node.k == kind then
-            foundTracked = true
-            markersOK = markersOK and p.trackedRing:IsShown() and not p.icon:IsShown() and not p.back:IsShown() and not p.ring:IsShown()
-        else
-            markersOK = markersOK and not p.trackedRing:IsShown() and p.icon:IsShown()
-        end
-    end
-    check(ids[kind] and foundTracked and markersOK and ns.MinimapPins.used == near,
-        "tracking preserves spots as hollow rings and keeps other kinds unchanged")
-    C_Minimap.GetTrackingInfo = function() return { spellID = ids[kind], active = false } end
-    ns.UpdateMinimapPins()
-    check(ns.MinimapPins.used == near and not ns.MinimapPins.pins[1].trackedRing:IsShown() and ns.MinimapPins.pins[1].icon:IsShown(),
-        "an inactive tracking option restores remembered icons")
-    C_Minimap.GetTrackingInfo = function() return { spellID = ids[kind], active = 0 } end
-    ns.UpdateMinimapPins()
-    check(ns.MinimapPins.used == near, "a numeric zero tracking flag is inactive")
-    local oldSpell, oldCount, oldInfo = C_Spell, GetNumTrackingTypes, GetTrackingInfo
-    C_Minimap = nil; C_Spell = { GetSpellName = function(id) if id == ids[kind] then return "Tracking name" end end }
-    GetNumTrackingTypes = function() return 1 end
-    GetTrackingInfo = function() return "Tracking name", 123, 1 end
-    ns.UpdateMinimapPins()
-    check(ns.MinimapPins.used == near and ns.MinimapPins.pins[1].trackedRing:IsShown(),
-        "legacy tracking APIs and localized spell names show hollow rings")
-    C_Spell, GetNumTrackingTypes, GetTrackingInfo = oldSpell, oldCount, oldInfo
-    C_Minimap = oldTracking
-    ns.UpdateMinimapPins()
-    check(ns.MinimapPins.used == near and ns.MinimapPins.pins[1].icon._alpha == 1 and ns.MinimapPins.pins[1].back._alpha == 1,
-        "disabling tracking restores the saved icons at full opacity")
-    ns.db.opts.minimapSpots = false
-    ns.UpdateMinimapPins()
-    check(ns.MinimapPins.used == 0, "and can be switched off")
-    ns.db.opts.minimapSpots = true
-end
-M.player.map = 9999 -- left the zone
-M.update(1.1)
-out("  guide (other zone): " .. strip(ForeverGoldGuide.line1:GetText()) .. " | " .. strip(ForeverGoldGuide.line2:GetText()))
-M.player.map = 1413
-ns.StopRoute()
-check(M.waypoint == nil and ns.route == nil, "stopping clears the waypoint")
-
--- No route: a white beam on the nearest recorded spot, but never at the
--- cost of something you're tracking yourself.
-do
-    local B = ns.Beam
-    M.player.x, M.player.y = 0.50, 0.505
-    M.update(1.1)
-    check(B.own and M.waypoint and M.waypoint.uiMapID == 1413 and M.tracking == "waypoint",
-        "no route: the nearest spot gets the map pin")
-    check(B.frame:IsShown() and B.frame.color == B.COLORS.recorded and B.frame.color[1] > 0.9 and B.frame.color[2] > 0.9,
-        "and a white beam")
-    local first = B.own.node
-    M.player.x, M.player.y = first.x, first.y
-    M.update(1.1)
-    check(B.own and B.own.node ~= first, "after visiting a spot, the beam moves on to the next nearest")
-    M.tracking = "quest"
-    M.update(1.1)
-    check(B.own == nil and M.waypoint == nil and M.tracking == "quest", "tracking a quest: the beam lets go and tidies its pin away")
-    local sets = M.waypointSets
-    M.update(1.1)
-    check(M.waypointSets == sets and not B.frame:IsShown(), "and leaves the quest alone")
-    M.tracking = nil
-    M.update(1.1)
-    check(B.own ~= nil, "untrack the quest: the beam comes back")
-    local mine = UiMapPoint.CreateFromCoordinates(1413, 0.9, 0.1)
-    C_Map.SetUserWaypoint(mine)
-    C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-    M.update(1.1)
-    check(B.own == nil and M.waypoint == mine, "a pin you placed yourself is never moved")
-    C_Map.ClearUserWaypoint()
-    ns.db.opts.nearestBeam = false
-    M.update(1.1)
-    check(B.own == nil and M.waypoint == nil, "the white beam can be switched off on its own")
-    ns.db.opts.nearestBeam = true
-    M.update(1.1)
-    -- a route takes over the pin from the white beam
-    local r2 = ns.BuildRoute(1413, { ore = true, herb = true })
-    local p2 = r2 and r2.pts[r2.i]
-    check(p2 and B.own == nil and ns.Beam.TrackingPin(1413, p2.x, p2.y), "starting a route moves the pin to its first stop")
-    M.update(1.1)
-    check(B.frame:IsShown() and B.frame.color[3] < 0.2, "and the beam turns gold")
-    ns.StopRoute()
-    C_Map.ClearUserWaypoint()
-end
-
--- Things not recorded yet: the beam hangs off what the game's Interact Key
--- has picked out in front of you, coloured by what it is to you.
-do
-    local B = ns.Beam
-    check(M.cvars.softTargetInteract == "3" and M.cvars.SoftTargetIconGameObject == "1"
-        and M.cvars.SoftTargetNameplateInteract == "1" and ns.db.beamCVars and ns.db.beamCVars.softTargetInteract == "1",
-        "the game's Interact Key and object icons are switched on, the old settings kept")
-    M.player.x, M.player.y = 0.12, 0.88 -- nowhere near a recorded spot
-    M.units.softinteract = { guid = "GameObject-0-1-2-3-1731-0001", name = "Copper Vein" }
-    -- Its nameplate where a camera tilted down a little would see the top of a vein 6 yards ahead, a bit right.
-    local focal = 450 / (math.tan(math.rad(45)) * 0.75)
-    local zoom = GetCameraZoom and GetCameraZoom() or 12
-    local ptx, pty = B.Project(0.5, 6 * math.cos(0.3), 6 * math.sin(0.3), 1.7 - 1.9, zoom, focal)
-    local gx, gy = B.Project(0.5, 6 * math.cos(0.3), 6 * math.sin(0.3), -1.9, zoom, focal)
-    M.softPlate.GetCenter = function() return 800 + ptx, 450 + pty + 8 end
-    M.softPlate.GetBottom = function() return 450 + pty end
-    for _ = 1, 20 do M.update(0.05) end -- the tilt settles
-    local f = B.softFrame
-    check(f and f:IsShown() and f.color == B.COLORS.new and B.softKind == "new", "an unrecorded vein in front of you: a light blue beam")
-    local _, _, srp, sox, soy = f:GetPoint()
-    check(srp == "BOTTOM" and soy and math.abs(sox - (gx - ptx)) < 1.5 and math.abs(soy - (gy - pty)) < 1.5 and soy < -3,
-        string.format("it stands on the ground under the vein, not on its nameplate up top: %.1f,%.1f (ground %.1f,%.1f)",
-            sox or 0, soy or 0, gx - ptx, gy - pty))
-    M.units.softinteract = { guid = "GameObject-0-1-2-3-2041-0005", name = "Kingsblood" }
-    M.update(0.3)
-    check(f:IsShown() and B.softKind == "new", "a herb you've never picked is recognised too")
-    M.herbalism = false
-    M.fire("SKILL_LINES_CHANGED")
-    M.advance(1.1)
-    M.update(0.3)
-    check(not f:IsShown(), "without Herbalism, no beam on a herb")
-    M.herbalism = nil
-    M.fire("SKILL_LINES_CHANGED")
-    M.advance(1.1)
-    M.update(0.3)
-    check(f:IsShown(), "with it, the beam is back")
-    local ore
-    for _, n in ipairs(ns.db.nodes[1413]) do if n.k == "ore" and not ore then ore = n end end
-    M.player.x, M.player.y = ore.x, ore.y + 0.0005
-    M.units.softinteract = { guid = "GameObject-0-1-2-3-1731-0002", name = ore.n or "Copper Vein" }
-    M.update(0.3)
-    check(f:IsShown() and f.color == B.COLORS.recorded and B.softNode == ore, "a recorded spot: white")
-    local r = ns.BuildRoute(1413, { ore = true, herb = true })
-    M.update(0.3)
-    check(r and f:IsShown() and f.color == B.COLORS.route and B.softKind == "route", "a stop on the route you're running: gold")
-    if B.softNode == ns.route.pts[ns.route.i] then
-        check(not (B.frame and B.frame:IsShown()), "the waypoint beam steps aside for the one on the object itself")
-    end
-    ns.StopRoute()
-    C_Map.ClearUserWaypoint()
-    M.units.softinteract = { guid = "GameObject-0-1-2-3-99-0003", name = "Mailbox" }
-    M.update(0.3)
-    check(not f:IsShown(), "a mailbox isn't gatherable: no beam")
-    M.units.softinteract = { guid = "Creature-0-1-2-3-4-0004", name = "Copper Vein" }
-    M.update(0.3)
-    check(not f:IsShown(), "only objects, never a creature that happens to share the name")
-    M.units.softinteract = { guid = "GameObject-0-1-2-3-1731-0001", name = "Copper Vein" }
-    ns.db.opts.beamUnrecorded = false
-    M.update(1.1)
-    check(not f:IsShown() and M.cvars.softTargetInteract == "1" and M.cvars.SoftTargetIconGameObject == "0"
-        and ns.db.beamCVars == nil, "switching it off hides it and puts the game's settings back")
-    ns.db.opts.beamUnrecorded = true
-    M.update(1.1)
-    check(M.cvars.softTargetInteract == "3" and f:IsShown(), "and on again")
-    -- A nameplate the game won't let anyone measure (2026-11-20): the beam
-    -- still stands on it, from an estimate, and nothing errors
-    local center, errsBefore = M.softPlate.GetCenter, #(ns.db.errorLog or {})
-    M.softPlate.GetCenter = function()
-        error("NamePlate2:GetCenter(): Action[FrameMeasurement] failed because[Can't measure restricted regions]")
-    end
-    M.update(0.3)
-    local _, anchor = f:GetPoint()
-    check(f:IsShown() and anchor == M.softPlate and #(ns.db.errorLog or {}) == errsBefore,
-        "a nameplate that can't be measured: the beam still stands on it, no error")
-    M.softPlate.GetCenter = center
-    M.update(0.3)
-    check(f:IsShown(), "and still does once it can be measured again")
-    M.units.softinteract = nil
-    M.update(1.1)
-    check(not f:IsShown(), "nothing picked out: no beam")
-    C_Map.ClearUserWaypoint()
-end
-
--- Chests: opening one records where it stood; opening anything else doesn't.
-do
-    local list = ns.db.nodes[1413]
-    local n0 = #list
-    M.player.x, M.player.y = 0.31, 0.77
-    M.fire("UNIT_SPELLCAST_SENT", "player", "Battered Chest", "Cast-1", 3365)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3365)
-    local last = list[#list]
-    check(#list == n0 + 1 and last.k == "chest" and last.n == "Battered Chest", "opening a chest records a chest spot")
-    M.player.x, M.player.y = 0.61, 0.27
-    M.fire("UNIT_SPELLCAST_SENT", "player", "Supply Crate", "Cast-2", 3365)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 3365)
-    check(#list == n0 + 1, "opening a quest crate isn't a chest")
-    M.fire("UNIT_SPELLCAST_SENT", "player", "Battered Chest", "Cast-3", 3365)
-    M.fire("UNIT_SPELLCAST_SENT", "player", "Rusty Chest", "Cast-4", 3365)
-    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", 3365)
-    ns.RecordNode("chest", "rusty chest")
-    check(#list == n0 + 1 and not ns.IsChestName("Rusty Chest"),
-        "slime-spawned rusty chests are not recorded, including after an earlier chest cast")
-    list[#list + 1] = {k="chest", n="Rusty Chest", x=0.6, y=0.6}
-    list[#list + 1] = {k="herb", n="Rusty Chest", x=0.7, y=0.7}
-    check(ns.RemoveTemporaryChestSpots() == 1 and list[#list].k == "herb",
-        "cleanup removes recorded rusty chest spots without removing other nodes")
-    table.remove(list)
-    local z
-    for _, zz in ipairs(ns.NodeZones()) do if zz.map == 1413 then z = zz end end
-    check(z and z.chest == 1 and ns.ZoneSummary(z):find("1 chest spot"), "zones count their chest spots: " .. (z and ns.ZoneSummary(z) or "?"))
-    local m = ns.MatchingNodes(1413, { chest = true })
-    check(#m == 1, "a route can be just the chest spots")
-    table.remove(list) -- leave the zone as the rest of the run expects it
-    ns.Fire("NODES_UPDATED")
-end
-
-out("== friends' gathering spots")
-do
-    local list = ns.db.nodes[1413]
-    local own = list[1]
-    local before = #list
-    M.player.x, M.player.y = 0.91, 0.12
-    local _, px, py = ns.PlayerMapPos()
-    ForeverGoldShared = { v = 1, made = 1, maps = {
-        [1413] = {
-            { own.x + 0.001, own.y, own.k, "Near mine", 4, 100, "Bob" },
-            { px, py, "ore", "Friendly Vein", 3, 200, "Danny, Bob" },
-            { 0.5, 0.5, "nonsense", "", 1, 0, "Bob" },
-        },
-        [9999] = { { 0.2, 0.3, "herb", "Peacebloom", 1, 0, "" } },
-    } }
-    local added = ns.MergeSharedNodes()
-    local friend = list[#list]
-    check(added == 2 and #list == before + 1 and friend.f == "Danny, Bob" and friend.n == "Friendly Vein" and friend.c == 3,
-        "friends' spots join yours, leaving out one next to your own and unknown kinds: " .. added)
-    check(ns.db.nodes[9999] and ns.db.nodes[9999][1].f == "a friend", "a spot on a map you've never been to is added too")
-    check(ns.MergeSharedNodes() == 2 and #list == before + 1, "loading again doesn't add them twice")
-    friend = list[#list]
-    GameTooltip:ClearLines()
-    ns.SpotTooltip(UIParent, friend)
-    local found = false
-    for _, l in ipairs(GameTooltip.lines or {}) do
-        if tostring(l.text or l[1] or l):find("found by Danny, Bob") then found = true end
-    end
-    check(found or GameTooltip.lines == nil, "a friend's spot says who found it")
-    ns.BuildWebExport()
-    local sent = ns.db.webExport.nodes
-    local friendSent = false
-    for _, spots in pairs(sent or {}) do
-        for _, sp in ipairs(spots) do if sp[4] == "Friendly Vein" or sp[4] == "Peacebloom" then friendSent = true end end
-    end
-    check(sent and sent["1413"] and #sent["1413"] == before and not friendSent,
-        "your own spots go to the website, friends' spots don't")
-    ns.RecordNode("ore", "Friendly Vein")
-    check(friend.f == nil and friend.c == 1, "gathering a friend's spot makes it yours")
-    table.remove(list) -- now yours: take it back out for the rest of the run
-    ns.db.opts.friendSpots = false
-    ns.MergeSharedNodes()
-    check(#list == before and ns.db.nodes[9999] == nil, "switching Friends' spots off removes them")
-    ns.BuildWebExport()
-    check(ns.db.webExport.nodes == nil, "and stops sharing yours")
-    ns.db.opts.friendSpots = nil
-    ForeverGoldShared = nil
-    ns.MergeSharedNodes()
-    check(#list == before, "with no shared file nothing changes")
+    check(ns.route.paused and ns.route.i == held and strip(g.line1:GetText()) == "Route paused", "Pause holds your place, even on arrival")
+    M.player.x, M.player.y = 0.9, 0.9
+    g.pause._scripts.OnClick(g.pause); M.update(0.2)
+    held = ns.route.i
+    g.skip._scripts.OnClick(g.skip)
+    check(not ns.route.paused and ns.route.i ~= held, "Resume and Skip carry on")
+    M.player.map = 9999; M.update(1.1)
+    check(strip(g.line1:GetText()):find("^Route in"), "in another zone it says where the route is")
+    M.player.map = 1413
+    g.stop._scripts.OnClick(g.stop)
+    check(M.waypoint == nil and ns.route == nil, "End clears the waypoint")
+    M.update(0.2)
+    check(not g:IsShown(), "and hides the arrow")
 end
 
 -- A friend's newer auction house scan updates your prices (2026-12-01).
@@ -1794,7 +1083,7 @@ do
         if b:IsShown() then labels[#labels + 1] = b.text:GetText() end
     end
     out("  Make > Farm toolbar: " .. table.concat(labels, " | "))
-    check(table.concat(labels, "|") == "Craft|Farm|Routes|Farming Session", "Make > Farm toolbar: switch plus the Kills & Loot window")
+    check(table.concat(labels, "|") == "Craft|Farm|Farming Session", "Make > Farm toolbar: switch plus the Kills & Loot window")
 end
 local before = #ns.db.sessions
 ns.StopSession()
@@ -2129,14 +1418,14 @@ do
     list.offset = 0; list:Apply()
 
     -- Long lines wrap and the row grows, instead of being cut off.
-    local tall, beam
+    local long
     for i = 1, list.count do
         local d = list.rows[i].d
-        if d.title and strip(d.title):find("Beam on herbs") then
-            beam = list.hs[i]
+        if d.title and strip(d.title):find("Forever Gold bags: all your bags") then
+            long = list.hs[i]
         end
     end
-    check(beam and beam > 42, "a long settings line wraps onto a taller row: " .. tostring(beam))
+    check(long and long > 42, "a long settings line wraps onto a taller row: " .. tostring(long))
 
     -- Mailbox settings
     check(ns.db.opts.mailReserve == 0 and ns.db.opts.mailReserveFree, "no gold is held back from mail by default")
@@ -3979,7 +3268,7 @@ do
         if c.parent == M.settings.addon then names[#names + 1] = c.name end
     end
     check(M.settings.addon and M.settings.addon.name == "WoW Tracker"
-        and table.concat(names, ", ") == "Auction Forever, Bags Forever, Mail Forever, Gathering Forever, Azeroth Radio",
+        and table.concat(names, ", ") == "Auction Forever, Bags Forever, Mail Forever, Azeroth Radio",
         "Options > AddOns > WoW Tracker, with its pages: " .. table.concat(names, ", "))
     local S = M.settings.settings
     local function count(cat, kind)
@@ -3988,7 +3277,7 @@ do
         return n
     end
     check(count(OPT.cats.auction, "check") >= 4 and count(OPT.cats.auction, "dropdown") == 5 and count(OPT.cats.bags, "slider") == 4
-        and count(OPT.cats.gathering, "check") == 10 and count(OPT.cats.mail, "check") == 5,
+        and OPT.cats.gathering == nil and count(OPT.cats.mail, "check") == 5,
         "each page has the game's own checkboxes, dropdowns and sliders")
     check(S.FOREVERGOLD_BAGSPLIT:GetValue() == false, "split by bag reads off")
     S.FOREVERGOLD_BAGSPLIT:SetValue(true)

@@ -38,7 +38,7 @@ The window answers one question first: what should I do right now?
 | To do | Opens first. Undercut auctions to relist, then every quick win numbered best first: post these from your bags, buy these and vendor them, craft this, buy this from a vendor and resell it. Each row is short (the item, then where it goes: "Vendor > auction house · The Barrens"); the full instructions are in the pane. Below: the best farm if you've got an hour, and a one-line account summary. |
 | Sell | What in your bags to auction (each row has a Sell button, see below), what to vendor, and which of your auctions were undercut. |
 | Buy | Auction items cheaper than a vendor pays (no risk), vendor items that really resell at auction (proven by sale data, or limited vendor stock), and items far below their usual price. |
-| Make | Three views, switched at the top. Craft: every recipe you know, with cost, sale price and profit after the 5% cut. Farm: gathering and grinding spots for your level and professions, your saved trips, and the Farming Session window. Routes: pick a zone you've gathered in and the map (the zone's own map picture, with a pickaxe, leaf or hook on each recorded spot) previews a suggested loop. Tick Herbs, Ore or Fishing above the map; click a spot to leave it out, right-click to start there; then Start route and follow the arrow (Pause, Skip stop, End route). Spot icons are round with no background, and hovering one (here, on the world map or the minimap) says what it is. Save route remembers the ticks and start for that zone. Recorded spots aren't guaranteed to be up, and the lines are straight. A loot beam stands on the next stop (gold), the nearest recorded spot when no route runs (white), and an herb, vein or chest right in front of you that isn't recorded yet (blue). On the world map (OpenMap's too) the gathering button at the top right filters herbs, ore, fishing, chests and the route line; right-click it to hide them all. |
+| Make | Two views, switched at the top. Craft: every recipe you know, with cost, sale price and profit after the 5% cut. Farm: gathering and grinding spots for your level and professions, your saved trips, and the Farming Session window. |
 | Characters | A graph of your gold across all your characters over time (24 hours, 7 days, 30 days or all of it; hover for the exact amount at any point), and every character with class, level, gold and primary professions. Click one for all its professions. Gold is recorded from this version on. |
 
 Each tab is a list on the left and a details pane on the right. Click a row
@@ -380,14 +380,6 @@ trips), and the tray app sends it to your account after you log out or
 /reload. Only you can see it. The site then checks each auction against the
 latest snapshot and tells you which have been undercut.
 
-**Friends' gathering spots.** The same upload carries the herb, ore, fishing
-and chest spots you've recorded. The site puts everyone's together, and every
-20 minutes the tray app writes your friends' spots into `SharedNodes.lua`
-here, so after a login or /reload they show on your world map, minimap and
-routes beside your own - a little fainter, and the tooltip says who found
-them. Gathering one makes it yours. Settings > Gathering Forever >
-"Friends' spots" turns it off, both ways.
-
 ## Settings
 
 Settings live in the game's own Options window: **Options > AddOns > WoW
@@ -403,8 +395,6 @@ cog and `/gold settings` open it. It has a page each for:
   in tooltips. Hover a setting for what it does.
 - **Mail Forever** - Forever Gold's mailbox or the game's, asking or sending
   by itself, spare gold and how much to keep.
-- **Gathering Forever** - waypoints, map and minimap spots, the world map
-  button, and loot beams.
 - **Azeroth Radio** - how to listen (it plays in the tray app) and the link to
   the radio page.
 
@@ -424,7 +414,7 @@ sale rates and what the words mean.
 - `/gold market` - where the sale-rate data stands
 - `/gold settings` - Options > AddOns > WoW Forever
 - `/gold bags` / `/gold bank` - open your bags, or your bank in its own window
-- `/gold stop` - stop following a route
+- `/gold stop` - stop following a mob route
 - `/gold debug` - technical details if something looks wrong
 
 ## Files
@@ -437,7 +427,7 @@ sale rates and what the words mean.
 - `Chars.lua` - characters, professions, recipes, bags, and gold over time
 - `Tracker.lua` - the kill and loot tracker
 - `Advisor.lua` - the sums behind every recommendation
-- `Route.lua` - node recording, route building, map drawing
+- `Route.lua` - your position, and routes through where you killed a mob
 - `Sell.lua` - the pricing rules and posting behind the Sell button, and the vendor-price guard
 - `Poster.lua` - the auction window's post queue, live price lookups, and your auctions' undercut checks and cancelling
 - `RecipeData.lua` - every Forever recipe and its reagents (generated, not edited by hand)
@@ -451,7 +441,7 @@ sale rates and what the words mean.
 - `Inventory.lua` - every character's bags and bank, saved slot by slot, and the who-has tooltip lines
 - `BagUI.lua` - the bag window that replaces the game's bags, and the bank window
 - `Options.lua` - the pages in Options > AddOns > WoW Forever
-- `Icon.tga` - the addon's icon (minimap button, world map button, window title, addon list)
+- `Icon.tga` - the addon's icon (minimap button, window title, addon list)
 
 ## Scanning
 
@@ -473,7 +463,5 @@ deals are looked up one at a time after the scan and bid-only ones are dropped.
 
 - The per-hour numbers under Make > Farm are rough guesses for ranking farms
   against each other. Use the session timer for real numbers.
-- Routes start empty: the node map is built from your own gathering, so it
-  also covers WoW Forever's new zones.
 - Prices are filed per realm and faction, so Horde and Alliance characters
   keep separate price books.

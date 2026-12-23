@@ -4,7 +4,6 @@
 --   Auction Forever   scanning, buying and selling at the auction house
 --   Bags Forever      the bag and bank windows
 --   Mail Forever      the mailbox, rules and your banker
---   Gathering Forever routes, map spots, minimap and loot beams
 --   Azeroth Radio     the shared radio (it plays in the tray app)
 -- Built from the game's own checkboxes, sliders and dropdowns. Each one reads
 -- and writes ns.db.opts, so the bag window, the mailbox and the main window
@@ -32,9 +31,6 @@ local function changed()
     end
     if ns.MailUI and ns.MailUI.Refresh then
         pcall(ns.MailUI.Refresh)
-    end
-    if ns.RedrawWorldMap then
-        pcall(ns.RedrawWorldMap)
     end
 end
 
@@ -288,32 +284,6 @@ local function mailPage(cat, layout)
         "Rules, your banker and what quick-send includes are set in the mailbox window (Send and Rules tabs).")
 end
 
-local function gatherPage(cat, layout)
-    header(layout, "Routes and maps")
-    check(cat, "waypoint", "Waypoint to next stop", "On a route, the game's own map waypoint points to the next stop.", true)
-    check(cat, "worldMapSpots", "Spots on the world map", "Your recorded spots and route on the world map (OpenMap too).", true)
-    check(cat, "mapButton", "World map filter button", "A button on the world map to filter herbs, ore, fishing and chests.", true)
-    check(cat, "minimapSpots", "Spots on the minimap", "Your spots and the next route stop on the minimap.", true)
-    check(cat, "friendSpots", "Friends' spots",
-        "Spots your friends have gathered, shared through the website and the WoW Forever Tracker app, on the maps, "
-            .. "minimap and routes beside yours. Your own spots are shared with them too.", true, nil, function(v)
-            ns.db.opts.friendSpots = v
-            if ns.MergeSharedNodes then
-                ns.MergeSharedNodes()
-            end
-        end)
-    check(cat, "onlyMyProfs", "Only my professions",
-        "Herb, ore and fishing spots (map, minimap and beams) only when this character has Herbalism, Mining or Fishing.", true)
-    check(cat, "revealMap", "Reveal the whole zone", "The Routes map draws the whole zone, not just the parts you've explored.", true)
-    header(layout, "Loot beams")
-    check(cat, "lootBeam", "Loot beams",
-        "Gold on a route stop, white on a spot you've recorded, light blue on one you haven't.", true)
-    check(cat, "nearestBeam", "Beam the nearest spot",
-        "A beam on the nearest recorded spot, with no route running, and only when you're not tracking anything else.", true)
-    check(cat, "beamUnrecorded", "Beam nodes in front of me",
-        "Herbs, veins and chests right in front of you, recorded or not. Turns on the game's Interact Key and its icons.", true)
-end
-
 local radioBox
 local function showRadioLink()
     if not radioBox then
@@ -393,7 +363,6 @@ local PAGES = {
     { key = "auction", name = "Auction Forever", build = auctionPage },
     { key = "bags", name = "Bags Forever", build = bagsPage },
     { key = "mail", name = "Mail Forever", build = mailPage },
-    { key = "gathering", name = "Gathering Forever", build = gatherPage },
     { key = "radio", name = "Azeroth Radio", build = radioPage },
 }
 

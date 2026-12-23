@@ -146,37 +146,7 @@ local function refreshProfessions()
     if any then
         c.profs = found
         ns.Fire("PLAYER_CHANGED")
-        if ns.RedrawWorldMap then
-            ns.RedrawWorldMap()
-        end
     end
-end
-
--- Which profession gathers each kind of spot (chests are anyone's), by
--- name and by skill line so it works in any language.
-local GATHER_PROF = {
-    herb = { "Herbalism", 182 },
-    ore = { "Mining", 186 },
-    fish = { "Fishing", 356 },
-}
-
--- Can this character gather this kind of spot? True until the professions
--- have been read, and always when the option to hide the others is off.
-function ns.CanGather(kind)
-    local need = GATHER_PROF[kind]
-    if not need or ns.db.opts.onlyMyProfs == false then
-        return true
-    end
-    local profs = ns.Char().profs
-    if not next(profs) then
-        return true
-    end
-    for name, p in pairs(profs) do
-        if name == need[1] or p.line == need[2] then
-            return true
-        end
-    end
-    return false
 end
 
 ----------------------------------------------------------------------

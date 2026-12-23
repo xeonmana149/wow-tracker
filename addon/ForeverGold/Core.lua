@@ -18,7 +18,7 @@ local ADDON, ns = ...
 _G.ForeverGold = ns
 
 ns.TITLE = "Forever Gold"
-ns.VERSION = "1.12.20"
+ns.VERSION = "1.12.21"
 -- The auction house keeps 5% of every sale.
 ns.AH_CUT = 0.05
 
@@ -299,8 +299,6 @@ function ns.InitDB()
     ensure(db, "items")    -- facts about items we have seen (name, vendor value...)
     ensure(db, "vendor")   -- what vendors charge, learned by visiting them
     ensure(db, "chars")    -- your characters: professions, recipes, bags
-    ensure(db, "nodes")    -- ore / herb / fishing spots you have gathered
-    ensure(db, "routes")   -- saved route settings per zone: what to include, where to start
     ensure(db, "sessions") -- finished farming sessions
     ensure(db, "goldLog")  -- { {time, copper}, ... } all your characters' gold over time
     local opts = ensure(db, "opts")
@@ -311,23 +309,6 @@ function ns.InitDB()
     if opts.fastScan == nil then opts.fastScan = true end
     if opts.dealMin == nil then opts.dealMin = 500 end -- 5 silver
     if opts.autoAge == nil then opts.autoAge = 300 end -- rescan after 5 minutes
-    -- Your spots on the world map and minimap, and the whole zone drawn on the Routes map.
-    if opts.hideMapNodes then opts.worldMapSpots = false end
-    opts.hideMapNodes = nil
-    if opts.worldMapSpots == nil then opts.worldMapSpots = true end
-    if opts.minimapSpots == nil then opts.minimapSpots = true end
-    if opts.mapButton == nil then opts.mapButton = true end
-    if opts.revealMap == nil then opts.revealMap = true end
-    -- Turn off the screen-space loot beams once for existing installations;
-    -- a later deliberate change to the option is preserved.
-    if not opts.beamsDisabledV1 then
-        opts.lootBeam = false
-        opts.beamsDisabledV1 = true
-    end
-    if opts.lootBeam == nil then opts.lootBeam = false end
-    if opts.nearestBeam == nil then opts.nearestBeam = true end
-    if opts.onlyMyProfs == nil then opts.onlyMyProfs = true end
-    if opts.beamUnrecorded == nil then opts.beamUnrecorded = true end
     if opts.buyConfirm == nil then opts.buyConfirm = true end
     -- The mailbox: auto-send and sending gold stay off until you switch them on.
     if opts.mailAuto == nil then opts.mailAuto = false end
@@ -343,25 +324,6 @@ function ns.InitDB()
     -- The bag window (BagUI.lua) is on unless switched off; tooltips say who has an item.
     if opts.bagUI == nil then opts.bagUI = true end
     if opts.bagTooltip == nil then opts.bagTooltip = true end
-    -- Up to 1.9.5, casting Find Herbs saved a herb spot where you stood. A
-    -- real herb is always saved with its name, so herb spots with no name
-    -- are those. Cleared once.
-    if not opts.findHerbsFixed then
-        for mapID, list in pairs(db.nodes) do
-            if type(list) == "table" then
-                for i = #list, 1, -1 do
-                    local n = list[i]
-                    if type(n) == "table" and n.k == "herb" and (n.n == nil or n.n == "") then
-                        table.remove(list, i)
-                    end
-                end
-                if #list == 0 then
-                    db.nodes[mapID] = nil
-                end
-            end
-        end
-        opts.findHerbsFixed = true
-    end
     ns.db = db
     return db
 end

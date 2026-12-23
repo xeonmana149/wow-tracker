@@ -199,7 +199,7 @@ function ns.PlanMobRoute(name)
     for _, p in ipairs(ns.TrackerLife().mobs[name].spots[mapID]) do
         pts[#pts + 1] = { x = p[1], y = p[2], k = "mob", n = name, c = p[3] }
     end
-    return ns.PlanRouteThrough(mapID, pts, { mob = true })
+    return ns.PlanRouteThrough(mapID, pts)
 end
 
 function ns.StartMobRoute(name)
@@ -211,7 +211,7 @@ function ns.StartMobRoute(name)
     plan.mob = name
     ns.StartRoute(plan)
     ns.Print("route started: " .. plan.n .. " places you've killed " .. name .. " in " .. ns.MapName(plan.map)
-        .. ". Follow the arrow and the gold beam; it moves on as you reach each one.")
+        .. ". Follow the arrow; it moves on as you reach each one.")
     return plan
 end
 
