@@ -11,7 +11,8 @@ import { bossEntry, bossName, bossUrl, dungeonHeaderUrl } from "./foreverDungeon
 import { instanceBossList } from "./foreverLogs";
 import { iconUrlForFileId, wowIconUrl } from "./icons";
 import { instanceArtUrl } from "./instanceArt";
-import { wholePlace } from "./instanceWings";
+import { itemPlaces } from "./collectionLog";
+import { sourceHere, wholePlace } from "./instanceWings";
 import { itemSources } from "./itemSources";
 import { mergeSessions, type AddonSession } from "./runAddon";
 import { coachRun } from "./runCoach";
@@ -387,12 +388,17 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
       here: list.flatMap((w) => {
         if (worn.has(w.item_id) || seen.has(w.item_id)) return [];
         const src = itemSources(w.item_id);
-        const at = src.sources.find((s) => (s.kind === "drop" || s.kind === "object") && low(s.zone).replace(/^the /, "").startsWith(place));
-        const placed = !at && low(src.place).replace(/^the /, "").startsWith(place);
+        // Everything that drops it in this dungeon, whichever half it's in
+        const from = [
+          ...src.sources.filter((s) => (s.kind === "drop" || s.kind === "object") && low(s.zone).replace(/^the /, "").startsWith(place)).map((s) => s.name),
+          ...itemPlaces(w.item_id).filter((x) => wholePlace(x.place) === wholePlace(run.instance)).map((x) => x.boss),
+        ];
+        const at = sourceHere(run.instance, from);
+        const placed = !from.length && low(src.place).replace(/^the /, "").startsWith(place);
         if (!at && !placed) return [];
         seen.add(w.item_id);
         const icon = w.items?.icon_name ? wowIconUrl(w.items.icon_name) : iconUrlForFileId(w.items?.icon);
-        return [{ id: w.item_id, item: w.items?.name ?? `Item ${w.item_id}`, slot: w.slot, from: at?.name ?? run.instance, color: w.items?.quality_color ? `#${w.items.quality_color.replace(/^#/, "")}` : null, icon }];
+        return [{ id: w.item_id, item: w.items?.name ?? `Item ${w.item_id}`, slot: w.slot, from: at ?? run.instance, color: w.items?.quality_color ? `#${w.items.quality_color.replace(/^#/, "")}` : null, icon }];
       }),
     };
   }

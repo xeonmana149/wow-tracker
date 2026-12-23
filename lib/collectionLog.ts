@@ -86,6 +86,10 @@ export function placeItems(p: LogPlace): LogItem[] {
   return [...all.values()];
 }
 
+// The bosses that drop an item, with the dungeon (or wing) each is in
+export const itemPlaces = (id: number): { place: string; boss: string }[] =>
+  places().flatMap((p) => p.bosses.filter((b) => b.loot.some((l) => l.id === id)).map((b) => ({ place: p.name, boss: b.name })));
+
 type CharRow = {
   id: string; name: string; class: string; level: number;
   equipped_gear: { item_id: number | null }[] | null;

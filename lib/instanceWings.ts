@@ -103,6 +103,16 @@ export function wingName(instance: string, bosses: Pull[] | null | undefined): s
   return counts[0].n > counts[1].n ? counts[0].name : split.whole;
 }
 
+// The boss on a run of `instance` that an item comes from, given every boss
+// known to drop it: undefined when they are all in another half. A source
+// that belongs to no half (a chest, the trash) could be in this one.
+export function sourceHere(instance: string, bosses: string[]): string | undefined {
+  const split = BY_WING.get(instance);
+  if (!split || instance === split.full) return bosses[0];
+  const at = bosses.map((name) => ({ name, wing: wingName(split.whole, [{ name }]) }));
+  return (at.find((b) => b.wing === instance) ?? at.find((b) => b.wing === split.whole))?.name;
+}
+
 // Whether two back-to-back logs of one place can be pieces of one run: not
 // when they are different wings with their own entrances
 export function sameVisit(instance: string, a: Pull[] | null | undefined, b: Pull[] | null | undefined): boolean {
