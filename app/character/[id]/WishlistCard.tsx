@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, FormEvent } from "react";
 import { supabase } from "../../../lib/supabase";
 
-type Priority = "High" | "Medium" | "Low";
+import { PRIORITIES, PRIORITY_STYLE, WISHLIST_CHANGED, type Priority } from "../../../lib/wishlistShare";
 
 export type WishlistItem = {
   id: string;
+  item_id: number | null;
   item_name: string;
   note: string | null;
   priority: Priority;
@@ -14,11 +16,6 @@ export type WishlistItem = {
 };
 
 const PRIORITY_ORDER: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
-const PRIORITY_STYLE: Record<Priority, string> = {
-  High: "bg-red-500/20 text-red-300",
-  Medium: "bg-amber-500/20 text-amber-300",
-  Low: "bg-neutral-600/40 text-gray-300",
-};
 
 // Not-yet-obtained items first (that's what you actually need to see at a
 // glance), highest priority first within each group, then oldest first.
@@ -33,10 +30,12 @@ export default function WishlistCard({
   characterId,
   ownerId,
   items,
+  equipped = [],
 }: {
   characterId: string;
   ownerId: string;
   items: WishlistItem[];
+  equipped?: (number | null)[];
 }) {
   const [isOwner, setIsOwner] = useState(false);
   const [list, setList] = useState<WishlistItem[]>(() => sortItems(items));
@@ -49,6 +48,26 @@ export default function WishlistCard({
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setIsOwner(data.user?.id === ownerId));
   }, [ownerId]);
+
+  // The Pre-BiS card just shared something
+  useEffect(() => {
+    const reload = async () => {
+      const { data } = await supabase.from("character_wishlist").select("id, item_id, item_name, note, priority, obtained").eq("character_id", characterId).order("created_at");
+      if (data) setList(sortItems(data as WishlistItem[]));
+    };
+    window.addEventListener(WISHLIST_CHANGED, reload);
+    return () => window.removeEventListener(WISHLIST_CHANGED, reload);
+  }, [characterId]);
+
+  async function changePriority(id: string, to: Priority) {
+    const previous = list;
+    setList((l) => sortItems(l.map((i) => (i.id === id ? { ...i, priority: to } : i))));
+    const { error } = await supabase.from("character_wishlist").update({ priority: to }).eq("id", id);
+    if (error) {
+      setMessage(error.message);
+      setList(previous);
+    }
+  }
 
   async function addItem(e: FormEvent) {
     e.preventDefault();
@@ -72,7 +91,7 @@ export default function WishlistCard({
         note: note.trim() || null,
         priority,
       })
-      .select("id, item_name, note, priority, obtained")
+      .select("id, item_id, item_name, note, priority, obtained")
       .single();
 
     setSaving(false);
@@ -116,7 +135,7 @@ export default function WishlistCard({
       <h2 className="font-bold">Wishlist / BiS</h2>
       <p className="mt-1 text-xs text-gray-500">
         Items this character&apos;s after - so the group knows what to grab or pass on while
-        farming together.
+        farming together. <Link href="/wishlist" className="text-amber-300 hover:underline">See everyone&apos;s</Link>
       </p>
 
       {list.length === 0 ? (
@@ -147,13 +166,16 @@ export default function WishlistCard({
                         item.obtained ? "line-through" : ""
                       }`}
                     >
-                      {item.item_name}
+                      {item.item_id ? <Link href={`/auction/item/${item.item_id}`} className="hover:underline">{item.item_name}</Link> : item.item_name}
                     </p>
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${PRIORITY_STYLE[item.priority]}`}
-                    >
-                      {item.priority}
-                    </span>
+                    {isOwner ? (
+                      <select value={item.priority} onChange={(e) => changePriority(item.id, e.target.value as Priority)} aria-label={`Priority for ${item.item_name}`} className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-bold uppercase ${PRIORITY_STYLE[item.priority]}`}>
+                        {PRIORITIES.map((p) => <option key={p} className="bg-neutral-900">{p}</option>)}
+                      </select>
+                    ) : (
+                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${PRIORITY_STYLE[item.priority]}`}>{item.priority}</span>
+                    )}
+                    {!item.obtained && item.item_id != null && equipped.includes(item.item_id) && <span className="text-[11px] text-green-400">Wearing it</span>}
                   </div>
                   {item.note && <p className="text-xs text-gray-400">{item.note}</p>}
                 </div>

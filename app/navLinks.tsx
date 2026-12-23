@@ -192,6 +192,7 @@ export const NAV_GROUPS = [
       { href: "/", label: "Dashboard", icon: shield },
       { href: "/planner", label: "Group Planner", icon: plan },
       { href: "/raids", label: "Raid Prep", icon: checklist },
+      { href: "/wishlist", label: "Group Wishlist", icon: chest },
       { href: "/competitions", label: "Competitions", icon: flag },
       { href: "/recap", label: "Weekly Recap", icon: news },
       { href: "/friends", label: "Friends", icon: people },

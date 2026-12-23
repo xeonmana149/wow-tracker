@@ -25,6 +25,10 @@ export async function addToWishlist(
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return { ok: false, message: "You need to be logged in." };
 
+  // An item is on the wishlist once
+  const { data: had } = await supabase.from("character_wishlist").select("id").eq("character_id", args.characterId).eq("item_id", args.itemId).limit(1);
+  if (had?.length) return { ok: false, message: "Already on the wishlist." };
+
   const { error } = await supabase.from("character_wishlist").insert({
     character_id: args.characterId,
     user_id: userData.user.id,

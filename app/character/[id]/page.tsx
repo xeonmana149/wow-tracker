@@ -107,7 +107,7 @@ export default async function CharacterPage({
 
   const { data: wishlist } = await supabase
     .from("character_wishlist")
-    .select("id, item_name, note, priority, obtained")
+    .select("id, item_id, item_name, note, priority, obtained")
     .eq("character_id", id)
     .order("created_at", { ascending: true });
 
@@ -440,6 +440,7 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             items={wishlist ?? []}
+            equipped={(gear ?? []).map((g) => g.item_id)}
           />
       </div>
           ) },

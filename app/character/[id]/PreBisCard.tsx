@@ -9,6 +9,7 @@ import Link from "next/link";
 import type { GearItem } from "../../../lib/gearItem";
 import { PREBIS_SELECT, gearTotals, type Total } from "../../../lib/gearTotals";
 import LoadoutBar from "./LoadoutBar";
+import ShareGoals from "./ShareGoals";
 import GoalNext from "../../GoalNext";
 import type { GoalAction } from "../../../lib/goalTypes";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
@@ -188,6 +189,15 @@ export default function PreBisCard({
       </div>
 
       <LoadoutBar characterId={characterId} isOwner={isOwner} onLoaded={reload} />
+      {isOwner && (
+        <ShareGoals
+          characterId={characterId}
+          actions={actions}
+          missing={own
+            .filter((e) => e.item && !equipped.some((g) => g.item_id === e.item_id))
+            .map((e) => ({ itemId: e.item_id, name: e.item!.name, color: e.item!.quality_color ? `#${e.item!.quality_color.replace("#", "")}` : null, slot: e.slot ?? "Other" }))}
+        />
+      )}
 
       {isOwner && sets.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-neutral-900/60 p-2 text-xs">
