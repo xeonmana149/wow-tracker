@@ -20,6 +20,7 @@ import ImportPanel from "./ImportPanel";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
+import EnchantsCard from "./EnchantsCard";
 import PreBisCard from "./PreBisCard";
 import { PREBIS_SELECT } from "../../../lib/gearTotals";
 import StatisticsCard from "./StatisticsCard";
@@ -420,6 +421,7 @@ export default async function CharacterPage({
           ) },
           { key: "goals", label: "Pre-BiS & wishlist", content: (
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-4">
           <PreBisCard
             characterId={character.id}
             ownerId={character.user_id}
@@ -430,6 +432,8 @@ export default async function CharacterPage({
             equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
             faction={character.faction ?? faction ?? null}
           />
+          {character.level >= 60 && <EnchantsCard characterId={character.id} characterName={character.name} />}
+          </div>
           <WishlistCard
             characterId={character.id}
             ownerId={character.user_id}

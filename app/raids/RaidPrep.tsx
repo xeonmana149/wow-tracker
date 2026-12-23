@@ -232,7 +232,7 @@ function Row({ a, moved }: { a: Going; moved: boolean }) {
       {a.coming !== "no" && c && (
         <ul className="space-y-0.5 text-gray-300">
           <li>{a.supplies ? "Consumables ready" : "Consumables not ready"}{a.logs ? " · logging it" : ""}{a.locked ? <span className="text-red-300"> · locked out</span> : null}</li>
-          <li>{!c.gearKnown ? "Gear hasn't synced yet" : c.noEnchant.length ? <span className="text-amber-300">No enchant on: {c.noEnchant.join(", ")}</span> : "Every slot checked is enchanted"}</li>
+          <li>{!c.gearKnown ? "Gear hasn't synced yet" : c.noEnchant.length ? <span className="text-amber-300">No enchant on: {c.noEnchant.join(", ")}</span> : "Every slot checked is enchanted"} · <Link href={`/character/${a.character}/ready`} className="text-amber-300 hover:underline">Raid checklist</Link></li>
           <li>
             {c.loot.length ? <>{c.lootFrom === "set" ? "Suggested loot" : "After"}: {c.loot.map((l, i) => (
               <span key={`${l.id}-${i}`}>{i > 0 && ", "}<Link href={`/auction/item/${l.id}`} className="hover:underline" style={{ color: l.color ?? undefined }}>{l.name}</Link>{l.boss && <span className="text-gray-500"> ({l.boss})</span>}</span>

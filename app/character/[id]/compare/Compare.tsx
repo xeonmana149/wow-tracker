@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { GEAR_SLOTS } from "../../../../lib/bisSlots";
-import { compare, swapped, totalsOf, type Diff, type Worn } from "../../../../lib/gearCompare";
+import { compare, enchantOn, swapped, totalsOf, type Diff, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
 import type { GearItem } from "../../../../lib/gearItem";
 import type { GearTotals } from "../../../../lib/gearTotals";
 import { baseMiss, bossLevel, hitPenalty } from "../../../../lib/hitRules";
@@ -29,7 +29,7 @@ function bossMiss(t: GearTotals, w: Worn, boss: { level: number; otherHit: numbe
   return round(Math.max(0, baseMiss(skill, target) - hit));
 }
 
-export default function Compare({ choices, a, b, from, to, costs, missing, startKeep, boss }: {
+export default function Compare({ choices, a, b, from, to, costs, missing, startKeep, boss, enchants, startMode }: {
   choices: { key: string; label: string }[];
   a: string;
   b: string;
@@ -39,20 +39,26 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
   missing: string[];
   startKeep: string[];
   boss: { level: number; otherHit: number } | null;
+  enchants: Record<string, Enchanted>; // "slot|item id"
+  startMode: EnchantMode;
 }) {
   const router = useRouter();
   const path = usePathname();
   const [loading, go] = useTransition();
   const [keep, setKeep] = useState<ReadonlySet<string>>(() => new Set(startKeep));
+  const [mode, setMode] = useState<EnchantMode>(startMode);
   const label = (k: string) => choices.find((c) => c.key === k)?.label ?? k;
 
   const result = useMemo(() => swapped(from, to, keep), [from, to, keep]);
-  const [ta, tb] = useMemo(() => [totalsOf(from), totalsOf(result)], [from, result]);
+  const [ta, tb] = useMemo(() => {
+    const on = (w: Worn) => GEAR_SLOTS.flatMap((s) => { const e = enchants[`${s}|${w[s]?.id}`]; return enchantOn(e, mode, e?.now !== undefined) ?? []; });
+    return [totalsOf(from, on(from)), totalsOf(result, on(result))];
+  }, [from, result, enchants, mode]);
   const d = useMemo(() => compare(ta, tb), [ta, tb]);
   const changed = GEAR_SLOTS.filter((s) => to[s] && to[s]!.id !== from[s]?.id);
   const using = changed.filter((s) => result[s]?.id === to[s]!.id);
 
-  const url = (na: string, nb: string, k: ReadonlySet<string>) => `${path}?${new URLSearchParams({ a: na, b: nb, ...(k.size ? { keep: [...k].join(",") } : {}) })}`;
+  const url = (na: string, nb: string, k: ReadonlySet<string>, e = mode) => `${path}?${new URLSearchParams({ a: na, b: nb, ...(k.size ? { keep: [...k].join(",") } : {}), ...(e !== "now" ? { enchants: e } : {}) })}`;
   const choose = (na: string, nb: string) => go(() => router.push(url(na, nb, new Set())));
   function toggle(slots: readonly string[], useNew: boolean) {
     const next = new Set(keep);
@@ -81,6 +87,14 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
         {select(a, b, (v) => choose(v, b), "From")}
         {select(b, a, (v) => choose(a, v), "To")}
         <button type="button" disabled={loading} onClick={() => choose(b, a)} className="tab-btn disabled:opacity-50">Swap sides</button>
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Enchants
+          <select value={mode} onChange={(e) => { const v = e.target.value as EnchantMode; setMode(v); window.history.replaceState(null, "", url(a, b, keep, v)); }} className="rounded border border-neutral-600 bg-neutral-950 px-2 py-1.5 text-sm text-gray-100">
+            <option value="now">As worn, best on new items</option>
+            <option value="best">Best on everything</option>
+            <option value="none">Leave them out</option>
+          </select>
+        </label>
       </div>
       {missing.length > 0 && <p className="mt-3 text-sm text-amber-300">No stats found for {missing.join(", ")}, so {missing.length === 1 ? "it isn't" : "they aren't"} counted.</p>}
 
@@ -143,7 +157,7 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
           <Lines title="Effects lost" bad list={d.effectsLost.map((e) => `${e.name}: ${e.text}`)} />
           <Lines title="Effects gained" list={d.effectsGained.map((e) => `${e.name}: ${e.text}`)} />
           <p className="mt-4 text-xs text-gray-500">
-            These are the items&apos; own stats, from Wowhead&apos;s Forever data. Enchants and buffs aren&apos;t included, and it doesn&apos;t predict DPS.
+            These are the items&apos; own stats, from Wowhead&apos;s Forever data. {mode === "none" ? "Enchants and buffs aren't included" : "Enchants are the ones top raiders of this spec use; buffs aren't included"}, and it doesn&apos;t predict DPS.
             {boss && " The boss line also counts hit from talents and racials."}
           </p>
         </section>

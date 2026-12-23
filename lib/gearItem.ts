@@ -12,6 +12,7 @@ export type GearItem = TotalsItem & {
   icon: string | null;
   weapon: Weapon | null;
   twoHand: boolean;
+  hand: string | null; // "Off Hand  Shield", "Ranged  Bow", for what can go on it (lib/enchants.ts)
 };
 
 const TYPES: [RegExp, string, string][] = [
@@ -30,6 +31,7 @@ export function gearItem(id: number, name: string, color: string, icon: string |
   const bonuses: string[] = [];
   let setLine: string | null = null;
   let hand: RegExpMatchArray | null = null;
+  const held = lines.find((l) => /^(One-Hand|Two-Hand|Main Hand|Off Hand|Held in Off|Ranged)/i.test(l.trim()))?.trim() ?? null;
   for (const raw of lines) {
     // Wowhead adds "(Proc chance: 7%, 1m cooldown)" to some
     const line = raw.replace(/\s*\(Proc chance:[^)]*\)/i, "").trim();
@@ -47,5 +49,5 @@ export function gearItem(id: number, name: string, color: string, icon: string |
     p.damage_min != null && p.damage_max != null && p.weapon_speed
       ? { min: p.damage_min, max: p.damage_max, speed: p.weapon_speed, dps: Math.round(((p.damage_min + p.damage_max) / 2 / p.weapon_speed) * 10) / 10, skill: type ? type[twoHand ? 2 : 1] : null }
       : null;
-  return { id, name, color, icon, armor: p.armor ?? null, stats: p.stats ?? null, spell_lines: effects, item_set_line: setLine, item_set_bonuses: bonuses, weapon, twoHand };
+  return { id, name, color, icon, armor: p.armor ?? null, stats: p.stats ?? null, spell_lines: effects, item_set_line: setLine, item_set_bonuses: bonuses, weapon, twoHand, hand: held };
 }

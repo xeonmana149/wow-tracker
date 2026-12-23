@@ -424,6 +424,7 @@ export function searchRecipes(q: string, limit = 60): Recipe[] {
   return RECIPES.filter((r) => words.every((w) => r.name.toLowerCase().includes(w))).slice(0, limit);
 }
 export const recipeById = (id: number) => RECIPES.find((r) => r.id === id) ?? null;
+export const recipeNamed = (prof: string, name: string) => RECIPES.find((r) => r.prof === prof && r.name === name) ?? null;
 
 // Who among the site's (non-hidden) characters knows each recipe, by
 // "Profession|Recipe name" - the game's recipe ids aren't the web API's.

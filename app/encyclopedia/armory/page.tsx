@@ -1,5 +1,8 @@
 import { encyclopedia } from "../../../lib/encyclopedia";
-import { EncHeader, Note, RefLink, Section, SOURCES_NOTE } from "../ui";
+import { encPeople, SET_FILTERS, setView, wanted } from "../../../lib/encyclopediaWho";
+import { EncHeader, Note, Section, SOURCES_NOTE } from "../ui";
+import { query, WhoFields } from "../who";
+import Link from "next/link";
 
 export const metadata = { title: "Armory · Encyclopedia" };
 
@@ -18,12 +21,16 @@ function sectionOrder(name: string) {
   return 100;
 }
 
-export default async function ArmoryPage({ searchParams }: { searchParams: Promise<{ armor?: string }> }) {
-  const { armor = "" } = await searchParams;
+export default async function ArmoryPage({ searchParams }: { searchParams: Promise<{ armor?: string; who?: string; show?: string }> }) {
+  const { armor = "", who: whoId, show = "" } = await searchParams;
+  const people = await encPeople();
+  const who = people.find((x) => x.id === whoId) ?? null;
+  const want = who ? await wanted(who) : null;
   const E = encyclopedia();
   const all = [...E.sets.values()];
   const armors = [...new Set(all.map((s) => s.armor).filter((a): a is string => !!a))].sort();
-  const list = all.filter((s) => !armor || s.armor === armor);
+  const views = new Map(who ? all.map((s) => [s.id, setView(s, who, want!.pieces)]) : []);
+  const list = all.filter((s) => (!armor || s.armor === armor) && (!who || (show === "wearing" ? views.get(s.id)!.worn.length > 0 : show === "needed" ? views.get(s.id)!.want.length > 0 : true)));
   const groups = new Map<string, Map<string, typeof list>>();
   for (const s of list) {
     const g = s.group ?? "other";
@@ -34,14 +41,22 @@ export default async function ArmoryPage({ searchParams }: { searchParams: Promi
   }
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
-      <EncHeader title="Armory" active="/encyclopedia/armory" sub={`${list.length} gear sets`} />
+      <EncHeader title="Armory" active="/encyclopedia/armory" sub={`${list.length} gear ${list.length === 1 ? "set" : "sets"}`} who={who?.id} />
       <div className="mb-3 flex flex-wrap gap-1 text-xs">
         {["", ...armors].map((a) => (
-          <a key={a} href={a ? `/encyclopedia/armory?armor=${encodeURIComponent(a)}` : "/encyclopedia/armory"} className={`rounded px-2 py-1 ${armor === a ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}>
+          <Link key={a} href={`/encyclopedia/armory${query({ armor: a, who: who?.id, show })}`} className={`rounded px-2 py-1 ${armor === a ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}>
             {a || "All armour"}
-          </a>
+          </Link>
         ))}
       </div>
+      <form className="mb-3 flex flex-wrap gap-2">
+        {armor && <input type="hidden" name="armor" value={armor} />}
+        <WhoFields people={people} who={who} show={show} filters={SET_FILTERS} />
+        <button className="rounded bg-amber-700 px-3 py-1 text-sm text-white">Filter</button>
+      </form>
+      {show && !who && <p className="mb-3 text-sm text-amber-300">Pick a character to use that filter.</p>}
+      {who && show === "needed" && <p className="mb-3 text-sm text-gray-400">{want!.suggested ? `${who.name} has no Pre-BiS list, so this uses the site's suggested set.` : want!.pieces.length ? `From ${who.name}'s Pre-BiS list.` : `${who.name} has no Pre-BiS list yet.`}</p>}
+      {list.length === 0 && <p className="text-sm text-gray-400">No sets match that.</p>}
       <div className="flex flex-col gap-3">
         {[...groups].map(([g, sections]) => (
           <Section key={g} title={GROUP_LABEL[g] ?? g}>
@@ -55,8 +70,10 @@ export default async function ArmoryPage({ searchParams }: { searchParams: Promi
                       .sort((a, b) => a.name.localeCompare(b.name))
                       .map((s) => (
                         <li key={s.id}>
-                          <RefLink r={{ kind: "set", id: s.id, name: s.name }} />
+                          <Link href={`/encyclopedia/set/${encodeURIComponent(s.id)}${query({ who: who?.id })}`} className="text-amber-200 hover:underline">{s.name}</Link>
                           <span className="ml-2 text-xs text-gray-500">{[s.armor, `${s.pieces.length} pieces`].filter(Boolean).join(" · ")}</span>
+                          {who && views.get(s.id)!.worn.length > 0 && <span className="ml-2 text-xs text-green-300">{views.get(s.id)!.worn.length} worn</span>}
+                          {who && views.get(s.id)!.want.length > 0 && <span className="ml-2 text-xs text-amber-300">wants {views.get(s.id)!.want.length}</span>}
                         </li>
                       ))}
                   </ul>

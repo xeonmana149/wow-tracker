@@ -4,7 +4,7 @@
 
 import { GEAR_SLOTS } from "./bisSlots";
 import type { GearItem } from "./gearItem";
-import { gearTotals, type GearTotals } from "./gearTotals";
+import { gearTotals, type GearTotals, type TotalsItem } from "./gearTotals";
 
 export type Worn = Partial<Record<string, GearItem>>; // by GEAR_SLOTS name
 
@@ -39,7 +39,14 @@ export type Compared = {
 };
 
 const items = (w: Worn) => GEAR_SLOTS.flatMap((s) => w[s] ?? []);
-export const totalsOf = (w: Worn): GearTotals => gearTotals(items(w));
+export type Enchanted = { now?: (TotalsItem & { label: string }) | null; best?: TotalsItem & { label: string } };
+// How to count enchants: not at all, what's on an item now with the best on
+// new ones, or the best on everything
+export type EnchantMode = "none" | "now" | "best";
+export function enchantOn(e: Enchanted | undefined, mode: EnchantMode, worn: boolean) {
+  return mode === "none" ? undefined : mode === "now" && worn ? e?.now : e?.best;
+}
+export const totalsOf = (w: Worn, enchants: TotalsItem[] = []): GearTotals => gearTotals([...items(w), ...enchants]);
 
 export function compare(a: GearTotals, b: GearTotals): Compared {
   const diffs = (x: GearTotals["stats"], y: GearTotals["stats"]): Diff[] => {

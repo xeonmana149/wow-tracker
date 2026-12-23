@@ -5,7 +5,8 @@ import { prebuiltSetsForClass, suggestedSetId } from "../../../../lib/bis";
 import { GEAR_SLOTS, sameKindSlots } from "../../../../lib/bisSlots";
 import { deriveStats, type TalentRow } from "../../../../lib/derivedStats";
 import { foreverGear } from "../../../../lib/foreverGear";
-import { lineUp, type Worn } from "../../../../lib/gearCompare";
+import { lineUp, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
+import { advise, enchantAsItem, enchantId, kindOf, specKey, statusOf, ENCHANT_SLOTS } from "../../../../lib/enchants";
 import { gearItem, type GearItem } from "../../../../lib/gearItem";
 import { goalActions } from "../../../../lib/goals";
 import { RACE_FACTION } from "../../../../lib/options";
@@ -15,7 +16,7 @@ import Compare, { type SwapCost } from "./Compare";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Compare gear · WoW Forever Tracker" };
 
-type GearDbRow = { slot: string; item_id: number | null; item_name: string | null; item_quality: string | null; item_icon: string | null; tooltip: unknown };
+type GearDbRow = { slot: string; item_id: number | null; item_name: string | null; item_quality: string | null; item_icon: string | null; item_link: string | null; tooltip: unknown };
 type Pick = { slot: string; id: number };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
@@ -34,7 +35,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec").eq("id", id).single();
   if (!c) notFound();
   const [gearQ, prebisQ, loadoutQ, talentQ] = await Promise.all([
-    supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, tooltip").eq("character_id", id),
+    supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
     supabase.from("character_prebis").select("slot, item_id").eq("character_id", id).order("created_at"),
     supabase.from("gear_loadouts").select("id, name, items").eq("character_id", id).order("created_at"),
     supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
@@ -86,6 +87,22 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   const from = build(pa, a === "worn");
   const to = lineUp(from, build(pb, b === "worn"));
 
+  // The enchant on each worn item, and the best one for every item
+  const enchants: Record<string, Enchanted> = {};
+  const spec = c.level >= 60 ? specKey(c.class, c.main_spec, c.main_role) : null;
+  if (spec)
+    for (const side of [from, to])
+      for (const slot of ENCHANT_SLOTS) {
+        const item = side[slot];
+        if (!item) continue;
+        const w = worn.find((g) => g.slot === slot && g.item_id === item.id);
+        const kind = kindOf(slot, item.hand ? [item.hand] : w?.tooltip);
+        const advice = advise(spec, slot, kind);
+        if (!advice) continue;
+        const now = w ? statusOf(advice, slot, kind, enchantId(w.item_link)).now : null;
+        enchants[`${slot}|${item.id}`] = { ...(advice.optional ? {} : { best: enchantAsItem(advice.best, slot) }), ...(w ? { now: now ? enchantAsItem(now, slot) : null } : {}) };
+      }
+
   // What the items on the right that aren't being worn would cost
   const have = new Set(worn.map((g) => g.item_id));
   const need = [...new Set(Object.values(to).flatMap((i) => (i && !have.has(i.id) ? [i.id] : [])))];
@@ -121,6 +138,8 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         to={to}
         costs={costs}
         missing={missing}
+        enchants={enchants}
+        startMode={(["none", "best"].includes(one(sp.enchants)) ? one(sp.enchants) : "now") as EnchantMode}
         startKeep={one(sp.keep).split(",").filter(Boolean)}
         boss={melee ? { level: c.level, otherHit: bare.hit } : null}
       />

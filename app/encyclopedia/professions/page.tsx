@@ -1,26 +1,39 @@
 import Link from "next/link";
 import { encyclopedia } from "../../../lib/encyclopedia";
+import { encPeople, RECIPE_FILTERS, recipeFits, recipeViews, wanted } from "../../../lib/encyclopediaWho";
 import { EncHeader, Note, RefLink, SOURCES_NOTE } from "../ui";
+import { names, query, WhoFields } from "../who";
 
 export const metadata = { title: "Professions · Encyclopedia" };
 
-export default async function ProfessionsPage({ searchParams }: { searchParams: Promise<{ p?: string; q?: string; cat?: string }> }) {
-  const { p, q = "", cat = "" } = await searchParams;
+export default async function ProfessionsPage({ searchParams }: { searchParams: Promise<{ p?: string; q?: string; cat?: string; who?: string; show?: string }> }) {
+  const { p, q = "", cat = "", who: whoId, show = "" } = await searchParams;
+  const people = await encPeople();
+  const who = people.find((x) => x.id === whoId) ?? null;
   const E = encyclopedia();
   const professions = [...E.recipesByProfession.keys()].sort();
-  const profession = p && E.recipesByProfession.has(p) ? p : professions[0];
+  const profession = p && E.recipesByProfession.has(p) ? p : (professions.filter((x) => who?.skills.has(x)).sort((a, b) => who!.skills.get(b)! - who!.skills.get(a)!)[0] ?? professions[0]);
   const recipes = E.recipesByProfession.get(profession) ?? [];
   const cats = [...new Set(recipes.map((r) => r.category).filter((c): c is string => !!c))].sort();
   const needle = q.trim().toLowerCase();
-  const list = recipes.filter((r) => (!needle || r.name.toLowerCase().includes(needle)) && (!cat || r.category === cat));
+  const views = await recipeViews(recipes);
+  const want = who && show === "needed" ? await wanted(who) : null;
+  const list = recipes.filter((r) => {
+    if ((needle && !r.name.toLowerCase().includes(needle)) || (cat && r.category !== cat)) return false;
+    const v = views.get(r.id)!;
+    if (show === "nobody") return v.known.length === 0;
+    return !who || recipeFits(r, v, who, show, want?.pieces ?? []);
+  });
+  const skill = who?.skills.get(profession);
   const field = "rounded bg-neutral-900 px-2 py-1 text-sm ring-1 ring-neutral-700";
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
-      <EncHeader title="Professions" active="/encyclopedia/professions" sub={`${profession}: ${list.length} recipes`} />
+      <EncHeader title="Professions" active="/encyclopedia/professions" sub={`${profession}: ${list.length} ${list.length === 1 ? "recipe" : "recipes"}`} who={who?.id} />
       <div className="mb-3 flex flex-wrap gap-1 text-xs">
         {professions.map((name) => (
-          <Link key={name} href={`/encyclopedia/professions?p=${encodeURIComponent(name)}`} className={`rounded px-2 py-1 ${name === profession ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}>
+          <Link key={name} href={`/encyclopedia/professions${query({ p: name, who: who?.id, show })}`} className={`rounded px-2 py-1 ${name === profession ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}>
             {name}
+            {who?.skills.has(name) && ` ${who.skills.get(name)}`}
           </Link>
         ))}
       </div>
@@ -33,8 +46,12 @@ export default async function ProfessionsPage({ searchParams }: { searchParams: 
             <option key={c}>{c}</option>
           ))}
         </select>
+        <WhoFields people={people} who={who} show={show} filters={[...RECIPE_FILTERS, ["nobody", "Nobody here knows it"]]} />
         <button className="rounded bg-amber-700 px-3 py-1 text-sm text-white">Filter</button>
       </form>
+      {show && show !== "nobody" && !who && <p className="mb-3 text-sm text-amber-300">Pick a character to use that filter.</p>}
+      {who && skill == null && <p className="mb-3 text-sm text-gray-400">{who.name} doesn&apos;t have {profession}.</p>}
+      {want && <p className="mb-3 text-sm text-gray-400">{want.suggested ? `${who!.name} has no Pre-BiS list, so this uses the site's suggested set.` : want.pieces.length ? `From ${who!.name}'s Pre-BiS list, leaving out what's already worn.` : `${who!.name} has no Pre-BiS list yet.`}</p>}
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs uppercase text-gray-400">
@@ -42,6 +59,7 @@ export default async function ProfessionsPage({ searchParams }: { searchParams: 
             <th className="p-2">Recipe</th>
             <th className="hidden p-2 md:table-cell">Reagents</th>
             <th className="p-2">Learned from</th>
+            <th className="p-2">Your group</th>
           </tr>
         </thead>
         <tbody>
@@ -65,11 +83,21 @@ export default async function ProfessionsPage({ searchParams }: { searchParams: 
                 {r.plan ? <RefLink r={r.plan} /> : <span className="text-gray-400">Trainer</span>}
                 {r.favorCost != null && <span className="ml-2 text-gray-400">{r.favorCost} Favor</span>}
               </td>
+              <td className="p-2 text-xs">
+                {views.get(r.id)!.known.length > 0 ? (
+                  <span className="text-green-300">{names(views.get(r.id)!.known.map((k) => k.character))}</span>
+                ) : views.get(r.id)!.able.length > 0 ? (
+                  <span className="text-gray-400">{names(views.get(r.id)!.able.map((x) => x.name))} could learn it</span>
+                ) : (
+                  <span className="text-gray-500">{r.skill == null ? "Skill needed isn't known" : "Nobody yet"}</span>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <Note>{SOURCES_NOTE}</Note>
+      {list.length === 0 && <p className="mt-3 text-sm text-gray-400">No recipes match that.</p>}
+      <Note>Who knows what is from each character&apos;s last sync. &ldquo;Could learn&rdquo; goes by skill level only; some recipes also need a specialisation or a reputation. {SOURCES_NOTE}</Note>
     </main>
   );
 }

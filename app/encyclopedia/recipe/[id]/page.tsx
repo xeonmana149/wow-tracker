@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { encyclopedia } from "../../../../lib/encyclopedia";
+import { recipeViews } from "../../../../lib/encyclopediaWho";
 import { EncHeader, Facts, Note, RefLink, Section, SOURCES_NOTE } from "../../ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const r = E.recipes.get(decodeURIComponent(id));
   if (!r) notFound();
   const plan = r.plan ? E.items.get(Number(r.plan.id)) : null;
+  const group = (await recipeViews([r])).get(r.id)!;
   const planSources = plan?.sources.filter((s) => s.type !== "Teaches") ?? [];
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
@@ -37,6 +39,8 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
               ["Makes", r.makes && <RefLink r={r.makes} />],
               ["Learned from", r.plan ? <RefLink r={r.plan} /> : "A profession trainer"],
               ["Merchant's Favor", r.favorCost != null ? `${r.favorCost} Favor` : null],
+              ["Known by", group.known.length ? group.known.map((k) => k.character).join(", ") : "Nobody in your group yet"],
+              ["Could learn it", group.able.length ? group.able.map((x) => `${x.name} (${x.skills.get(r.profession)})`).join(", ") : null],
             ]}
           />
         </Section>

@@ -2,18 +2,24 @@
 import Link from "next/link";
 import { CLASS_NAMES, encyclopedia, placeText } from "../../../lib/encyclopedia";
 import { iconUrlForFileId } from "../../../lib/icons";
+import { encPeople } from "../../../lib/encyclopediaWho";
 import { EncHeader, Ext, Note, RefLink, Section, SOURCES_NOTE, wowhead } from "../ui";
+import { WhoFields } from "../who";
 
 export const metadata = { title: "Trainers · Encyclopedia" };
 
 // The class trainer guide that used to sit on the trainer window in game
 // (Forever UI's Trainer.lua), plus where every kind of trainer stands
-export default async function TrainersPage({ searchParams }: { searchParams: Promise<{ class?: string }> }) {
+export default async function TrainersPage({ searchParams }: { searchParams: Promise<{ class?: string; who?: string; show?: string }> }) {
   const sp = await searchParams;
   const E = encyclopedia();
   const classes = Object.entries(CLASS_NAMES).filter(([id]) => E.trainerSpells.has(id));
-  const cls = sp.class && E.trainerSpells.has(sp.class) ? sp.class : classes[0][0];
-  const spells = E.trainerSpells.get(cls) ?? [];
+  const people = await encPeople();
+  const who = people.find((x) => x.id === sp.who) ?? null;
+  const own = who ? classes.find(([, name]) => name === who.cls)?.[0] : undefined;
+  const cls = own ?? (sp.class && E.trainerSpells.has(sp.class) ? sp.class : classes[0][0]);
+  const show = who ? (sp.show ?? "") : "";
+  const spells = (E.trainerSpells.get(cls) ?? []).filter((s) => !who || (show === "now" ? s.level <= who.level : show === "later" ? s.level > who.level : true));
   const npc = (id: unknown, name: unknown) => {
     const n = E.npcs.get(Number(id));
     return n ? <RefLink r={{ kind: "npc", id: String(n.id), name: n.name }} /> : <span className="text-gray-200">{String(name)}</span>;
@@ -21,7 +27,12 @@ export default async function TrainersPage({ searchParams }: { searchParams: Pro
   const side = (s: unknown) => (s === "A" ? "Alliance" : s === "H" ? "Horde" : "");
   return (
     <main className="mx-auto max-w-[1200px] p-4 md:p-6">
-      <EncHeader title="Trainers" active="/encyclopedia/trainers" sub="Class spells by level, and where weapon, pet and profession trainers are." />
+      <EncHeader title="Trainers" active="/encyclopedia/trainers" sub="Class spells by level, and where weapon, pet and profession trainers are." who={who?.id} />
+      <form className="mb-3 flex flex-wrap gap-2">
+        <WhoFields people={people} who={who} show={show} filters={[["now", "Can learn at their level"], ["later", "Still to come"]]} any="Pick a class below" />
+        <button className="rounded bg-amber-700 px-3 py-1 text-sm text-white">Filter</button>
+      </form>
+      {who && <p className="mb-3 text-sm text-gray-400">{who.name} is a level {who.level} {who.cls}. The site doesn&apos;t know which spells are already learned.</p>}
       <div className="mb-3 flex flex-wrap gap-1 text-xs">
         {classes.map(([id, name]) => (
           <Link key={id} href={`/encyclopedia/trainers?class=${id}`} className={`rounded px-2 py-1 ${id === cls ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}>

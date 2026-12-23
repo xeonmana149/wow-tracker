@@ -174,6 +174,7 @@ export default function PreBisCard({
         <Link href={`/character/${characterId}/compare`} className="text-xs text-amber-300 hover:underline">
           Compare with what&apos;s equipped
         </Link>
+        <Link href={`/character/${characterId}/ready`} className="text-xs text-amber-300 hover:underline">Raid checklist</Link>
         {picked.length ? (
           <span className="flex items-center gap-2 text-xs text-gray-300" title="Items on the list this character has equipped">
             <span className="h-2 w-28 overflow-hidden rounded-full bg-neutral-900">
@@ -653,7 +654,7 @@ function ListTotals({ entries }: { entries: PreBisEntry[] }) {
         </div>
       ) : null}
       <p className="mt-2 text-[10px] text-gray-500">
-        Hover a total for what it comes from. Set bonuses count once you have enough pieces of the set on the list; buffs, talents and enchants aren&apos;t included.
+        Hover a total for what it comes from. Set bonuses count once you have enough pieces of the set on the list; buffs, talents and enchants aren&apos;t included here (Compare counts enchants).
       </p>
     </div>
   );

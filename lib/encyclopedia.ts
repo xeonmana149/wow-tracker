@@ -175,7 +175,9 @@ function build(): Index {
   const npcs = new Map<number, Npc>();
   const quests = new Map<number, Quest>();
 
-  const item = (id: unknown, name?: unknown): Item | null => {
+  const item = (id: unknown, given?: unknown): Item | null => {
+    // A few names were saved before the game had loaded the item
+    const name = typeof given === "string" && /^retrieving item/i.test(given) ? undefined : given;
     const n = num(id);
     if (n == null || n <= 0) return null;
     let it = items.get(n);

@@ -17,7 +17,10 @@ export const CATEGORIES: { href: string; label: string }[] = [
   { href: "/encyclopedia/trainers", label: "Trainers" },
 ];
 
-export function EncHeader({ title, sub, active, query }: { title: string; sub?: ReactNode; active?: string; query?: string }) {
+// Pages that can be seen for one character; moving between them keeps it
+const FOR_WHO = new Set(["quests", "armory", "professions", "reputations", "trainers"].map((x) => `/encyclopedia/${x}`));
+
+export function EncHeader({ title, sub, active, query, who }: { title: string; sub?: ReactNode; active?: string; query?: string; who?: string }) {
   return (
     <header className="mb-4">
       <div className="text-xs text-gray-500">
@@ -31,7 +34,7 @@ export function EncHeader({ title, sub, active, query }: { title: string; sub?: 
         {CATEGORIES.map((c) => (
           <Link
             key={c.href}
-            href={c.href}
+            href={who && FOR_WHO.has(c.href) ? `${c.href}?who=${who}` : c.href}
             className={`rounded px-2 py-1 text-xs ${active === c.href ? "bg-amber-700 text-white" : "bg-neutral-800 text-gray-300 hover:bg-neutral-700"}`}
           >
             {c.label}
