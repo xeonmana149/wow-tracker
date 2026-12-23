@@ -11,7 +11,7 @@ import { collectionLog, haveOf, placeLog, type BossLog, type CollectionLog, type
 import { sameBoss } from "./foreverDungeons";
 import { plannerData } from "./goals";
 import type { PlannerData } from "./goalTypes";
-import { itemSourcesForever } from "./itemSources";
+import { itemSourcesForever, warmDrops } from "./itemSources";
 
 type Dry = {
   place: string;
@@ -72,6 +72,7 @@ const before = (log: CollectionLog, until: number): CollectionLog => ({ ...log, 
 // What each level 60 still needs, as it stood at a moment, unluckiest first
 export async function streaksAt(log: CollectionLog, data: PlannerData, until = Infinity): Promise<Streak[]> {
   const then = before(log, until);
+  await warmDrops(data.people.flatMap((p) => p.goals.map((g) => g.itemId)));
   const all = await Promise.all(
     data.people.map(async (p) => {
       const person = log.people.find((x) => x.id === p.id);

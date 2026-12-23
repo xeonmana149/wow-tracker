@@ -75,6 +75,12 @@ async function getFileOrThrow(name: string): Promise<Buffer | null> {
   return null;
 }
 
+// The files in a folder, or null when that can't be read (or there may be more)
+export async function listFiles(folder: string): Promise<string[] | null> {
+  const { data, error } = await supabaseAdmin.storage.from(BUCKET).list(key(folder), { limit: 1000 });
+  return error || !data || data.length >= 1000 ? null : data.map((f) => f.name);
+}
+
 export const putJson = (name: string, value: unknown) =>
   putFile(name, Buffer.from(JSON.stringify(value)), "application/json");
 

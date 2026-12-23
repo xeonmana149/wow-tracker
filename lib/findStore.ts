@@ -5,7 +5,7 @@
 
 import "server-only";
 import type { LootFind } from "./lootStats";
-import { getJsonOrThrow, putJson } from "./marketStore";
+import { getJsonOrThrow, listFiles, putJson } from "./marketStore";
 
 const file = (character: string) => `finds/${character}.json`;
 const MAX_FINDS = 2000;
@@ -16,6 +16,13 @@ export async function readFinds(character: string): Promise<LootFind[]> {
   if (raw === null) return [];
   if (!Array.isArray(raw)) throw new Error("finds file is damaged");
   return raw as LootFind[];
+}
+
+// Which characters have a file, so the rest needn't be asked for. Null when
+// that can't be told.
+export async function charactersWithFinds(): Promise<Set<string> | null> {
+  const names = await listFiles("finds");
+  return names && new Set(names.map((n) => n.replace(/\.json$/, "")));
 }
 
 // `had` is what the last sync sent: with nothing new there's nothing to save

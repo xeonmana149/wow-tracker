@@ -10,6 +10,7 @@ import vendorData from "./data/vendor-sources.json";
 import bis from "./bisLists.json";
 
 import type { PrebisSource } from "./bisSlots";
+import { stableCache } from "./stableCache";
 
 export type SourceKind = PrebisSource["kind"];
 export type ItemSource = PrebisSource;
@@ -57,17 +58,61 @@ const WEEK = 7 * 24 * 3600;
 const decode = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&#0?39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim();
 
 // "Dropped by: X" and "Drop Chance: N%" from Wowhead's Forever tooltip
-export async function wowheadDrop(id: number): Promise<{ name: string; chance: number | null } | null> {
+type Drop = { name: string; chance: number | null } | null;
+async function askDrop(id: number): Promise<Drop> {
+  const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`, { next: { revalidate: WEEK } });
+  if (!res.ok) throw new Error(`Wowhead ${id}: HTTP ${res.status}`);
+  const tip = String(((await res.json()) as { tooltip?: string }).tooltip ?? "");
+  const by = tip.match(/whtt-droppedby">Dropped by: ([\s\S]*?)<\/div>/);
+  if (!by) return null;
+  const chance = tip.match(/whtt-dropchance">Drop Chance: ([\d.]+)%/);
+  return { name: decode(by[1]), chance: chance ? Number(chance[1]) : null };
+}
+
+// Answers this server copy has had, so a page asking about many items (or
+// the same ones again) doesn't look each up on its own
+const REMEMBER = 6 * 3600 * 1000;
+const drops = new Map<number, { at: number; drop: Drop }>();
+const remembered = (id: number) => {
+  const d = drops.get(id);
+  return d && Date.now() - d.at < REMEMBER ? d : null;
+};
+
+export async function wowheadDrop(id: number): Promise<Drop> {
+  const had = remembered(id);
+  if (had) return had.drop;
   try {
-    const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`, { next: { revalidate: WEEK } });
-    if (!res.ok) return null;
-    const tip = String(((await res.json()) as { tooltip?: string }).tooltip ?? "");
-    const by = tip.match(/whtt-droppedby">Dropped by: ([\s\S]*?)<\/div>/);
-    if (!by) return null;
-    const chance = tip.match(/whtt-dropchance">Drop Chance: ([\d.]+)%/);
-    return { name: decode(by[1]), chance: chance ? Number(chance[1]) : null };
+    const drop = await askDrop(id);
+    drops.set(id, { at: Date.now(), drop });
+    return drop;
   } catch {
     return null;
+  }
+}
+
+// Many at once, kept together as one saved answer (2026-12-24: over a hundred
+// separate lookups made the collection pages take seconds on a new server).
+// Throws if any fails, so a gap is never saved.
+const manyDrops = stableCache(
+  "wowhead-drops-1",
+  async (ids: string): Promise<[number, Drop][]> => {
+    const list = ids.split(",").map(Number);
+    const out: [number, Drop][] = [];
+    for (let i = 0; i < list.length; i += 12) out.push(...(await Promise.all(list.slice(i, i + 12).map(async (id): Promise<[number, Drop]> => [id, await askDrop(id)]))));
+    return out;
+  },
+  WEEK
+);
+
+// Call before asking about many items; anything it can't get is asked for
+// one by one as before
+export async function warmDrops(ids: number[]): Promise<void> {
+  const want = [...new Set(ids)].filter((id) => id > 0 && !remembered(id)).sort((a, b) => a - b);
+  if (want.length < 2) return;
+  try {
+    for (const [id, drop] of await manyDrops(want.join(","))) drops.set(id, { at: Date.now(), drop });
+  } catch (e) {
+    console.error(`drop chances: ${e}`);
   }
 }
 

@@ -11,12 +11,12 @@
 
 import "server-only";
 import { collectionLog, fullName, itemPlaces, placeLog, type CollectionLog, type LogPerson } from "./collectionLog";
-import { readFinds } from "./findStore";
+import { charactersWithFinds, readFinds } from "./findStore";
 import { sameBoss } from "./foreverDungeons";
 import { encyclopedia } from "./encyclopedia";
 import { itemLooks } from "./goldWallet";
 import { wholePlace } from "./instanceWings";
-import { itemSourcesForever } from "./itemSources";
+import { itemSourcesForever, warmDrops } from "./itemSources";
 import { normalizeLootStats, type LootFind } from "./lootStats";
 import { costToBuy, getMarket, suspiciousPrice } from "./marketView";
 import { lootByRun } from "./runAddon";
@@ -67,11 +67,13 @@ function killsFor(log: CollectionLog, x: Raw): number | null {
 }
 
 async function build(): Promise<RareDrop[]> {
-  const [log, runs, m, { data: rows, error }] = await Promise.all([
+  const [log, runs, m, { data: rows, error }, { data: posts }, withFinds] = await Promise.all([
     collectionLog(),
     reviewRuns(),
     getMarket(null).catch(() => null),
     supabase.from("characters").select("id, name, recent:loot_stats->recent").eq("hidden", false),
+    supabase.from("activity_log").select("label, character_name, created_at").in("kind", ["item_looted", "item_won"]).order("created_at").limit(2000),
+    charactersWithFinds().catch(() => null),
   ]);
   if (error) throw new Error(error.message);
   const people = new Map(log.people.map((p) => [low(p.name), p]));
@@ -99,7 +101,7 @@ async function build(): Promise<RareDrop[]> {
   const own = await inBatches(rows as { id: string; name: string; recent: unknown }[], 8, async (c) => {
     const who = people.get(low(c.name));
     if (!who) return [];
-    const kept = await readFinds(c.id).catch((e) => {
+    const kept = withFinds && !withFinds.has(c.id) ? [] : await readFinds(c.id).catch((e) => {
       console.error("finds:", e);
       return [] as LootFind[];
     });
@@ -113,7 +115,6 @@ async function build(): Promise<RareDrop[]> {
   }
 
   // Posts name the zone, and go back further
-  const { data: posts } = await supabase.from("activity_log").select("label, character_name, created_at").in("kind", ["item_looted", "item_won"]).order("created_at").limit(2000);
   for (const p of (posts ?? []) as { label: string; character_name: string | null; created_at: string }[]) {
     const e = /^(.+?) (?:looted|won) (.+) \((Epic|Legendary)\)(?: in (.+?))?(?: \(in a group with .*)?$/.exec(p.label);
     const who = e && people.get(low(e[1]));
@@ -142,6 +143,7 @@ async function build(): Promise<RareDrop[]> {
     }
   }
   const fromBoss = [...new Set(all.flatMap((x) => (x.id && x.from && !common(x.name, kinds.get(x.id)) ? [x.id] : [])))];
+  await warmDrops(fromBoss);
   const [looks, sources] = await Promise.all([itemLooks(ids, m), inBatches(fromBoss, 12, async (id) => [id, (await itemSourcesForever(id)).sources] as const).then((l) => new Map(l))]);
 
   return all
