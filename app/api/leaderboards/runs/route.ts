@@ -40,6 +40,7 @@ export async function GET() {
   for (const b of best) {
     const id = byName.get(b.player.toLowerCase())?.id;
     if (!id) continue;
+    if ((parses[id]?.[b.boss]?.percent ?? -1) >= b.percent) continue; // both a damage and a healing parse
     (parses[id] ??= {})[b.boss] = { percent: b.percent, runId: b.runId, loggerId: b.characterId, metric: b.metric };
     bosses.set(b.boss, b.location);
   }

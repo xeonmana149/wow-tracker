@@ -8,6 +8,8 @@ import { supabase } from "./supabase";
 import { cachedRuns } from "./runCache";
 import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
+import { bossName, dungeonBossList, sameBoss } from "./foreverDungeons";
+import { instanceBossList } from "./foreverLogs";
 
 export type BestParse = {
   player: string;
@@ -21,8 +23,12 @@ export type BestParse = {
   characterId: string; // the run's logger, whose pages hold the breakdown
 };
 
+// Raid bosses each player was there to kill, by raid (parse or not)
+export type RaidProgress = { raid: string; bosses: string[]; killed: Map<string, Set<string>> };
+
 export async function loadBestParses(): Promise<{
   best: BestParse[];
+  progress: RaidProgress[];
   byName: Map<string, { id: string; name: string; class: string | null }>;
 }> {
   const data = await cachedRuns((r) => r.bosses_killed > 0, 300); // lib/runCache (egress)
@@ -45,7 +51,7 @@ export async function loadBestParses(): Promise<{
       for (const p of bp.parses) {
         const player = inRun.get(p.player.toLowerCase().replace(/[^a-z]/g, ""));
         if (!player) continue;
-        const key = `${player.toLowerCase()}|${bp.boss}`;
+        const key = `${player.toLowerCase()}|${bp.boss}|${p.metric}`;
         if ((best.get(key)?.percent ?? -1) >= p.percent) continue;
         best.set(key, {
           player,
@@ -61,5 +67,17 @@ export async function loadBestParses(): Promise<{
       }
     }
   }
-  return { best: [...best.values()], byName };
+  const progress = new Map<string, RaidProgress>();
+  for (const run of runs) {
+    const bosses = dungeonBossList(run.instance) ?? (await instanceBossList(run.instance));
+    if (!bosses) continue;
+    if (!progress.has(run.instance)) progress.set(run.instance, { raid: run.instance, bosses, killed: new Map() });
+    const { killed } = progress.get(run.instance)!;
+    for (const b of run.data.bosses) {
+      const listed = b.kill ? bosses.find((e) => sameBoss(e, bossName(b.name))) : undefined;
+      if (!listed) continue;
+      for (const p of b.players) if (p.name) killed.set(p.name.toLowerCase(), (killed.get(p.name.toLowerCase()) ?? new Set()).add(listed));
+    }
+  }
+  return { best: [...best.values()], progress: [...progress.values()], byName };
 }

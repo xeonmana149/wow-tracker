@@ -919,7 +919,7 @@ export default function LeaderboardsPage() {
         </a>
         , and{" "}
         <Link href="/leaderboards/parses" className="text-blue-400 hover:underline">
-          every boss has its own parse board
+          the parse board compares everyone on the same bosses
         </Link>
         .
       </p>
