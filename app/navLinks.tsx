@@ -165,6 +165,14 @@ const coins = (
 );
 
 // An anvil for Crafting Requests
+const checklist = (
+  <Icon>
+    <path d="M5 6l1.5 1.5L9 5" />
+    <path d="M5 13l1.5 1.5L9 12" />
+    <path d="M12 6h7M12 13h7M5 19h14" />
+  </Icon>
+);
+
 const anvil = (
   <Icon>
     <path d="M8 6h12a5 5 0 0 1-5 5v3H9v-3C6 11 4 9 3 7h5z" />
@@ -204,6 +212,7 @@ export const NAV_GROUPS = [
       { href: "/auction", label: "Auction House", icon: scales },
       { href: "/farming", label: "Farming", icon: pick },
       { href: "/goals", label: "Gold Goals", icon: coins },
+      { href: "/plans", label: "Plans", icon: checklist },
       { href: "/requests", label: "Crafting Requests", icon: anvil },
       { href: "/items", label: "Items", icon: items },
       { href: "/encyclopedia", label: "Encyclopedia", icon: book },

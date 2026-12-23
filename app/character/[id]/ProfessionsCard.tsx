@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import GameIcon from "../../GameIcon";
@@ -119,6 +120,9 @@ export default function ProfessionsCard({
   return (
     <section className="mt-4 max-w-2xl rounded bg-neutral-800 p-4">
       <h2 className="font-bold">Professions</h2>
+      {professions.some((p) => p.skill < MAX_SKILL) && (
+        <Link href={`/plans?who=${characterId}`} className="text-sm text-amber-300 hover:underline">Cheapest way to 300</Link>
+      )}
 
       {sorted.length === 0 && (
         <p className="mt-2 text-sm text-gray-400">No professions yet.</p>

@@ -94,7 +94,7 @@ function killsOf(runs: ReviewRun[], character: string, boss: string): number {
   return n;
 }
 
-async function marketFor(faction: string | null): Promise<Market | null> {
+export async function marketFor(faction: string | null): Promise<Market | null> {
   const houses = marketHouses();
   const house = houses.find((h) => faction && low(houseName(h)).startsWith(low(faction)));
   return getMarket(house ?? null).catch(() => null);
