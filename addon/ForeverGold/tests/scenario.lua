@@ -4355,6 +4355,70 @@ do
     UnitPosition, UnitExists, CheckInteractDistance = nil, nil, nil
 end
 
+-- What farmed loot sold for (Sales.lua)
+do
+    local keep, mode, inbox, bags = ns.db.sales, M.takeMode, M.inbox, M.bags
+    ns.db.sales = {}
+    M.takeMode = "ok"
+    M.fire("PLAYER_MONEY") -- earlier checks changed the gold quietly
+    table.insert(ns.db.sessions, 1, { id = "sales-test", t = time() - 7200, ended = time() - 3600, secs = 3600, act = 3000,
+        v = 5000, who = "Tester", loot = { { 2840, 20, 4000 }, { 2589, 10, 1000 } }, items = {} })
+    M.fire("MAIL_SHOW")
+    M.inbox = {
+        { invoice = "seller", item = "Copper Bar", count = 5, money = 950, days = 29 },
+        { invoice = "seller", item = "Copper Bar", count = 2, money = 400, days = 29.5 },
+        { invoice = "seller", item = "Some Other Thing", count = 1, money = 777 },
+        { invoice = "buyer", item = "Copper Bar", items = { { 2840, 8 } } },
+    }
+    TakeInboxMoney(1); M.advance(1)
+    local s = ns.db.sales
+    check(#s == 1 and s[1].k == "a" and s[1].id == 2840 and s[1].q == 5 and s[1].v == 950, "auction sale logged with its item and count")
+    check(math.abs((time() - s[1].t) - 86400) < 60, "a sale is dated when the mail came, not when it was opened")
+    M.inbox = { { invoice = "seller", item = "Some Other Thing", count = 1, money = 777 } }
+    TakeInboxMoney(1); M.advance(1)
+    check(#ns.db.sales == 1, "a sale of something you never farmed isn't logged")
+    M.takeMode = "fail"
+    M.inbox = { { invoice = "seller", item = "Copper Bar", count = 2, money = 400 } }
+    TakeInboxMoney(1); M.advance(1)
+    check(#ns.db.sales == 1, "a sale whose gold never came isn't logged")
+    M.takeMode = "ok"
+    TakeInboxMoney(1); M.advance(1)
+    check(#ns.db.sales == 2, "and it's logged once when it does: " .. #ns.db.sales)
+    M.bags = {}
+    M.inbox = { { invoice = "buyer", item = "Copper Bar", items = { { 2840, 8 } } } }
+    TakeInboxItem(1, 1); M.advance(1)
+    check(ns.db.sales[1].k == "b" and ns.db.sales[1].q == 8, "buying some is noted")
+    M.fire("MAIL_CLOSED")
+
+    -- a vendor: 6 cloth sold, something worn also leaves the bags
+    M.bags = { { 2589, 10 }, { 2840, 8 } }
+    M.fire("MERCHANT_SHOW")
+    M.bags = { { 2589, 4 } }
+    local each = ns.VendorSell(2589)
+    M.player.money = M.player.money + 6 * each; M.fire("PLAYER_MONEY")
+    M.fire("MERCHANT_CLOSED"); M.fire("MERCHANT_CLOSED"); M.advance(1)
+    local v = 0
+    for _, e in ipairs(ns.db.sales) do if e.k == "v" then v = v + e.v end end
+    check(v > 0 and v <= 6 * each, "vendor sales never add up to more than the vendor paid: " .. v .. " of " .. 6 * each)
+    local before = #ns.db.sales
+    M.fire("MERCHANT_SHOW"); M.bags = {}; M.fire("MERCHANT_CLOSED"); M.advance(1)
+    check(#ns.db.sales == before, "nothing is logged when the vendor paid nothing")
+
+    -- listing it: the deposit counts once the auction is up
+    M.bags = { { 2840, 10 } }
+    C_AuctionHouse.PostCommodity({ slot = 1 }, 2, 10, 300)
+    local pre = #ns.db.sales
+    M.advance(1)
+    check(#ns.db.sales == pre + 1 and ns.db.sales[1].k == "d" and ns.db.sales[1].v == 20, "deposit logged once it's listed")
+
+    ns.BuildWebExport()
+    local e = ns.db.webExport
+    check(e.sales and e.sales.since and #e.sales.log == #ns.db.sales, "the website gets the log")
+    check(e.sessions[1].loot and #e.sessions[1].loot == 2 and e.sessions[1].ended, "and everything each trip looted")
+    table.remove(ns.db.sessions, 1)
+    ns.db.sales, M.takeMode, M.inbox, M.bags = keep, mode, inbox, bags
+end
+
 out("")
 out("== chat output")
 for _, l in ipairs(M.printed) do out("  > " .. strip(l)) end

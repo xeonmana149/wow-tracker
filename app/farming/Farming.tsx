@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { FARM_GOALS, farmSecs, inHand, MAX_ROUTE, MIN_SECS, perHour, routeOf, type FarmChange, type FarmView, type PlaceRate, type Trip } from "../../lib/farming";
+import { FARM_GOALS, farmSecs, inHand, MAX_ROUTE, MIN_SECS, perHour, routeOf, steady, type FarmChange, type FarmView, type PlaceRate, type Trip } from "../../lib/farming";
 import { ItemIcon, Money } from "../auction/ui";
 import { changeFarm, loadFarm } from "./api";
 import { time, UnsavedLine } from "./Unsaved";
@@ -77,6 +77,8 @@ function View({ v, busy, change }: { v: FarmView; busy: boolean; change: (c: Far
       ))}
       {!v.trips.length && <HowTo setup={v.setup} />}
       {v.places.length > 0 && <Places list={v.places} />}
+      {v.places.length > 1 && <Compare list={v.places} />}
+      {v.sales.length > 0 && <Sold v={v} />}
       {v.trips.length > 0 && (
         <section className="mt-6" aria-label="Your trips">
           <h2 className="text-lg font-bold">Your trips</h2>
@@ -94,14 +96,15 @@ function Places({ list }: { list: PlaceRate[] }) {
   return (
     <section className="mt-6" aria-label="Best places">
       <h2 className="text-lg font-bold">Best places</h2>
-      <p className="mt-1 text-sm text-gray-400">The middle trip&apos;s gold an hour, so one lucky drop doesn&apos;t decide it. &ldquo;In hand&rdquo; is coin looted and vendor sales, less what you spent at vendors. Auction sales aren&apos;t in it.</p>
+      <p className="mt-1 text-sm text-gray-400">The middle trip&apos;s gold an hour, so one lucky drop doesn&apos;t decide it. &ldquo;Really made&rdquo; is coin plus what your loot sold for, less the auction house&apos;s cut, deposits and what you spent at vendors.</p>
       <ul className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {list.map((p) => (
           <li key={`${p.place}|${p.route}`} className={box}>
             <b>{p.place}</b>
             {p.route && <span className="text-gray-400">, {p.route}</span>}
             <p className="mt-2 text-lg font-bold">{p.rate === null ? <span className="text-sm font-normal text-gray-400">Too short to compare</span> : <><Money c={p.rate} /> <span className="text-sm font-normal text-gray-400">an hour, estimated</span></>}</p>
-            {p.hand !== null && <p className="text-sm text-gray-300"><Money c={p.hand} /> an hour in hand</p>}
+            {p.real !== null && <p className="text-sm text-gray-300"><Money c={p.real} /> an hour really made{p.sold! < 0.995 ? <>, with {percent(p.sold!)} of the loot sold</> : ""}</p>}
+            {p.unsold > 0 && <p className="text-sm text-gray-400">About <Money c={p.unsold} /> still unsold</p>}
             <p className="mt-2 text-xs text-gray-400">
               {p.trips} {p.trips === 1 ? "trip" : "trips"}, {time(p.secs)} of farming
               {p.counted === 1 ? ". One more trip to rank it." : ""}
@@ -110,6 +113,93 @@ function Places({ list }: { list: PlaceRate[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+const ago = (secs: number) => (secs < 5400 ? `${Math.max(1, Math.round(secs / 60))} min` : secs < 172800 ? `${Math.round(secs / 3600)} hours` : `${Math.round(secs / 86400)} days`);
+const nameOf = (p: PlaceRate) => (p.route ? `${p.place}, ${p.route}` : p.place);
+
+// Two places side by side
+function Compare({ list }: { list: PlaceRate[] }) {
+  const [picked, setPicked] = useState<[number, number]>([0, 1]);
+  const pair = picked.map((i) => list[i] ?? list[0]);
+  const none = <span className="text-gray-500">Not known yet</span>;
+  const rows: [string, (p: PlaceRate) => React.ReactNode][] = [
+    ["Estimated an hour", (p) => (p.rate === null ? none : <Money c={p.rate} />)],
+    ["Really made an hour", (p) => (p.real === null ? none : <Money c={p.real} />)],
+    ["Loot sold so far", (p) => (p.sold === null ? none : percent(p.sold))],
+    ["Still unsold", (p) => (p.real === null ? none : <Money c={p.unsold} />)],
+    ["Time to sell at auction", (p) => (p.wait === null ? none : `about ${ago(p.wait)}`)],
+    ["Trip to trip", (p) => steady(p) ?? <span className="text-gray-500">Needs 3 trips</span>],
+    ["Trips", (p) => p.trips],
+  ];
+  return (
+    <section className={`mt-6 ${box}`} aria-label="Compare two places">
+      <h2 className="text-lg font-bold">Compare two places</h2>
+      <table className="mt-3 w-full table-fixed text-sm">
+        <thead>
+          <tr>
+            <th className="w-[34%]"><span className="sr-only">Measure</span></th>
+            {[0, 1].map((n) => (
+              <th key={n} className="p-1 text-left align-top font-normal">
+                <select
+                  aria-label={n ? "Second place" : "First place"}
+                  className={`${field} w-full`}
+                  value={picked[n]}
+                  onChange={(e) => setPicked(n ? [picked[0], +e.target.value] : [+e.target.value, picked[1]])}
+                >
+                  {list.map((p, i) => <option key={i} value={i}>{nameOf(p)}</option>)}
+                </select>
+                <span className="mt-1 block text-xs text-gray-400 sm:hidden" aria-hidden>{nameOf(pair[n])}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, show]) => (
+            <tr key={label} className="border-t border-neutral-800">
+              <th scope="row" className="py-1.5 pr-2 text-left font-normal text-gray-400">{label}</th>
+              {pair.map((p, i) => <td key={i} className="px-2 py-1.5">{show(p)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-gray-400">A place with a lot still unsold can end up better than it looks here.</p>
+    </section>
+  );
+}
+
+function Sold({ v }: { v: FarmView }) {
+  return (
+    <section className={`mt-6 ${box}`} aria-label="What your loot sold for">
+      <h2 className="text-lg font-bold">What your loot sold for</h2>
+      <p className="mt-1 text-sm text-gray-400">Your most valuable loot since sales began being recorded. Auction prices are after the cut, with your deposit back.</p>
+      <ul className="mt-2 text-sm">
+        {v.sales.map((s) => {
+          const other = s.farmed - s.sold - s.have;
+          return (
+            <li key={s.id} className="border-t border-neutral-800 py-2">
+              <div className="flex items-center gap-2">
+                <ItemIcon src={v.items[s.id]?.icon ?? null} size={20} />
+                <Link href={`/auction/item/${s.id}`} className="min-w-0 truncate hover:underline" style={{ color: v.items[s.id]?.color }}>{v.items[s.id]?.name ?? `Item ${s.id}`}</Link>
+                <span className="ml-auto shrink-0">{s.each === null ? <span className="text-gray-400">No auction sales yet</span> : <><Money c={s.each} /> each</>}</span>
+              </div>
+              <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-gray-400">
+                <span>Estimated <Money c={s.estimate} /> each</span>
+                <span>{s.farmed} farmed</span>
+                <span>{s.auctioned} sold at auction</span>
+                {s.sold > s.auctioned && <span>{s.sold - s.auctioned} to vendors</span>}
+                {s.have > 0 && <span>{s.have} still yours</span>}
+                {other > 0 && <span>{other} used, in the mail or passed on</span>}
+                {s.wait !== null && <span>Sells in about {ago(s.wait)}</span>}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-xs text-gray-400">The game doesn&apos;t say which trip a sold item came from, so sales count towards your oldest trip that looted it.</p>
     </section>
   );
 }
@@ -156,7 +246,19 @@ function TripCard({ t, v, busy, change }: { t: Trip; v: FarmView; busy: boolean;
           <div className="flex justify-between gap-3 border-t border-neutral-800 py-1"><dt className="text-gray-400">Whole trip</dt><dd>{time(t.secs)}</dd></div>
           <div className="flex justify-between gap-3 border-t border-neutral-800 py-1"><dt className="text-gray-400">Kills</dt><dd>{(t.kills ?? 0).toLocaleString("en-US")}</dd></div>
         </dl>
-        {hand !== null && (
+        {t.real && (
+          <dl>
+            <Line label="Coin looted" c={t.coin} />
+            <Line label="Sold at auction" c={t.real.auctions} />
+            <Line label="Sold to vendors" c={t.real.vendors} />
+            {t.real.deposits > 0 && <Line label="Deposits" c={-t.real.deposits} />}
+            <Line label="Spent at vendors" c={-(t.spent ?? 0)} />
+            <Line label="Really made so far" c={t.real.made} />
+            {secs >= MIN_SECS && <Line label="Really made an hour" c={perHour(t.real.made, secs)} />}
+            <Line label="Still unsold, estimated" c={t.real.unsold} />
+          </dl>
+        )}
+        {!t.real && hand !== null && (
           <dl>
             <Line label="Coin looted" c={t.coin} />
             <Line label="Sold to vendors" c={t.sold} />

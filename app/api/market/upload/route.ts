@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { saveSales } from "../../../../lib/farmStore";
 import { mergeUpload } from "../../../../lib/marketUser";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
 import { saveUserScans } from "../../../../lib/sharedScans";
@@ -36,6 +37,13 @@ export async function POST(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: "Unknown sync token" }, { status: 401 });
 
   const f = await mergeUpload(userId, body.data);
+  // What farmed loot sold for. The addon sends its newest entries every time,
+  // so one that fails here arrives again with the next upload.
+  try {
+    await saveSales(userId, body.data);
+  } catch (e) {
+    console.error("farm sales not saved:", e);
+  }
   // Your latest auction house scan, for friends whose prices are older (lib/sharedScans.ts).
   try {
     await saveUserScans(userId, (body.data as { scans?: unknown }).scans);

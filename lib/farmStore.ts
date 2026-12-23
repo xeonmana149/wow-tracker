@@ -6,8 +6,9 @@
 
 import "server-only";
 import { byPlace, NO_TAG, tripKey, type FarmChange, type FarmGoal, type FarmView, type FriendPlace, type Trip, type TripTag } from "./farming";
+import { foldSales, NO_SALES, settle, type SalesFile } from "./farmSales";
 import { itemLooks } from "./goldWallet";
-import { getJsonOrThrow, putJson } from "./marketStore";
+import { getJson, getJsonOrThrow, putJson } from "./marketStore";
 import { readUser, type OpenTrip, type UserFile } from "./marketUser";
 import { getMarket } from "./marketView";
 import { supabase } from "./supabase";
@@ -15,6 +16,25 @@ import { supabase } from "./supabase";
 type Extra = { v: 1; share: boolean; tags: Record<string, TripTag>; removed: string[] };
 const file = (user: string) => `farming/${user}.json`;
 const MAX_KEPT = 400;
+// Kept apart from the account's main file, which many pages read
+const salesFile = (user: string) => `farming/${user}.sales.json`;
+const LISTED_FOR = 48 * 3600; // the longest an auction runs
+
+// Called with each upload from the tray app
+export async function saveSales(user: string, data: unknown): Promise<void> {
+  if (!(data as { sales?: unknown })?.sales) return;
+  const next = foldSales(((await getJsonOrThrow(salesFile(user))) as SalesFile | null) ?? NO_SALES, data);
+  if (next) await putJson(salesFile(user), next);
+}
+
+// What they had up for sale, or sold with the gold still on its way, when
+// their auctions were last read
+function listed(f: UserFile | null): [number, number][] {
+  const now = Date.now() / 1000;
+  return Object.values(f?.chars ?? {}).flatMap(({ auctions: a }) =>
+    a ? a.list.filter((x) => x.st <= 1 && a.t + (x.tl ?? LISTED_FOR) > now).map((x): [number, number] => [x.item, x.q]) : []
+  );
+}
 
 async function readExtra(user: string): Promise<Extra> {
   const raw = (await getJsonOrThrow(file(user))) as Extra | null;
@@ -24,7 +44,7 @@ async function readExtra(user: string): Promise<Extra> {
 }
 
 const tripsOf = (f: UserFile | null, x: Extra): Trip[] =>
-  (f?.sessions ?? []).map((s) => ({ ...s, key: tripKey(s), tag: x.tags[tripKey(s)] ?? NO_TAG })).filter((t) => !x.removed.includes(t.key));
+  (f?.sessions ?? []).map((s) => ({ ...s, key: tripKey(s), tag: x.tags[tripKey(s)] ?? NO_TAG, real: null })).filter((t) => !x.removed.includes(t.key));
 
 // Sessions worth saving that haven't been
 const unsaved = (f: UserFile | null): OpenTrip[] => (f?.open ?? []).filter((o) => o.secs >= 600 && o.v > 0);
@@ -48,19 +68,24 @@ async function friendPlaces(me: string): Promise<FriendPlace[]> {
 }
 
 export async function farmView(user: string): Promise<FarmView> {
-  const [f, x, friends] = await Promise.all([
+  const [f, x, sales, friends] = await Promise.all([
     readUser(user),
     readExtra(user),
+    getJson<SalesFile>(salesFile(user)),
     // Your own trips are still worth showing without these
     friendPlaces(user).catch((e) => {
       console.error("friends' farming:", e);
       return [];
     }),
   ]);
-  const trips = tripsOf(f, x);
-  const ids = [...new Set(trips.flatMap((t) => (t.items ?? t.top ?? []).map(([id]) => id)))];
+  // Matched over every trip, so ones taken off the page keep their own sales
+  const all = tripsOf(f, { ...x, removed: [] });
+  const real = settle(all, sales ?? NO_SALES, listed(f));
+  const trips = all.filter((t) => !x.removed.includes(t.key)).map((t) => ({ ...t, real: real.trips.get(t.key) ?? null }));
+  const best = real.items.slice(0, 15);
+  const ids = [...new Set([...trips.flatMap((t) => (t.items ?? t.top ?? []).map(([id]) => id)), ...best.map((i) => i.id)])];
   const looks = ids.length ? await itemLooks(ids, await getMarket(null).catch(() => null)) : new Map();
-  return { setup: f !== null, trips, open: unsaved(f), places: byPlace(trips), items: Object.fromEntries(looks), share: x.share, friends };
+  return { setup: f !== null, trips, open: unsaved(f), places: byPlace(trips), items: Object.fromEntries(looks), sales: best, share: x.share, friends };
 }
 
 // False when there's no such trip

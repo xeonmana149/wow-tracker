@@ -10,6 +10,8 @@
 --   * your latest auction house scan per realm and faction, so a friend whose
 --     prices are older gets yours (Shared.lua) - only the prices that scan
 --     read, never one that came from a friend
+--   * what the items from those trips then sold for, at auction or to a
+--     vendor, what listing them cost, and how many you still have (Sales.lua)
 -- Nothing else in the saved file (prices, bags, recipes, notes) is sent.
 -- The game only writes saved files at logout or /reload.
 
@@ -74,7 +76,7 @@ function ns.BuildWebExport()
         end
         sessions[i] = { t = s.t, secs = s.secs, act = ns.FarmSessionActive(s), v = s.v, zone = s.zone, top = s.top,
             who = s.who, kills = s.kills, cash = s.cash, name = s.name, coin = s.coin, vend = s.vend,
-            sold = s.sold, spent = s.spent, mobs = mobs, items = items }
+            sold = s.sold, spent = s.spent, mobs = mobs, items = items, ended = s.ended, loot = s.loot }
     end
     -- Sessions that aren't saved yet, one a character: only how they stand.
     local open = {}
@@ -97,7 +99,7 @@ function ns.BuildWebExport()
         end
     end
     db.webExport = { v = 1, t = time(), addon = ns.VERSION, chars = chars, sessions = sessions, open = open,
-        gone = db.sessionsGone, scans = scans }
+        gone = db.sessionsGone, scans = scans, sales = ns.SalesExport() }
 end
 
 ns.Listen("READY", function()

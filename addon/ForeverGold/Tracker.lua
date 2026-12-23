@@ -516,7 +516,8 @@ ns.FarmBookMinute = bookMinute
 -- Saved sessions (Farming > History): newest first, up to SAVE_KEEP.
 -- Each one: { id, t = started, ended, secs, v = made, zone, who, kills,
 --   cash, coin, vend, auct, from = {..}, tl = {{secs, made}}, top,
---   mobs = {{name, kills, value}}, items = {{id, n, value}}, name }.
+--   mobs = {{name, kills, value}}, items = {{id, n, value}}, name,
+--   loot = every item worth something, like items (from 1.12.22) }.
 -- Sessions saved before 1.12.16 only have t, secs, v, zone, top, who,
 -- kills and cash.
 ----------------------------------------------------------------------
@@ -626,13 +627,20 @@ function ns.StopSession()
         for i = 1, min(12, #s.items) do
             items[i] = { s.items[i].id, s.items[i].n, floor(s.items[i].v) }
         end
+        -- Everything looted, so the website can match later sales (Sales.lua)
+        local loot = {}
+        for _, it in ipairs(s.items) do
+            if #loot < 120 and (it.v > 0) then
+                loot[#loot + 1] = { it.id, it.n, floor(it.v) }
+            end
+        end
         local started = T().started or time()
         table.insert(ns.db.sessions, 1, { id = started .. ":" .. ns.charKey, t = started, ended = time(),
             secs = max(1, s.secs), act = max(1, s.active), v = floor(s.made),
             zone = ns.TrackerZone(T()) or ns.try(GetRealZoneText) or s.zone, top = top,
             sold = floor(s.inc.vendor or 0), spent = floor(s.out.vendor or 0), who = ns.Char().name, kills = s.kills,
             cash = floor(s.net), coin = floor(s.coin), vend = floor(s.vendorTotal), auct = floor(s.auctionTotal),
-            from = from, tl = tl, mobs = mobs, items = items })
+            from = from, tl = tl, mobs = mobs, items = items, loot = loot })
         for i = #ns.db.sessions, SAVE_KEEP + 1, -1 do
             ns.db.sessions[i] = nil
         end
