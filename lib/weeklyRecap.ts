@@ -10,6 +10,7 @@
 import "server-only";
 import { bossKills, competitionData, during, weekResult, type Char, type WeekData } from "./competitions";
 import type { Player, WeekResult } from "./competitionTypes";
+import { dryStreaks, fromWhom, type Streak } from "./dryStreaks";
 import { summarizeBosses } from "./runBosses";
 import { clearsByPlace } from "./runRecords";
 import { lootOf, type ReviewRun } from "./runReview";
@@ -54,7 +55,7 @@ async function posts(start: number, end: number): Promise<Post[]> {
 // score: how good a story it is. kind: so two people don't get the same one.
 type Story = Line & { score: number; kind: string };
 
-function build(d: WeekData, w: WeekResult, log: Post[]): Recap {
+function build(d: WeekData, w: WeekResult, log: Post[], streaks: Streak[]): Recap {
   const names = new Map(d.players.map((p) => [p.id, p.name]));
   const byName = new Map(d.chars.map((c) => [low(c.name), c]));
   const at = (r: ReviewRun) => Date.parse(r.started_at) / 1000;
@@ -186,6 +187,10 @@ function build(d: WeekData, w: WeekResult, log: Post[]): Recap {
   if (lucky) luck.push({ label: "Luckiest roll", text: `${lucky.who} rolled ${lucky.roll} for ${lucky.item}`, href: link(lucky.run, lucky.c) });
   if (narrow && narrow.roll - narrow.next! <= 5) luck.push({ label: "Closest win", text: narrow.roll === narrow.next ? `${narrow.who} won a tie at ${narrow.roll} for ${narrow.item}` : `${narrow.who} took ${narrow.item} with ${narrow.roll} against ${narrow.next}`, href: link(narrow.run, narrow.c) });
   if (robbed && robbed.roll >= 80) luck.push({ label: "So close", text: robbed.roll === robbed.next ? `${robbed.who} rolled ${robbed.roll} for ${robbed.item} and lost the tie` : `${robbed.who} rolled ${robbed.roll} for ${robbed.item} and still lost to ${robbed.next}`, href: link(robbed.run, robbed.c) });
+  // Still waiting on a drop they need, when it's worse than a coin toss and
+  // they tried again this week
+  const dry = streaks.find((s) => s.kills >= 3 && s.odds != null && s.odds <= 0.5 && during(w, s.newest.at) && s.person.userId && names.has(s.person.userId) && byName.has(low(s.person.name)));
+  if (dry) luck.push({ label: "Unluckiest streak", text: `${names.get(dry.person.userId!)}: ${dry.kills} kills of ${fromWhom(dry)} without ${dry.item.name} dropping`, href: `/collections?who=${dry.person.id}` });
   for (const p of d.players) {
     const best = good.filter((x) => x.won && x.user === p.id).sort((a, b) => b.roll - a.roll)[0];
     if (best && best.roll >= 80) tell(p.id, { text: `Won ${best.item} with a ${best.roll}`, href: link(best.run, best.c), score: 50, kind: "roll" });
@@ -252,7 +257,14 @@ export function weeklyRecap(week: string): Promise<Recap> {
   const data = (async () => {
     const d = await competitionData();
     const w = weekResult(d, week, Date.now() / 1000);
-    return build(d, w, await posts(w.start, w.end));
+    const [log, streaks] = await Promise.all([
+      posts(w.start, w.end),
+      dryStreaks(w.end).catch((e) => {
+        console.error("recap dry streaks:", e);
+        return [];
+      }),
+    ]);
+    return build(d, w, log, streaks);
   })();
   const entry = { at: Date.now(), data };
   kept.set(week, entry);

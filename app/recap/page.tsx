@@ -85,7 +85,7 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
           {r.luck.length > 0 && (
             <section className="mt-4 rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">
               <h2 className="text-lg font-bold">Luck of the dice</h2>
-              <dl className="mt-3 grid gap-3 md:grid-cols-3">
+              <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {r.luck.map((l) => (
                   <div key={l.label}>
                     <dt className="text-xs text-gray-400">{l.label}</dt>

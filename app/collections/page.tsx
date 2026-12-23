@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { collectionLog, haveOf, placeItems, progress, type LogPlace } from "../../lib/collectionLog";
+import { dryStreaks } from "../../lib/dryStreaks";
 import { dungeonHeaderUrl } from "../../lib/foreverDungeons";
 import { instanceArtUrl } from "../../lib/instanceArt";
 import { MAX_LEVEL } from "../../lib/progress";
+import DryStreaks from "./DryStreaks";
 import WhoPicker from "./WhoPicker";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +18,16 @@ function art(name: string) {
 }
 
 export default async function CollectionsPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
-  const [{ who: asked }, log] = await Promise.all([
+  const [{ who: asked }, log, streaks] = await Promise.all([
     searchParams,
     collectionLog().catch((e) => {
       console.error("collections:", e);
       return null;
+    }),
+    // The log is still worth showing without these
+    dryStreaks().catch((e) => {
+      console.error("dry streaks:", e);
+      return [];
     }),
   ]);
   if (!log)
@@ -48,6 +55,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
         Every boss drop in each dungeon and raid: what your group has seen, who has it, and how long it&apos;s been since it dropped.
       </p>
       <WhoPicker people={people} who={who} href={(id) => (id ? `/collections?who=${id}` : "/collections")} />
+      <DryStreaks streaks={streaks.filter((s) => !who || s.person.id === who.id)} />
       {groups.map(([title, is]) => {
         const list = rows.filter((r) => is(r.p)).sort((a, b) => b.n.have / b.n.total - a.n.have / a.n.total || b.n.seen / b.n.total - a.n.seen / a.n.total || b.p.top - a.p.top);
         return (

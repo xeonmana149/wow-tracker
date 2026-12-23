@@ -212,7 +212,8 @@ export type ItemLog = {
   dry: number;
   owners: (Have & { person: LogPerson })[];
 };
-export type BossLog = { name: string; kills: number; watched: number; items: ItemLog[] };
+// newest: the latest watched kill
+export type BossLog = { name: string; kills: number; watched: number; newest: { run: string; at: number } | null; items: ItemLog[] };
 
 // One place in full. With a person, kills and drops are the ones they were there for.
 export function placeLog(log: CollectionLog, p: LogPlace, person: LogPerson | null): BossLog[] {
@@ -238,9 +239,9 @@ export function placeLog(log: CollectionLog, p: LogPlace, person: LogPerson | nu
   const out = p.bosses.map((b): BossLog => {
     const kills = runs.filter((r) => r.killed.some((k) => sameBoss(b.name, k)));
     const watched = kills.filter((r) => b.npc.some((n) => r.npcs.has(n)) || b.loot.some((i) => shared.get(i.id) === 1 && r.seen.has(i.id)));
-    return { name: b.name, kills: kills.length, watched: watched.length, items: b.loot.map((i) => row(i, watched)) };
+    return { name: b.name, kills: kills.length, watched: watched.length, newest: watched[0] ? { run: watched[0].id, at: watched[0].at } : null, items: b.loot.map((i) => row(i, watched)) };
   });
-  if (p.other.length) out.push({ name: "Other drops", kills: 0, watched: 0, items: p.other.map((i) => ({ ...row(i, runs), dry: 0 })) });
+  if (p.other.length) out.push({ name: "Other drops", kills: 0, watched: 0, newest: null, items: p.other.map((i) => ({ ...row(i, runs), dry: 0 })) });
   return out.filter((b) => b.items.length);
 }
 

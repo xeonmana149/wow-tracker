@@ -13,10 +13,11 @@ import { supabase } from "./supabase";
 
 // Every column but user_id, plus the character it was logged by
 const COLUMNS =
-  "id, run_key, character_id, instance, instance_id, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, created_at, characters(name, class)";
+  "id, run_key, character_id, instance, instance_id, difficulty, kind, started_at, ended_at, duration_s, kills, bosses_killed, deaths, group_size, created_at, addon_at:data->addonAt, characters(name, class)";
 const CHECK_EVERY = 60 * 1000;
 const MAX_AGE = 30 * 60 * 1000;
-// The combat data (2026-12-22): a run's never changes once stored, so it is
+// The combat data (2026-12-22): only loot the addons saw is added after a run
+// is stored, which stamps it (addonAt, lib/runAddon), so each version is
 // read from the database once and kept in Vercel's data cache, which every
 // server copy and release shares. All of it in one query had grown to 9.7 MB,
 // and the database cut it off when several new servers asked at once after a
@@ -44,26 +45,28 @@ let loading: Promise<Mem | null> | null = null;
 async function signature(): Promise<string | null> {
   const [{ count, error: e1 }, { data, error: e2 }] = await Promise.all([
     supabase.from("instance_runs").select("id", { count: "exact", head: true }),
-    supabase.from("instance_runs").select("created_at").order("created_at", { ascending: false }).limit(1),
+    // Loot reaches the newest runs a little after they're stored
+    supabase.from("instance_runs").select("created_at, addon_at:data->addonAt").order("created_at", { ascending: false }).limit(8),
   ]);
   if (e1 || e2) return null;
-  return `${count ?? 0}|${(data?.[0] as { created_at?: string } | undefined)?.created_at ?? ""}`;
+  return `${count ?? 0}|${JSON.stringify(data ?? [])}`;
 }
 
 const runData = stableCache(
-  "run-data",
-  async (ids: string) => {
-    const { data, error } = await supabase.from("instance_runs").select("id, data").in("id", ids.split(","));
+  "run-data-2",
+  // "id" or "id@when its loot was attached", with commas between
+  async (keys: string) => {
+    const { data, error } = await supabase.from("instance_runs").select("id, data").in("id", keys.split(",").map((k) => k.split("@")[0]));
     if (error) throw new Error(error.message); // not cached
     return (data ?? []) as { id: string; data: CachedRun["data"] }[];
   },
   30 * 86400
 );
 
-async function entry(ids: string) {
+async function entry(keys: string) {
   for (let n = 1; n <= TRIES; n++) {
     try {
-      return await runData(ids);
+      return await runData(keys);
     } catch (e) {
       console.error(`Run data didn't load (try ${n}): ${String(e)}`);
       if (n < TRIES) await new Promise((r) => setTimeout(r, 500 * n));
@@ -86,7 +89,7 @@ async function load(sig: string): Promise<Mem | null> {
     if (!data || data.length < 1000) break;
   }
   const entries: string[] = [];
-  for (let i = 0; i < list.length; i += PER_ENTRY) entries.push(list.slice(i, i + PER_ENTRY).map((r) => r.id).join(","));
+  for (let i = 0; i < list.length; i += PER_ENTRY) entries.push(list.slice(i, i + PER_ENTRY).map((r) => (r.addon_at ? `${r.id}@${r.addon_at}` : r.id)).join(","));
   const byId = new Map<string, CachedRun["data"]>();
   let failed = false;
   let next = 0;

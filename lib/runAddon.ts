@@ -191,7 +191,8 @@ export async function attachSessions(
     addon[name] = s;
     const { error } = await admin
       .from("instance_runs")
-      .update({ data: { ...run.data, addon } })
+      // addonAt tells lib/runCache its copy of this run is out of date
+      .update({ data: { ...run.data, addon, addonAt: Date.now() } })
       .eq("id", run.id);
     if (!error) changed++;
   }
