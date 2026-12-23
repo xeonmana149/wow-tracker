@@ -6,7 +6,8 @@ import ActivityFeed from "./ActivityFeed";
 // A slim, always-visible tab docked to the right edge of the screen, on
 // every page (it lives in the root layout). Clicking it slides a full
 // activity feed panel in over the page; clicking the backdrop or the
-// close button slides it back out.
+// close button slides it back out. On phones the tab is a bell in the top
+// bar instead, so it doesn't cover the page.
 //
 // The tab also carries a small badge that lights up when something new
 // happens while the panel is closed - otherwise there's no way to tell
@@ -65,7 +66,7 @@ export default function ActivitySidebar() {
       {!open && (
         <button
           onClick={() => setOpenState(true)}
-          className="fixed right-0 top-1/2 z-40 -translate-y-1/2 rounded-l-lg border border-neutral-700 bg-neutral-900/90 px-2 py-4 text-xs font-semibold uppercase tracking-wide text-gray-300 shadow-lg hover:bg-neutral-800 hover:text-white"
+          className="activity-tab rounded-l-lg border border-neutral-700 bg-neutral-900/90 px-2 py-4 text-xs font-semibold uppercase tracking-wide text-gray-300 shadow-lg hover:bg-neutral-800 hover:text-white"
         >
           {unseenCount > 0 && (
             <span
@@ -75,7 +76,11 @@ export default function ActivitySidebar() {
               {badgeText}
             </span>
           )}
-          <span style={{ writingMode: "vertical-rl" }}>Activity</span>
+          <span className="activity-tab-label">Activity</span>
+          <svg className="activity-tab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8z" />
+            <path d="M10 20.5h4" />
+          </svg>
         </button>
       )}
     </>

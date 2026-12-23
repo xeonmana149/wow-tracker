@@ -222,3 +222,33 @@ export const NAV_GROUPS = [
     ],
   },
 ];
+
+// The five a phone keeps within thumb reach (SiteSidebar.tsx); More opens the rest.
+export const PHONE_LINKS = [
+  { href: "/", label: "Home", icon: shield },
+  { href: "/planner", label: "Party", icon: people },
+  { href: "/runs", label: "Runs", icon: swords },
+  { href: "/auction", label: "Market", icon: scales },
+];
+
+// Pages the search box finds by name, with other words people might type.
+export const SEARCH_PAGES: { href: string; label: string; words?: string }[] = [
+  ...NAV_GROUPS.flatMap((g) => g.links.map((l) => ({ href: l.href, label: l.label }))),
+  { href: "/leaderboards/parses", label: "Parse board", words: "warcraft logs ranking" },
+  { href: "/collections/drops", label: "Rare drops", words: "loot history" },
+  { href: "/auction/deals", label: "Auction deals", words: "flipping market" },
+  { href: "/auction/crafting", label: "Crafting profits", words: "market" },
+  { href: "/auction/shopping", label: "Shopping lists" },
+  { href: "/auction/alerts", label: "Price alerts" },
+  { href: "/auction/mine", label: "My auctions and gold", words: "undercut" },
+  { href: "/plans?tab=raid", label: "Raid consumables", words: "flasks elixirs food" },
+  { href: "/items?tab=crafting", label: "Crafting directory", words: "professions who can craft" },
+  { href: "/encyclopedia/dungeons", label: "Dungeons and raids" },
+  { href: "/encyclopedia/professions", label: "Professions and recipes" },
+  { href: "/encyclopedia/quests", label: "Quests" },
+  { href: "/encyclopedia/armory", label: "Gear sets", words: "armory" },
+  { href: "/encyclopedia/reputations", label: "Reputations", words: "factions" },
+  { href: "/encyclopedia/trainers", label: "Trainers" },
+  { href: "/radio", label: "Azeroth Radio", words: "music" },
+  { href: "/download", label: "Downloads", words: "tracker app addon install" },
+];

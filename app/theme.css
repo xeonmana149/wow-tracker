@@ -1060,6 +1060,8 @@ html {
     inset: 0 auto 0 0;
     z-index: 50;
     width: 260px;
+    overflow-y: auto;
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); /* clear of the phone bar */
     transform: translateX(-100%);
     transition: transform 0.18s ease;
   }
@@ -1069,20 +1071,91 @@ html {
   }
 }
 
-.sidebar-toggle {
+/* Phones: the pages used most along the bottom, within thumb reach */
+.phone-bar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phone-bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 48;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #221c14, #14110c);
+    border-top: 1px solid var(--frame);
+  }
+
+  .phone-bar > * {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 3rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #cdbd92;
+    text-decoration: none;
+  }
+
+  .phone-bar > [aria-current="page"],
+  .phone-bar > [aria-expanded="true"] {
+    color: var(--gold);
+    background: #3a3124;
+  }
+
+  /* room for the bar under the last thing on the page */
+  body {
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The Activity tab: on the right edge, or a bell in the top bar on phones */
+.activity-tab {
   position: fixed;
-  top: 0.9rem;
-  left: 0.9rem;
-  z-index: 51;
-  display: grid;
-  place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 6px;
-  color: var(--gold);
-  background: linear-gradient(180deg, #3a3124, #221c13);
-  outline: 1px solid #5a4526;
-  outline-offset: -1px;
+  right: 0;
+  top: 50%;
+  z-index: 40;
+  transform: translateY(-50%);
+}
+
+.activity-tab-label {
+  writing-mode: vertical-rl;
+}
+
+.activity-tab-icon {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .activity-tab {
+    position: absolute;
+    inset: 1.5rem auto auto 1.7rem;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border-radius: 6px;
+    transform: none;
+  }
+
+  .activity-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .activity-tab-icon {
+    display: block;
+  }
 }
 
 .sidebar-overlay {
@@ -1092,14 +1165,7 @@ html {
   background: rgba(0, 0, 0, 0.55);
 }
 
-/* Belt-and-suspenders (2026-09-28) - the toggle/overlay also carry a
-   Tailwind `md:hidden` class in the JSX, but that wasn't actually hiding
-   them at desktop widths (the sidebar itself isn't off-canvas there, so the
-   button had nothing to toggle and just sat on top of the brand text doing
-   nothing). This plain media query hides them the same way regardless of
-   whether that Tailwind class generated correctly. */
 @media (min-width: 768px) {
-  .sidebar-toggle,
   .sidebar-overlay {
     display: none !important;
   }
@@ -1314,6 +1380,13 @@ html {
 @media (max-width: 640px) {
   .nav-search {
     width: 100%;
+    min-width: 0;
+  }
+
+  /* the bell and the search on one row, the rest under them */
+  .nav-search-box {
+    flex: 1 0 calc(100% - 3.5rem);
+    min-width: 0;
   }
 }
 

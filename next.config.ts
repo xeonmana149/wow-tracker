@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/*": ["./lib/talent-data/**/*"],
     "/encyclopedia/**": ["./data/encyclopedia/**/*"],
+    "/api/search": ["./data/encyclopedia/**/*"],
   },
 };
 
