@@ -9,7 +9,7 @@
 // addon takes it only when it's newer than its own (Shared.lua).
 
 import { supabaseAdmin } from "./supabaseAdmin";
-import { getJson, putJson } from "./marketStore";
+import { getJson, getJsonOrThrow, putJson } from "./marketStore";
 
 // One scan: when, which character, whether it covered the whole auction
 // house, and its prices packed as "id,price,listed,buyout;...".
@@ -53,7 +53,7 @@ export async function saveUserScans(userId: string, raw: unknown): Promise<void>
   if (!realms) return;
   // Keep a realm's scan from an earlier upload unless this one is newer
   // (each upload comes from one WoW folder; another may hold other realms).
-  const old = await getJson<UserScans>(fileName(userId));
+  const old = (await getJsonOrThrow(fileName(userId))) as UserScans | null;
   const now = Math.floor(Date.now() / 1000);
   const merged: Record<string, Scan> = {};
   for (const [key, s] of Object.entries(old?.realms ?? {})) {

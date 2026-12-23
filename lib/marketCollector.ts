@@ -27,7 +27,7 @@ import {
   type SiteData,
 } from "./market";
 import { topUpItemInfo } from "./marketItems";
-import { getGzJson, getJson, putGzJson, putJson } from "./marketStore";
+import { getGzJson, getGzJsonOrThrow, getJson, getJsonOrThrow, putGzJson, putJson } from "./marketStore";
 
 export const MARKET_REGION = "us";
 const NAMESPACE = `dynamic-forever-${MARKET_REGION}`;
@@ -88,7 +88,12 @@ const lastState = new Map<number, HouseState>();
 // Brings one house up to date if a new snapshot is out. Safe to call as
 // often as you like, and safe if two calls overlap.
 export async function collectHouse(house: number, now = Math.floor(Date.now() / 1000)): Promise<CollectResult> {
-  const meta = (await getJson<Meta>(`meta-${house}.json`)) ?? {};
+  let meta: Meta;
+  try {
+    meta = ((await getJsonOrThrow(`meta-${house}.json`)) as Meta | null) ?? {};
+  } catch (e) {
+    return { house, did: "error", detail: e instanceof Error ? e.message : String(e) };
+  }
   if (meta.checkedAt && now - meta.checkedAt < CHECK_EVERY) {
     return { house, did: "skipped", snapT: meta.snapT };
   }
@@ -124,7 +129,9 @@ export async function collectHouse(house: number, now = Math.floor(Date.now() / 
 
     const kept = lastState.get(house);
     lastState.delete(house); // applySnapshot may change it; re-set after saving
-    const prev = kept && meta.snapT && kept.snapT === meta.snapT ? kept : await getGzJson<HouseState>(`state-${house}.json.gz`);
+    // A failed read throws: taken for "no history yet", it would save over
+    // 14 days of prices.
+    const prev = kept && meta.snapT && kept.snapT === meta.snapT ? kept : await getGzJsonOrThrow<HouseState>(`state-${house}.json.gz`);
     const state = applySnapshot(prev, house, snapT, parseSnapshot(gear, com));
     const rates = computeRates(state);
 

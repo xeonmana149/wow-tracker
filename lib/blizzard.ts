@@ -32,6 +32,7 @@ async function getAccessToken(): Promise<string> {
     },
     body: "grant_type=client_credentials",
     cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {
@@ -62,12 +63,14 @@ export async function blizzardGet(
   const res = await fetch(url.toString(), {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
   });
 
   let body: unknown;
   try {
     body = await res.json();
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && /^(Timeout|Abort)Error$/.test(e.name)) throw e;
     body = await res.text().catch(() => null);
   }
 
@@ -92,5 +95,8 @@ export async function blizzardFetch(
   return fetch(url.toString(), {
     headers: { ...headers, Authorization: `Bearer ${token}` },
     cache: "no-store",
+    // Covers reading the ~25 MB answer too. Without it a stuck download held
+    // the collector until its 300 s ran out (2026-12-21).
+    signal: AbortSignal.timeout(90_000),
   });
 }

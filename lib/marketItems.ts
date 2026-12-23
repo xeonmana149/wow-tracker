@@ -10,7 +10,7 @@
 // collection, so new items get a name within an hour or two.
 
 import { blizzardGet } from "./blizzard";
-import { getJson, putJson } from "./marketStore";
+import { getJson, getJsonOrThrow, putJson } from "./marketStore";
 import { supabaseAdmin } from "./supabaseAdmin";
 
 const FILE = "item-info.json";
@@ -53,7 +53,16 @@ export async function loadItemInfo(fresh = false): Promise<InfoFile> {
     mem.checked = now;
     return mem.file;
   }
-  const file = (await getJson<InfoFile>(FILE)) ?? { v: 1, items: {}, miss: {} };
+  // `fresh` is for saving back, so a failed read must stop it. A page shows
+  // the names it had, or none, and tries again next time.
+  let read: InfoFile | null;
+  try {
+    read = (await getJsonOrThrow(FILE)) as InfoFile | null;
+  } catch (e) {
+    if (fresh) throw e;
+    return mem?.file ?? { v: 1, items: {}, miss: {} };
+  }
+  const file = read ?? { v: 1, items: {}, miss: {} };
   file.items ??= {};
   file.miss ??= {};
   mem = { file, ver, at: now, checked: now };

@@ -3,7 +3,7 @@
 // auctions, each character's gold over time, and saved farming trips.
 // One private file per account in the market bucket: user/<user id>.json.
 
-import { getJson, putJson } from "./marketStore";
+import { getJson, getJsonOrThrow, putJson } from "./marketStore";
 
 export type OwnedAuction = { id: number; item: number; q: number; b: number; st: number; tl?: number; cost?: number }; // tl: seconds left when seen; cost: lost by cancelling (Forever Gold 1.12.20)
 export type CharInfo = {
@@ -129,7 +129,8 @@ function cleanOpen(raw: unknown): OpenTrip | null {
 // Folds one upload into the account's file and saves it.
 export async function mergeUpload(userId: string, data: unknown): Promise<UserFile> {
   const d = (data ?? {}) as Record<string, unknown>;
-  const f: UserFile = (await readUser(userId)) ?? { v: 1, updated: 0, chars: {}, gold: {}, sessions: [] };
+  // Throws when the file is there but can't be read, so it's never saved over
+  const f: UserFile = ((await getJsonOrThrow(fileName(userId))) as UserFile | null) ?? { v: 1, updated: 0, chars: {}, gold: {}, sessions: [] };
 
   for (const raw of list(d.chars).slice(0, 50)) {
     const c = cleanChar(raw);
