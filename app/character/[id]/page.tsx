@@ -24,6 +24,7 @@ import EnchantsCard from "./EnchantsCard";
 import PreBisCard from "./PreBisCard";
 import { PREBIS_SELECT } from "../../../lib/gearTotals";
 import StatisticsCard from "./StatisticsCard";
+import StatPeriods from "../../StatPeriods";
 import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
 import { normalizeLootStats } from "../../../lib/lootStats";
@@ -534,7 +535,8 @@ export default async function CharacterPage({
           />
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-4">
+        {character.user_id && !character.hidden && <StatPeriods userId={character.user_id} characterId={character.id} />}
         <StatisticsCard stats={statisticRows ?? []} />
       </div>
             </>

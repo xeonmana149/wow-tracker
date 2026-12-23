@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
 import { loadAccountStatisticsData } from "../../../../lib/accountStatistics";
+import StatPeriods from "../../../StatPeriods";
 import StatisticsTabs from "./StatisticsTabs";
 
 // Account Statistics (2026-10-03, "Statistics should go to a tab with
@@ -32,7 +33,10 @@ export default async function AccountStatisticsPage({ params }: { params: Promis
       {data.characters.length === 0 ? (
         <p className="mt-6 text-sm text-gray-500">No characters synced yet.</p>
       ) : (
+        <>
+        <div className="mt-4"><StatPeriods userId={userId} characters={data.characters} /></div>
         <StatisticsTabs characters={data.characters} statsByCharacter={data.statsByCharacter} aggregated={data.aggregated} />
+        </>
       )}
     </main>
   );
