@@ -24,7 +24,7 @@ const low = (s: string) => s.trim().toLowerCase();
 const bare = (s: string) => low(s).replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
 
 // The encyclopedia's dungeon keys -> what runs call the place, where they differ
-const RUN_NAMES: Record<string, string> = {
+export const RUN_NAMES: Record<string, string> = {
   dme: "Dire Maul (East)",
   dmw: "Dire Maul (West)",
   dmn: "Dire Maul (North)",
@@ -36,7 +36,7 @@ const RUN_NAMES: Record<string, string> = {
   barrow: "The Barrow Deeps",
 };
 // The encyclopedia doesn't mark these as raids
-const RAIDS = new Set(["barrow", "hyjal", "onyxia"]);
+export const RAIDS = new Set(["barrow", "hyjal", "onyxia"]);
 // A craft has to make at least this much to be worth suggesting (copper)
 const MIN_PROFIT = 10000;
 

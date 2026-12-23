@@ -15,6 +15,7 @@ const EJ_SLUG: Record<string, string> = {
   sunkentemple: "sunkentemple",
   stockade: "thestockade",
   stormwindstockade: "thestockade",
+  onyxiaslair: "onyxia",
   // Halves of one map (lib/instanceWings.ts)
   stratholmelive: "stratholme",
   stratholmeundead: "stratholme",

@@ -131,6 +131,15 @@ const plan = (
   </Icon>
 );
 
+// A chest for the Collection Log
+const chest = (
+  <Icon>
+    <path d="M3 11V9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2" />
+    <rect x="3" y="11" width="18" height="8" rx="1" />
+    <path d="M10 11v3h4v-3" />
+  </Icon>
+);
+
 // Real routes only (per Jordan's "don't invent functionality" rule on the
 // layout rework) - Account is the new page from Stage 3; the rest are the
 // same destinations the old horizontal SiteNav had, just now the sidebar's
@@ -151,6 +160,7 @@ export const NAV_GROUPS = [
     links: [
       { href: "/runs", label: "Performance", icon: swords },
       { href: "/leaderboards", label: "Leaderboards", icon: trophy },
+      { href: "/collections", label: "Collection Log", icon: chest },
       { href: "/legacy", label: "Legacy", icon: medal },
     ],
   },

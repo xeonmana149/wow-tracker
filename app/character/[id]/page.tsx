@@ -332,12 +332,15 @@ export default async function CharacterPage({
             >
               Talent planner
             </Link>
+            <Link href={`/collections?who=${character.id}`} className="rounded bg-blue-600 px-4 py-2 text-white">
+              Collection log
+            </Link>
             {armory && (
               <Link
                 href={`/character/${character.id}/collections`}
                 className="rounded bg-blue-600 px-4 py-2 text-white"
               >
-                Collections
+                Mounts &amp; pets
               </Link>
             )}
             <OwnerActions characterId={character.id} ownerId={character.user_id} />

@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState, type MouseEvent, type ReactNode } from "
 import { characterAvatarUrl, classIcon } from "../../../lib/icons";
 import { addToPreBis } from "../../../lib/itemLists";
 import { copperToParts } from "../../../lib/money";
+import { placeSlug } from "../../../lib/placeSlug";
 import { ROLE_LABEL, ROLE_ORDER } from "../../../lib/runRole";
 import { RUN_CLASS_COLORS, formatAmount, formatDuration } from "../../../lib/runs";
 import { fixedSpellIcon } from "../../../lib/spellIcons";
@@ -911,6 +912,11 @@ function LootTab({ d }: { d: Detail }) {
         <p className="wr-note">Nobody&apos;s tracker addon recorded this run, so there is no loot, gold or rolls for it.</p>
       ) : (
         <>
+          <p className="wr-note">
+            <Link href={`/collections/${placeSlug(d.place)}${d.focus.id ? `?who=${d.focus.id}` : ""}`} className="wr-link">
+              Everything that drops here, in the Collection Log
+            </Link>
+          </p>
           <div className="wr-bar">
             <Choice
               label="Loot to show"
