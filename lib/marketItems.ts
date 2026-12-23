@@ -184,6 +184,45 @@ export async function topUpItemInfo(ids: number[], limit = 150, concurrency = 8)
   return added;
 }
 
+// Patches change what vendors pay (2026-12-24: Golem Heart went from 2g 50s
+// to 50s, and the site went on calling it a deal), so saved prices are
+// checked against Blizzard again: `first` (what looks like a vendor deal)
+// every time, and everything else in turn over ROUND_HOURS. The turn comes
+// from the clock, so nothing extra is stored, and the file is only saved
+// when a price really changed. Returns how many did.
+const ROUND_HOURS = 72;
+export async function recheckVendorPrices(first: number[], now = Date.now()): Promise<number> {
+  const file = await loadItemInfo();
+  const turn = Math.floor(now / 3_600_000) % ROUND_HOURS;
+  const theirs = (id: number) => file.items[id]?.[6] === 1; // only these are in Blizzard's data
+  const todo = [...new Set([...first, ...Object.keys(file.items).map(Number).filter((id) => id % ROUND_HOURS === turn)])].filter(theirs);
+  const changed = new Map<number, number>();
+  let next = 0;
+  async function worker() {
+    while (next < todo.length) {
+      const id = todo[next++];
+      try {
+        const r = await getWithRetry(`/data/wow/item/${id}`, { namespace: NAMESPACE, locale: "en_US" });
+        if (!r.ok) continue;
+        const price = (r.body as ItemBody).sell_price ?? 0;
+        if (price !== file.items[id][4]) changed.set(id, price);
+      } catch {
+        // Network hiccup: its turn comes round again
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker));
+  if (!changed.size) return 0;
+  // Into the newest copy, as topUpItemInfo does
+  const latest = await loadItemInfo(true);
+  for (const [id, price] of changed) if (latest.items[id]?.[6] === 1) latest.items[id][4] = price;
+  await putJson(FILE, latest);
+  const ver = Date.now();
+  await putJson(VER_FILE, { v: ver });
+  mem = { file: latest, ver, at: ver, checked: ver };
+  return changed.size;
+}
+
 type TableRow = { name: string; quality: string | null; item_class: string | null; item_subclass: string | null; sell_price: number | null };
 
 function applyResults(

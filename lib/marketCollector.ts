@@ -26,7 +26,7 @@ import {
   type Ladder,
   type SiteData,
 } from "./market";
-import { topUpItemInfo } from "./marketItems";
+import { loadItemInfo, recheckVendorPrices, topUpItemInfo } from "./marketItems";
 import { getGzJson, getGzJsonOrThrow, getJson, getJsonOrThrow, putGzJson, putJson } from "./marketStore";
 
 export const MARKET_REGION = "us";
@@ -140,15 +140,29 @@ export async function collectHouse(house: number, now = Math.floor(Date.now() / 
     await putGzJson(`state-${house}.json.gz`, state);
     await putJson(`rates-${house}.json`, rates);
     await putGzJson(`site-${house}.json.gz`, computeSite(state, rates));
-    await putGzJson(`ladder-${house}.json.gz`, buildLadder(state.a));
+    const ladder = buildLadder(state.a);
+    await putGzJson(`ladder-${house}.json.gz`, ladder);
     await putJson(`meta-${house}.json`, { snapT, checkedAt: now, last: state.last });
     lastState.set(house, state);
+    await recheckDeals(ladder);
     return { house, did: "updated", snapT };
   } catch (e) {
     lastState.delete(house);
     const msg = e instanceof Error ? e.message : String(e);
     await putJson(`meta-${house}.json`, { ...meta, checkedAt: now, error: msg }).catch(() => {});
     return { house, did: "error", detail: msg };
+  }
+}
+
+// Anything listed for less than a vendor pays is checked again before anyone
+// spends gold on it. The prices are saved by now, so this failing is no harm.
+async function recheckDeals(ladder: Ladder): Promise<void> {
+  try {
+    const { items } = await loadItemInfo();
+    const deals = Object.keys(ladder).filter((id) => ladder[id].some(([price]) => price > 0 && price < (items[id]?.[4] ?? 0)));
+    await recheckVendorPrices(deals.map(Number));
+  } catch (e) {
+    console.error("vendor prices:", e);
   }
 }
 
