@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "r
 import type { PlannerData } from "../../lib/goalTypes";
 import { MAX_LEVEL } from "../../lib/progress";
 import { supabase } from "../../lib/supabase";
-import type { UpgradeView } from "../../lib/upgradeMath";
 import { readWho, rememberWho } from "../../lib/whoCookie";
 import { CLASS_COLORS } from "../CharacterRow";
 import LocalTime from "../LocalTime";
@@ -16,6 +15,7 @@ import { TIMES, WANTS, type Want } from "../dashboard/tonightPlan";
 import type { DashboardData, DashboardParse } from "../dashboard/types";
 import { useTonight } from "../dashboard/useTonight";
 import { mins } from "../planner/planning";
+import NextUpgrades from "../upgrades/NextUpgrades";
 import PriceCheck from "./PriceCheck";
 
 // A narrow page to leave open on a second monitor while playing (2026-12-24).
@@ -139,7 +139,7 @@ export default function Compact() {
           </header>
           <PriceCheck faction={c.faction} />
           <NoticeList />
-          <ForCharacter key={c.id} c={c} round={round} />
+          <ForCharacter key={c.id} c={c} user={user ?? null} round={round} />
         </>
       )}
     </main>
@@ -164,7 +164,7 @@ function Section({ id, title, href, saved, fold, children }: { id: string; title
 }
 const Quiet = ({ children }: { children: ReactNode }) => <p className="pb-1 text-gray-400">{children}</p>;
 
-function ForCharacter({ c, round }: { c: Mine; round: number }) {
+function ForCharacter({ c, user, round }: { c: Mine; user: string | null; round: number }) {
   const capped = c.level >= MAX_LEVEL;
   const [saved, setSaved] = useState(readSaved);
   const keep = (s: Saved) => {
@@ -176,14 +176,12 @@ function ForCharacter({ c, round }: { c: Mine; round: number }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [failed, setFailed] = useState(false);
   const [parse, setParse] = useState<DashboardParse | null>(null);
-  const [ups, setUps] = useState<UpgradeView | "failed" | null>(null);
   useEffect(() => {
     let alive = true;
     const get = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
     get(`/api/dashboard?who=${c.id}`).then((d) => { if (alive) { setData(d); setFailed(false); } }, () => alive && setFailed(true));
-    if (capped) get(`/api/upgrades?character=${c.id}`).then((u) => alive && setUps(u), () => alive && setUps((u) => u ?? "failed"));
     return () => { alive = false; };
-  }, [c.id, capped, round]);
+  }, [c.id, round]);
   // Parses change rarely and Warcraft Logs only answers so often, so once is enough
   useEffect(() => {
     let alive = true;
@@ -228,23 +226,8 @@ function ForCharacter({ c, round }: { c: Mine; round: number }) {
       )}
 
       {capped && (
-        <Section id="upgrades" title="Next upgrades" href={`/character/${c.id}#goals`} {...box}>
-          {!ups ? <Quiet>Weighing them up...</Quiet> : ups === "failed" ? <Quiet>Couldn&apos;t rank upgrades right now.</Quiet> : !ups.supported ? <Quiet>{ups.why}</Quiet> : !ups.upgrades.length ? <Quiet>Nothing left that adds damage by the estimate.</Quiet> : (
-            <ul className="divide-y divide-neutral-800">
-              {ups.upgrades.slice(0, 3).map((u) => (
-                <li key={u.key} className="flex items-baseline gap-2 py-1.5">
-                  <b className="w-4 shrink-0 text-amber-200" title="Priority">{u.tier}</b>
-                  <span className="min-w-0 flex-1">
-                    <span style={{ color: u.color }}>{u.name}</span> <span className="text-xs text-gray-400">{u.slot}{u.kind === "enchant" ? " enchant" : ""}</span>
-                    <span className="block text-xs text-gray-300">
-                      {u.way.how === "gold" ? <Money c={u.way.copper} /> : u.way.how === "run" ? [u.way.boss ?? u.way.quest, u.way.place].filter(Boolean).join(", ") : u.way.how === "tokens" ? `${u.way.n} ${u.way.token}` : u.way.how === "reward" ? u.way.from : u.way.text}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-emerald-300">+{u.gain}%</span>
-                </li>
-              ))}
-            </ul>
-          )}
+        <Section id="upgrades" title="Next upgrades" {...box}>
+          <NextUpgrades compact characterId={c.id} characterName={c.name} ownerId={user} round={round} />
         </Section>
       )}
 

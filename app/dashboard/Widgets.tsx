@@ -12,6 +12,7 @@ import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import { supabase } from "../../lib/supabase";
 import ActivityAchievementIcon from "../ActivityAchievementIcon";
 import ActivityText, { ItemTooltips } from "../ActivityText";
+import Reactions from "../Reactions";
 import GameIcon from "../GameIcon";
 import LocalTime from "../LocalTime";
 import NextList, { type NextListItem } from "../NextList";
@@ -100,6 +101,7 @@ function Posts({ posts, names }: { posts: Post[]; names?: Map<string, string> })
             <span className="min-w-0 flex-1">
               {!p.character_id && names?.get(p.user_id) ? <b className="text-amber-200">{names.get(p.user_id)}: </b> : null}
               <ActivityText kind={p.kind} text={p.message} items={items} />
+              <Reactions post={p.id} kind={p.kind} owner={p.user_id} />
             </span>
             <span className="shrink-0 text-xs text-gray-400">{timeAgo(p.created_at)}</span>
           </li>

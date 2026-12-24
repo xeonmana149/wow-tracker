@@ -10,6 +10,7 @@ import type { AchievementTier } from "../lib/achievements";
 import { condenseBattlegrounds } from "../lib/condenseBattlegrounds";
 import { useActivityItems } from "../lib/activityItems";
 import ActivityText, { ItemTooltips } from "./ActivityText";
+import Reactions from "./Reactions";
 
 type ActivityKind =
   | "level_up"
@@ -317,6 +318,7 @@ export default function ActivityFeed({
                   </>
                 )}
                 <ActivityText kind={e.kind} text={e.message} items={items} />
+                <Reactions post={e.id} kind={e.kind} owner={e.user_id} />
               </span>
               <span className="shrink-0 text-xs text-gray-500">{timeAgo(e.created_at)}</span>
             </li>

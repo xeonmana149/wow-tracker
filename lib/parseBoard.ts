@@ -28,6 +28,7 @@ export type RaidProgress = { raid: string; bosses: string[]; killed: Map<string,
 
 export async function loadBestParses(): Promise<{
   best: BestParse[];
+  all: (BestParse & { at: number })[]; // every parse, not just the best
   progress: RaidProgress[];
   byName: Map<string, { id: string; name: string; class: string | null }>;
 }> {
@@ -43,6 +44,7 @@ export async function loadBestParses(): Promise<{
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
 
   const best = new Map<string, BestParse>();
+  const all: (BestParse & { at: number })[] = [];
   for (const run of runs) {
     // Only the people in this run (a report holds the whole raid)
     const inRun = new Map(run.data.group.filter((p) => p.name).map((p) => [p.name.toLowerCase().replace(/[^a-z]/g, ""), p.name]));
@@ -52,8 +54,7 @@ export async function loadBestParses(): Promise<{
         const player = inRun.get(p.player.toLowerCase().replace(/[^a-z]/g, ""));
         if (!player) continue;
         const key = `${player.toLowerCase()}|${bp.boss}|${p.metric}`;
-        if ((best.get(key)?.percent ?? -1) >= p.percent) continue;
-        best.set(key, {
+        const parse: BestParse = {
           player,
           className: p.className,
           boss: bp.boss,
@@ -63,7 +64,9 @@ export async function loadBestParses(): Promise<{
           metric: p.metric,
           runId: run.id,
           characterId: run.character_id,
-        });
+        };
+        all.push({ ...parse, at: Date.parse(run.started_at) / 1000 });
+        if ((best.get(key)?.percent ?? -1) < p.percent) best.set(key, parse);
       }
     }
   }
@@ -79,5 +82,5 @@ export async function loadBestParses(): Promise<{
       for (const p of b.players) if (p.name) killed.set(p.name.toLowerCase(), (killed.get(p.name.toLowerCase()) ?? new Set()).add(listed));
     }
   }
-  return { best: [...best.values()], progress: [...progress.values()], byName };
+  return { best: [...best.values()], all, progress: [...progress.values()], byName };
 }

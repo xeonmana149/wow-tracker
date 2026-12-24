@@ -12,6 +12,7 @@ import { time } from "../farming/Unsaved";
 import { callVotes } from "../planner/useVotes";
 import { callRaids, when } from "../raids/api";
 import { callRequests } from "../requests/api";
+import { forgetSocial, loadSocial } from "../social";
 
 // Everything waiting on the visitor, in one list (2026-12-24): it used to be
 // a banner each on the dashboard. Shown there and in the Activity panel on
@@ -50,13 +51,14 @@ const money = (c: number) => {
 };
 
 async function gather(user: string): Promise<Notice[]> {
-  const [requests, alerts, votes, raids, trips, profile] = await Promise.all([
+  const [requests, alerts, votes, raids, trips, profile, social] = await Promise.all([
     callRequests(),
     loadAlerts(),
     callVotes(),
     callRaids("GET", undefined, true),
     loadUnsaved(),
     supabase.from("profiles").select("addon_version").eq("id", user).single(),
+    loadSocial(),
   ]);
   const out: Notice[] = [];
   if (raids.ok) {
@@ -66,6 +68,12 @@ async function gather(user: string): Promise<Notice[]> {
       if (p.at * 1000 <= Date.now() || mine?.at === p.at) continue;
       out.push({ id: `raid|${p.place}|${p.at}`, text: `${p.place} is planned for ${when(p.at)}. ${mine ? "The time has changed, so answer again." : "Say if you're coming."}`, href: "/raids", link: "Answer" });
     }
+  }
+  if (social.ok) {
+    for (const c of social.data.challenges)
+      out.push({ id: `rival|${c.id}`, text: `${c.name} dares you to ${c.text} by ${new Date(c.end * 1000).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}.`, href: "/competitions#rivalries", link: "Look" });
+    const seen = social.data.toMe;
+    if (seen) out.push({ id: `react|${seen.last}`, text: `${seen.names.length > 1 ? `${seen.names.slice(0, -1).join(", ")} and ${seen.names[seen.names.length - 1]}` : seen.names[0]} reacted to your activity.`, href: `/account/${user}/activity`, link: "Activity" });
   }
   if (requests.ok) {
     const w = requests.data.requests.filter((r) => r.waiting);
@@ -91,6 +99,7 @@ async function gather(user: string): Promise<Notice[]> {
 // Call with who's signed in, or null. Asks again at most every two minutes.
 export async function loadNotices(user: string | null) {
   if (!user) {
+    forgetSocial();
     last = null;
     all = NONE;
     show();

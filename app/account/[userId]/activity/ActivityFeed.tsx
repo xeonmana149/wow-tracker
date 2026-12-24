@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useActivityItems } from "../../../../lib/activityItems";
 import ActivityText, { ItemTooltips } from "../../../ActivityText";
+import Reactions from "../../../Reactions";
 import { ACTIVITY_TYPES, loadActivityPage, type ActivityFilters, type ActivityRow } from "../../../../lib/activityLog";
 import { supabase } from "../../../../lib/supabase";
 import { formatDate, formatDateTime } from "../../../../lib/accountView";
@@ -335,6 +336,7 @@ export default function ActivityFeed({ accountUserId, accountName }: { accountUs
                 }
                 items={items}
               />
+              <Reactions post={r.id} kind={r.kind} owner={r.user_id} />
             </span>
           </span>
           <span className="shrink-0 text-xs text-gray-500">{formatDateTime(r.created_at)}</span>

@@ -6,6 +6,7 @@ import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import { isWeek } from "../../lib/weeks";
 import GameIcon from "../GameIcon";
 import CopyResults from "./CopyResults";
+import Rivalries from "./Rivalries";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Weekly Competitions · WoW Forever Tracker" };
@@ -102,6 +103,8 @@ export default async function CompetitionsPage({ searchParams }: { searchParams:
           <p className="mt-3 text-sm text-gray-400">Weeks won so far: {titles.map((t) => `${t.p.name} ${t.n}`).join(", ")}</p>
         )}
       </section>
+
+      <Rivalries />
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
         {w.competitions.map((c) => {

@@ -50,6 +50,9 @@ const tripsOf = (f: UserFile | null, x: Extra): Trip[] =>
 const unsaved = (f: UserFile | null): OpenTrip[] => (f?.open ?? []).filter((o) => o.secs >= 600 && o.v > 0);
 export const farmOpen = async (user: string) => unsaved(await readUser(user));
 
+// Someone's own trips, without the ones they took off the page
+export const tripsFor = async (user: string) => tripsOf(await readUser(user), await readExtra(user));
+
 // How places pay for everyone else who shares it. Hidden accounts never show.
 async function friendPlaces(me: string): Promise<FriendPlace[]> {
   const { data, error } = await supabase.from("characters").select("user_id, profiles!user_id(display_name)").eq("hidden", false);

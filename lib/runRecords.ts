@@ -49,17 +49,24 @@ export function bossRecordFor(records: Map<string, BossRecord>, instance: string
 
 // Full clears of each place: the runs that killed the most bosses there
 // (so a quick run that skipped half the place doesn't count). A side of
-// Stratholme counts by its final boss instead (instanceWings.ts).
+// Stratholme counts by its final boss instead (instanceWings.ts), with at
+// least half its bosses: a log that only caught the last fight isn't a clear.
 export function clearsByPlace<T extends RunRow>(runs: T[]): Map<string, T[]> {
   const most = new Map<string, number>();
-  for (const r of runs) most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
+  const mostKinds = new Map<string, number>();
+  const kinds = (r: T) => new Set((r.data?.bosses ?? []).filter((b) => b.kill && isBossPull(r.instance, b.name)).map((b) => bossName(b.name))).size;
+  for (const r of runs) {
+    most.set(r.instance, Math.max(most.get(r.instance) ?? 0, r.bosses_killed));
+    mostKinds.set(r.instance, Math.max(mostKinds.get(r.instance) ?? 0, kinds(r)));
+  }
   const out = new Map<string, T[]>();
   for (const r of runs) {
     const top = most.get(r.instance) ?? 0;
     // A log that caught only part of a run isn't its time
     const copies = (r as T & { alsoLoggedBy?: RunRow[] }).alsoLoggedBy ?? [];
     if (copies.some((c) => c.bosses_killed > r.bosses_killed)) continue;
-    if (!(wingCleared(r.instance, r.data?.bosses) ?? (top > 0 && r.bosses_killed >= top))) continue;
+    const wing = wingCleared(r.instance, r.data?.bosses);
+    if (!(wing === null ? top > 0 && r.bosses_killed >= top : wing && kinds(r) * 2 >= (mostKinds.get(r.instance) ?? 0))) continue;
     out.set(r.instance, [...(out.get(r.instance) ?? []), r]);
   }
   return out;
