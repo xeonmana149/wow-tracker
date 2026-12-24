@@ -157,7 +157,7 @@ async function factsFor(user: string, chars: Char[]): Promise<(some: Char[]) => 
   };
 }
 
-const BADGE = { legendary_item: "Acquire a legendary item", top_pvp_rank: "Reach PvP rank 14", level_30: "Reach level 30", max_level: "Reach level 60", maxed_profession: "Max out a profession", founding_member: "Be a Founding Member", gravity_challenged: "Die from falling 10 times on one character", standing_in_fire: "Die to fire or lava 10 times on one character", cant_swim: "Drown 10 times on one character", identity_crisis: "Reset talents 10 times on one character", quitter: "Abandon 25 quests on one character" };
+const BADGE = { legendary_item: "Acquire a legendary item", top_pvp_rank: "Reach PvP rank 14", level_10: "Reach level 10", level_20: "Reach level 20", level_30: "Reach level 30", max_level: "Reach level 60", maxed_profession: "Max out a profession", founding_member: "Be a Founding Member", gravity_challenged: "Die from falling 10 times on one character", standing_in_fire: "Die to fire or lava 10 times on one character", cant_swim: "Drown 10 times on one character", identity_crisis: "Reset talents 10 times on one character", quitter: "Abandon 25 quests on one character" };
 
 // Whether it's unlocked, and what it takes, with how far along they are
 function check(n: Need, f: Facts): [boolean, string] {

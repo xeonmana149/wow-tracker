@@ -1846,6 +1846,8 @@ html {
 .look-frame-parse95 { --portrait-art: url("/cosmetics/frames/parse95.webp"); }
 .look-frame-void { --portrait-art: url("/cosmetics/frames/void.webp"); }
 .look-frame-bronze { --portrait-art: url("/cosmetics/frames/bronze.webp"); }
+.look-frame-copper { --portrait-art: url("/cosmetics/frames/copper.svg"); }
+.look-frame-iron { --portrait-art: url("/cosmetics/frames/iron.svg"); }
 .look-frame-alts2 { --portrait-art: url("/cosmetics/frames/alts2.webp"); }
 .look-frame-alts5 { --portrait-art: url("/cosmetics/frames/alts5.webp"); }
 .look-name { color: var(--nm) !important; }

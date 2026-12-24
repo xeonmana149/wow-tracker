@@ -6,7 +6,7 @@ import type { GearScore } from "./gearScore";
 import type { AchievementTier, TieredAchievementKind } from "./achievements";
 
 export type Need =
-  | { by: "badge"; kind: "level_30" | "max_level" | "maxed_profession" | "founding_member" | "legendary_item" | "top_pvp_rank" | "gravity_challenged" | "standing_in_fire" | "cant_swim" | "identity_crisis" | "quitter" }
+  | { by: "badge"; kind: "level_10" | "level_20" | "level_30" | "max_level" | "maxed_profession" | "founding_member" | "legendary_item" | "top_pvp_rank" | "gravity_challenged" | "standing_in_fire" | "cant_swim" | "identity_crisis" | "quitter" }
   | { by: "crafts"; n: number } // professions at 300 on one character
   | { by: "profession"; profession: string; n: number }
   | { by: "tier"; kind: TieredAchievementKind; tier: AchievementTier }
@@ -23,6 +23,20 @@ export type LookOption = { key: string; name: string; group?: string; need: Need
 export const LOOKS: Record<LookPart, LookOption[]> = {
   title: [
     { key: "founder", name: "of the Old Guard", need: { by: "badge", kind: "founding_member" } },
+    // Within reach of a new character (2026-12-24)
+    { key: "adventurer", name: "the Adventurer", need: { by: "badge", kind: "level_10" } },
+    { key: "wayfarer", name: "the Wayfarer", need: { by: "badge", kind: "level_20" } },
+    { key: "alchemist", name: "the Alchemist", need: { by: "profession", profession: "Alchemy", n: 150 } },
+    { key: "blacksmith", name: "the Blacksmith", need: { by: "profession", profession: "Blacksmithing", n: 150 } },
+    { key: "enchanter", name: "the Enchanter", need: { by: "profession", profession: "Enchanting", n: 150 } },
+    { key: "engineer", name: "the Engineer", need: { by: "profession", profession: "Engineering", n: 150 } },
+    { key: "leatherworker", name: "the Leatherworker", need: { by: "profession", profession: "Leatherworking", n: 150 } },
+    { key: "tailor", name: "the Tailor", need: { by: "profession", profession: "Tailoring", n: 150 } },
+    { key: "herbalist", name: "the Herbalist", need: { by: "profession", profession: "Herbalism", n: 150 } },
+    { key: "miner", name: "the Miner", need: { by: "profession", profession: "Mining", n: 150 } },
+    { key: "skinner", name: "the Skinner", need: { by: "profession", profession: "Skinning", n: 150 } },
+    { key: "cook", name: "the Cook", need: { by: "profession", profession: "Cooking", n: 150 } },
+    { key: "medic", name: "the Medic", need: { by: "profession", profession: "First Aid", n: 150 } },
     { key: "veteran", name: "the Seasoned", need: { by: "badge", kind: "max_level" } },
     { key: "artisan", name: "the Master Craftsman", need: { by: "badge", kind: "maxed_profession" } },
     { key: "renaissance", name: "the Renaissance Man", need: { by: "crafts", n: 5 } },
@@ -112,6 +126,8 @@ export const LOOKS: Record<LookPart, LookOption[]> = {
     { key: "champion", name: "Weekly Champion", group: "Community", need: { by: "champion" } },
     { key: "parse95", name: "Sunfire", group: "Parses", need: { by: "parse", n: 95 } },
     { key: "void", name: "Amethyst", group: "Parses", need: { by: "parse", n: 75 } },
+    { key: "copper", name: "Copper Band", group: "Characters", need: { by: "badge", kind: "level_10" } },
+    { key: "iron", name: "Iron Band", group: "Characters", need: { by: "badge", kind: "level_20" } },
     { key: "bronze", name: "Level 30", group: "Characters", need: { by: "badge", kind: "level_30" } },
     { key: "alts2", name: "Second Sixty", group: "Characters", need: { by: "sixties", n: 2 } },
     { key: "alts5", name: "Five at Sixty", group: "Characters", need: { by: "sixties", n: 5 } },
