@@ -57,11 +57,21 @@ type Gains = { top: Record<string, number>; weeks: Record<string, Record<string,
 async function statRows(from: string | null, to: string | null): Promise<Row[]> {
   const out: Row[] = [];
   for (let i = 0; ; i += 1000) {
-    let q = supabase.from("character_statistic_history").select("character_id, stat_id, value, previous_value, is_baseline, changed_at").in("stat_id", STATS);
-    if (from) q = q.gte("changed_at", from);
-    if (to) q = q.lt("changed_at", to);
-    const { data, error } = await q.order("changed_at").order("id").range(i, i + 999);
-    if (error) throw new Error(error.message); // not cached
+    const page = () => {
+      let q = supabase.from("character_statistic_history").select("character_id, stat_id, value, previous_value, is_baseline, changed_at").in("stat_id", STATS);
+      if (from) q = q.gte("changed_at", from);
+      if (to) q = q.lt("changed_at", to);
+      return q.order("changed_at").order("id").range(i, i + 999);
+    };
+    let { data, error } = await page();
+    // The database can be too busy for a moment (it cut this off once on
+    // 2026-12-24 while several big pages were being built)
+    for (let n = 1; error && n < 3; n++) {
+      console.error(`Statistics didn't load (try ${n}): ${error.message}`);
+      await new Promise((r) => setTimeout(r, 700 * n));
+      ({ data, error } = await page());
+    }
+    if (error || !data) throw new Error(error?.message ?? "no statistics"); // not cached
     out.push(...(data as Row[]));
     if (data.length < 1000) return out;
   }

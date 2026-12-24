@@ -2,6 +2,7 @@
 // unlocked by something the site has recorded. Saved choices use the keys,
 // so never rename one. Shared by the server and the pages.
 
+import type { GearScore } from "./gearScore";
 import type { AchievementTier, TieredAchievementKind } from "./achievements";
 
 export type Need =
@@ -133,8 +134,9 @@ export const PARTS: LookPart[] = ["title", "frame", "color"];
 // Everyone's, for the pages: looks by account, chars by character. Each
 // character earns and wears its own (2026-12-24, "a fishing title only a
 // character that has fished alot").
+// gear: each character's GearScore.
 // mvp: accounts that were MVP of the week just gone, with their main characters.
-export type AllLooks = { looks: Record<string, Look>; chars: Record<string, Look>; mvp?: string[] };
+export type AllLooks = { looks: Record<string, Look>; chars: Record<string, Look>; mvp?: string[]; gear?: Record<string, GearScore> };
 // An account (its name and picture) or one character. pic: whose portrait.
 export type Wearer = { id: string; kind: "account" | "character"; name: string; pic: { id: string; cls: string } | null; look: Look; open: Record<LookPart, string[]>; how: Record<LookPart, Record<string, string>> };
 // at: when the unlocks were checked. The account comes first.

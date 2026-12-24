@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
-import { CharacterFrame, CharacterName } from "./Look";
+import { CharacterFrame, CharacterName, GearScoreText } from "./Look";
 import TierFramedIcon from "./TierFramedIcon";
 import BadgePlaceholder from "./BadgePlaceholder";
 import {
@@ -116,6 +116,7 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
           <GameIcon name={RACE_ICONS[c.race]} label={c.race} size={16} round />
           <span>
             Level {c.level} {c.race} {c.class}
+            <GearScoreText id={c.id} before=" · " />
           </span>
         </div>
 

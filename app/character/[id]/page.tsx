@@ -21,7 +21,8 @@ import ImportPanel from "./ImportPanel";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
-import { CharacterCrest, CharacterTitle } from "../../Look";
+import { gearScores } from "../../../lib/gearScores";
+import { CharacterCrest, CharacterTitle, GearScoreText } from "../../Look";
 import CurrencyCard from "./CurrencyCard";
 import { toPurse } from "../../../lib/currencies";
 import EnchantsCard from "./EnchantsCard";
@@ -154,7 +155,8 @@ export default async function CharacterPage({
     typeof rankNumber === "number" && rankNumber > 0
       ? pvpRankName(rankNumber, character.faction, (character.pvp as { rankName?: string } | null)?.rankName)
       : null;
-  const box = await renderBox(render);
+  const [box, scores] = await Promise.all([renderBox(render), gearScores([{ id: character.id, class: character.class, gear: gear ?? [] }])]);
+  const gs = scores[character.id];
   // The full picture stands in the header, and in the gear card between the
   // slots, like the game's character window
 
@@ -289,6 +291,7 @@ export default async function CharacterPage({
             </div>
 
             <div className="mt-1.5 flex flex-wrap gap-1.5 md:mt-2 md:gap-2">
+              {gs && <span className="chip"><GearScoreText id={character.id} gear={gs} /> · item level {gs.level}</span>}
               <span className="chip">
                 Main · {character.main_spec || "No spec"} ({character.main_role})
               </span>

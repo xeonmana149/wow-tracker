@@ -11,16 +11,32 @@ import { tooltipLines } from "./wowheadTooltip";
 const WEEK = 7 * 24 * 3600;
 const COLORS = ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000"];
 
-async function one(id: number): Promise<GearItem | null> {
+type Answer = { name?: string; quality?: number; icon?: string; tooltip?: string };
+
+async function ask(id: number): Promise<Answer | null> {
   try {
     const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`, { next: { revalidate: WEEK }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return null;
-    const t = (await res.json()) as { name?: string; quality?: number; icon?: string; tooltip?: string };
-    if (!t.name || !t.tooltip) return null;
-    return gearItem(id, t.name, COLORS[t.quality ?? 1] ?? "#ffffff", t.icon ? wowIconUrl(t.icon) : null, tooltipLines(t.tooltip).lines);
+    return res.ok ? ((await res.json()) as Answer) : null;
   } catch {
     return null;
   }
+}
+
+async function one(id: number): Promise<GearItem | null> {
+  const t = await ask(id);
+  if (!t?.name || !t.tooltip) return null;
+  return gearItem(id, t.name, COLORS[t.quality ?? 1] ?? "#ffffff", t.icon ? wowIconUrl(t.icon) : null, tooltipLines(t.tooltip).lines);
+}
+
+// Item levels, for GearScore (lib/gearScores.ts)
+export async function foreverLevels(ids: number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  for (let i = 0; i < ids.length; i += 12)
+    await Promise.all(ids.slice(i, i + 12).map(async (id) => {
+      const level = tooltipLines((await ask(id))?.tooltip ?? "").itemLevel;
+      if (level) out.set(id, level);
+    }));
+  return out;
 }
 
 export async function foreverGear(ids: number[]): Promise<Map<number, GearItem>> {

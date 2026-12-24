@@ -6,6 +6,7 @@
 import "server-only";
 import { TIER_RANK, tierDescription, tierLabel, tierThresholds, type AchievementTier } from "./achievements";
 import { competitionData, competitions } from "./competitions";
+import { gearScoresFor } from "./gearScores";
 import { lastMvp, pastMvps } from "./groupHistory";
 import { cleanLook, LOOKS, optionsFor, PARTS, partsFor, PLAIN, wears, type AllLooks, type Look, type LookPart, type MyLooks, type Need, type Wearer } from "./looks";
 import { getGzJson, getJsonOrThrow, listFiles, putGzJson, putJson } from "./marketStore";
@@ -58,14 +59,18 @@ async function loadAll(): Promise<AllLooks> {
   // Private accounts and hidden characters keep theirs to themselves
   const [saved, { data, error }, mvp] = await Promise.all([
     Promise.all(users.map(async (u) => [u, await read(u)] as const)),
-    supabaseAdmin.from("characters").select("id, user_id, level, character_type, profiles!user_id(profile_visibility)").eq("hidden", false),
+    supabaseAdmin.from("characters").select("id, user_id, class, level, character_type, profiles!user_id(profile_visibility)").eq("hidden", false),
     lastMvp().catch((e) => {
       console.error("looks mvp:", e);
       return [] as string[];
     }),
   ]);
   if (error) throw new Error(error.message);
-  const rows = ((data ?? []) as unknown as (Ranked & { id: string; user_id: string; profiles: { profile_visibility: string | null } | null })[]).filter((c) => c.profiles && c.profiles.profile_visibility !== "private");
+  const rows = ((data ?? []) as unknown as (Ranked & { id: string; user_id: string; class: string; profiles: { profile_visibility: string | null } | null })[]).filter((c) => c.profiles && c.profiles.profile_visibility !== "private");
+  const gear = await gearScoresFor(rows).catch((e) => {
+    console.error("looks gear:", e);
+    return {};
+  });
   const shown = new Set(rows.map((c) => c.user_id));
   const by = new Map(saved);
   const mains = new Map<string, string>();
@@ -77,6 +82,7 @@ async function loadAll(): Promise<AllLooks> {
       const look = s && charLook(s, c.id, mains.get(c.user_id) === c.id);
       return look && wears(look) ? [[c.id, look]] : [];
     })),
+    gear,
     mvp: mvp.flatMap((u) => (shown.has(u) ? [u, mains.get(u)!] : [])),
   };
 }

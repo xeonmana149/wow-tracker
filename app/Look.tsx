@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type ReactNode } from "react";
+import { gearScoreColor, type GearScore } from "../lib/gearScore";
 import { titleParts, type AllLooks, type Look } from "../lib/looks";
 
 // Everyone's cosmetics, asked for once per visit and shared by every name
@@ -62,6 +63,15 @@ function MvpBadge({ id }: { id: string }) {
 // A player's name in their colour. badge: false where MVP is already said
 export function PlayerName({ id, name, badge = true }: { id: string; name: string; badge?: boolean }) {
   return <><span className={nameClass(useLooks()?.looks[id]?.color)}>{name}</span>{badge && <MvpBadge id={id} />}</>;
+}
+
+export const gearScoreTitle = (g: GearScore) => `GearScore ${g.score}, average item level ${g.level}. Worked out from the gear at the last sync, with TacoTip's formula.`;
+
+// A character's GearScore. gear: when the page already has it
+export function GearScoreText({ id, gear, before = "" }: { id: string; gear?: GearScore | null; before?: string }) {
+  const all = useLooks()?.gear?.[id];
+  const g = gear === undefined ? all : gear;
+  return g ? <span className="whitespace-nowrap" title={gearScoreTitle(g)}>{before}GS <b style={{ color: gearScoreColor(g.score) }}>{g.score}</b></span> : null;
 }
 
 // A character's name with the title it earned

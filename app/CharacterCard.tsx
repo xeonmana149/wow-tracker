@@ -8,7 +8,7 @@ import { characterBars } from "../lib/progress";
 import { TIER_RANK, type AchievementKind, type GoldTier, type TieredAchievementKind } from "../lib/achievements";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
-import { CharacterName } from "./Look";
+import { CharacterName, GearScoreText } from "./Look";
 import { TitleLine } from "./TitledName";
 import { shownTitle } from "../lib/titles";
 import TierFramedIcon from "./TierFramedIcon";
@@ -326,6 +326,7 @@ export default function CharacterCard({
               <GameIcon name={RACE_ICONS[c.race]} label={c.race} size={20} round />
               <span>
                 Level {c.level} {c.race} {c.class}
+                <GearScoreText id={c.id} before=" · " />
               </span>
             </div>
             {(c.achievements ?? []).length > 0 && (

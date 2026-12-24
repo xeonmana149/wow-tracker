@@ -7,6 +7,7 @@ import { loadBadgeIconOverrides, type BadgeIconOverrides } from "../../lib/badge
 import type { GoldLight } from "../../lib/goldWallet";
 import type { Person } from "../../lib/goalTypes";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
+import { GearScoreText } from "../Look";
 import { LEGACY_CAP } from "../../lib/legacy";
 import { MAX_LEVEL, missingProfessions, whatsNext } from "../../lib/progress";
 import { supabase } from "../../lib/supabase";
@@ -250,7 +251,7 @@ function Top({ c, characters, person, gold, parse, picture, pick }: {
       <section className="relative col-span-2 min-h-44 overflow-hidden rounded-lg border border-neutral-700 bg-neutral-900/85 p-4 xl:col-span-1">
         <div className="relative z-10 max-w-[62%]">
           <Link href={`/character/${c.id}`} className="text-2xl font-bold hover:underline" style={{ color: CLASS_COLORS[c.class] }}>{c.name}</Link>
-          <p className="mt-1 text-sm text-gray-300">Level {c.level} {[c.main_spec, c.class].filter(Boolean).join(" ")}</p>
+          <p className="mt-1 text-sm text-gray-300">Level {c.level} {[c.main_spec, c.class].filter(Boolean).join(" ")}<GearScoreText id={c.id} before=" · " /></p>
           {characters.length > 1 && (
             <label className="mt-4 block text-sm text-gray-400">
               Playing

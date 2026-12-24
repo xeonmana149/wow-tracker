@@ -10,7 +10,8 @@ import TierFramedIcon from "../TierFramedIcon";
 import BadgePlaceholder from "../BadgePlaceholder";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
-import { PlayerName } from "../Look";
+import { gearScoreTitle, PlayerName, useLooks } from "../Look";
+import { gearScoreColor } from "../../lib/gearScore";
 import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import {
@@ -97,7 +98,7 @@ type Column = {
   cell: (e: Entity) => Cell;
 };
 
-const DEFAULT_COLUMNS = ["points", "level", "parse", "clears", "legacy", "gold", "mounts", "pets", "deaths"];
+const DEFAULT_COLUMNS = ["points", "level", "gearscore", "parse", "clears", "legacy", "gold", "mounts", "pets", "deaths"];
 const COLUMNS_KEY = "leaderboards.columns";
 // Earlier default column sets: a browser (or link) still on one of these
 // never chose it, so it gets today's defaults instead
@@ -307,6 +308,7 @@ export default function LeaderboardsPage() {
   }, [stats]);
 
   // Every column there is
+  const gear = useLooks()?.gear;
   const allColumns = useMemo(() => {
     const points = (c: Character) => {
       let t = 0;
@@ -390,6 +392,16 @@ export default function LeaderboardsPage() {
         },
       },
       { id: "level", label: "Level", group: "Overall", cell: (e) => ({ value: per(e, (c) => c.level, "max") }) },
+      {
+        id: "gearscore",
+        label: "GearScore",
+        group: "Overall",
+        hint: "From the gear worn at the last sync, with TacoTip's formula. Accounts show their best character's",
+        cell: (e) => {
+          const best = e.characters.flatMap((c) => gear?.[c.id] ?? []).sort((a, b) => b.score - a.score)[0];
+          return best ? { value: best.score, color: gearScoreColor(best.score), title: gearScoreTitle(best) } : { value: null };
+        },
+      },
       {
         id: "parse",
         label: "Avg parse",
@@ -518,7 +530,7 @@ export default function LeaderboardsPage() {
       });
     }
     return cols;
-  }, [tierBy, statsBy, runData, collections, recipes, legacyBy, pointDefs, legacyDefs, statNames]);
+  }, [gear, tierBy, statsBy, runData, collections, recipes, legacyBy, pointDefs, legacyDefs, statNames]);
 
   const columnById = useMemo(() => new Map(allColumns.map((c) => [c.id, c])), [allColumns]);
   const columns = useMemo(() => columnIds.map((id) => columnById.get(id)).filter((c): c is Column => !!c), [columnIds, columnById]);

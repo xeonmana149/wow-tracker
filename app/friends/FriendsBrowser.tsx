@@ -13,7 +13,7 @@ import {
   sortedAchievementsForDisplay,
 } from "../CharacterCard";
 import GameIcon from "../GameIcon";
-import { CharacterName, AccountFrame, PlayerName } from "../Look";
+import { CharacterName, GearScoreText, AccountFrame, PlayerName } from "../Look";
 import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import { pvpRankLabel } from "../../lib/pvpRank";
@@ -153,6 +153,7 @@ function CharacterDetail({ c }: { c: CardCharacter }) {
           </div>
           <p className="text-sm text-gray-400">
             Level {c.level} {c.class}
+            <GearScoreText id={c.id} before=" · " />
           </p>
         </div>
         <Link
@@ -242,6 +243,7 @@ function CharacterChip({
           </span>
           <span className="block text-sm text-amber-100/80">
             Level {c.level} {c.class}
+            <GearScoreText id={c.id} before=" · " />
           </span>
         </span>
       </button>

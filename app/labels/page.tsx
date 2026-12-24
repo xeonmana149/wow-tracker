@@ -40,6 +40,7 @@ export default async function LabelsPage() {
         <li><b>Auction sales:</b> high confidence needs at least 20 sold over 4 days, and medium needs 5 over 2. A cancelled auction looks like a sale, so the counts run high.</li>
         <li><b>Farming:</b> high confidence needs 5 trips to the same place, and medium needs 2.</li>
         <li><b>Drops:</b> the Collection Log shows how many recorded kills each count comes from. A few kills don&apos;t say much about the real chance.</li>
+        <li><b>GearScore:</b> worked out here from item level, rarity and slot, with the same formula as the TacoTip and OneForAll addons. It uses the gear from each character&apos;s last sync, and doesn&apos;t count enchants or stats.</li>
         <li><b>Parses:</b> percentiles are always Warcraft Logs&apos; own. DPS and healing on the Performance page are the tracker&apos;s, from your combat logs.</li>
       </ul>
       {m && (

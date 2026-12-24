@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import GameIcon from "../GameIcon";
 import GoalNext from "../GoalNext";
+import { GearScoreText } from "../Look";
 import AddToList from "../auction/AddToList";
 import { Money } from "../auction/ui";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
@@ -116,6 +117,7 @@ export default function Planner({ data, start, places }: { data: PlannerData; st
                     <span className="block truncate font-bold">{p.name}</span>
                     <span className="block truncate text-xs text-gray-400">
                       {p.owner} · {p.spec} {p.cls}
+                      <GearScoreText id={p.id} before=" · " />
                     </span>
                   </span>
                 </label>

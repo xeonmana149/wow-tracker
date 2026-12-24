@@ -11,7 +11,7 @@ import {
   accountBadgeIconSrc,
   type AccountAchievementKind,
 } from "../lib/accountAchievements";
-import { AccountFrame, PlayerName } from "./Look";
+import { AccountFrame, GearScoreText, PlayerName } from "./Look";
 import { avatarIconSrc, bannerImageSrc, findAvatarIconOption, findBannerOption, bannerClassName } from "../lib/profileCustomization";
 import { formatDate, type AccountViewData } from "../lib/accountView";
 import { AccountLootCard } from "./LootCard";
@@ -499,6 +499,7 @@ export function AccountView({
                       {c.character_type === "Main" && <span className="ml-1 text-[10px] text-amber-400">★ Main</span>}{" "}
                       <span className="text-gray-500">
                         Lv.{c.level} {c.race} {c.class}
+                        <GearScoreText id={c.id} before=" · " />
                       </span>
                     </span>
                     {!hidePlaytime && <span className="text-xs text-gray-500">{(c.time_played_hours ?? 0).toLocaleString()}h</span>}

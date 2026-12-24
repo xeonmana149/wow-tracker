@@ -6,6 +6,7 @@ import { MAX_NOTE, toSort, type Answer, type Choice, type Going, type PlanView, 
 import { ROLE_LABEL, type Role } from "../../lib/runRole";
 import { RUN_CLASS_COLORS } from "../../lib/runs";
 import { Panel } from "../auction/ui";
+import { GearScoreText } from "../Look";
 import { callRaids, when, type Reply } from "./api";
 
 const FIELD = "mt-1 block rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-gray-100";
@@ -231,6 +232,7 @@ function Row({ a, moved }: { a: Going; moved: boolean }) {
     <li className="grid gap-x-4 gap-y-1 border-t border-neutral-800 py-3 text-sm md:grid-cols-[14rem_1fr]">
       <div>
         <Link href={`/character/${a.character}`} className="font-semibold hover:underline" style={{ color: RUN_CLASS_COLORS[a.cls] }}>{a.name}</Link>
+        <span className="text-sm text-gray-400"><GearScoreText id={a.character} /></span>
         <p className={a.coming === "yes" ? "text-green-300" : a.coming === "maybe" ? "text-amber-300" : "text-gray-500"}>
           {COMING[a.coming]}{a.coming !== "no" && ` · ${ROLE_LABEL[a.role]}`}
         </p>
