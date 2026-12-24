@@ -12,8 +12,24 @@ import { stableCache } from "./stableCache";
 export const OUT = "no database points remaining";
 const REST = 5 * 60_000;
 let restUntil = 0;
-export function checkRest() {
-  if (Date.now() < restUntil) throw new Error(`Warcraft Logs: ${OUT} (waiting)`);
+
+// Warcraft Logs says no at about 300 points an hour, well before the 1000 it
+// allows on paper. Every question also asks how much is spent, so the big
+// raid boards can stop early and leave the rest for our own parses. Testing
+// on this computer spends the live site's points, so it stops earlier still.
+const LOCAL_MOST = 150;
+export const BOARDS_MOST = 220;
+let spent = { points: 0, until: 0 };
+export const withSpent = (query: string) => query.replace(/\}\s*$/, " rateLimitData { pointsSpentThisHour pointsResetIn } }");
+export function noteSpent(data: unknown) {
+  const r = (data as { rateLimitData?: { pointsSpentThisHour?: number; pointsResetIn?: number } } | null | undefined)?.rateLimitData;
+  if (r?.pointsSpentThisHour != null) spent = { points: r.pointsSpentThisHour, until: Date.now() + (r.pointsResetIn ?? 0) * 1000 };
+}
+export function checkRest(most = Infinity) {
+  const now = Date.now();
+  if (now < restUntil) throw new Error(`Warcraft Logs: ${OUT} (waiting)`);
+  const cap = process.env.NODE_ENV === "development" ? Math.min(most, LOCAL_MOST) : most;
+  if (now < spent.until && spent.points >= cap) throw new Error(`Warcraft Logs: ${OUT} (saving the rest)`);
 }
 export function noteAnswer(status: number, errors?: { message: string }[]) {
   if (status === 429 || errors?.some((e) => e.message.includes(OUT))) restUntil = Date.now() + REST;

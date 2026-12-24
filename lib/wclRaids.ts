@@ -21,7 +21,7 @@
 // that is.
 
 import { stableCache } from "./stableCache";
-import { checkRest, keptCache, noteAnswer } from "./wclLast";
+import { BOARDS_MOST, checkRest, keptCache, noteAnswer, noteSpent, withSpent } from "./wclLast";
 import { RAID_ZONES, WCL_API, WCL_TOKEN, WCL_URL } from "./warcraftLogs";
 import { userAccess, userGql } from "./wclUser";
 
@@ -116,14 +116,14 @@ async function getToken(): Promise<string | null> {
 // 2026-12-10: "no database points remaining" inside a 200 response); the
 // caches below then keep serving the last good answer.
 // Once they've run out, nothing is asked for 5 minutes (lib/wclLast).
-async function gql<T>(query: string): Promise<T> {
-  checkRest();
+async function gql<T>(query: string, most?: number): Promise<T> {
+  checkRest(most);
   const t = await getToken();
   if (!t) throw new Error("Warcraft Logs: no token");
   const res = await fetch(API, {
     method: "POST",
     headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query: withSpent(query) }),
     cache: "no-store",
     signal: AbortSignal.timeout(25_000),
   });
@@ -131,6 +131,7 @@ async function gql<T>(query: string): Promise<T> {
   if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
   const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
   noteAnswer(res.status, j.errors);
+  noteSpent(j.data);
   if (j.errors?.length || !j.data) throw new Error(`Warcraft Logs: ${j.errors?.[0]?.message ?? "no data"}`);
   return j.data;
 }
@@ -218,7 +219,7 @@ const encounters = kept(
 
 type Lists = { dps: Omit<Ranking, "rank">[]; healers: Omit<Ranking, "rank">[]; tanks: Omit<Ranking, "rank">[] };
 
-// One boss's three lists (5 rankings, ~9 points), cached 12 hours: all 23
+// One boss's three lists (5 rankings, ~9 points), cached a day: all 23
 // bosses cost most of an hour's points, which left none for our own parses
 const bossLists = cached("boss", async (encounterId: number, cls: string | null): Promise<Lists> => {
   const clsArg = cls ? `, className: ${quote(cls)}` : "";
@@ -226,7 +227,8 @@ const bossLists = cached("boss", async (encounterId: number, cls: string | null)
   const parts = [`d: characterRankings(metric: dps${clsArg})`, `h: characterRankings(metric: hps${clsArg})`];
   tanks.forEach(([c, s], i) => parts.push(`t${i}: characterRankings(metric: dps, className: ${quote(c)}, specName: ${quote(s)})`));
   const d = await gql<{ worldData: { encounter: Record<string, RawPage> | null } }>(
-    `{ worldData { encounter(id: ${encounterId}) { ${parts.join(" ")} } } }`
+    `{ worldData { encounter(id: ${encounterId}) { ${parts.join(" ")} } } }`,
+    BOARDS_MOST
   );
   const raw = d.worldData.encounter ?? {};
   const page = (k: string) => (raw[k]?.rankings ?? []).map(read);
@@ -235,7 +237,7 @@ const bossLists = cached("boss", async (encounterId: number, cls: string | null)
     healers: page("h").filter((r) => roleOf(r.cls, r.spec) === "healers"),
     tanks: tanks.flatMap((_, i) => page(`t${i}`)),
   };
-}, 12 * 3600);
+}, 24 * 3600);
 
 // Every boss of a raid, unfiltered by region/ruleset (see raidBoard). A
 // boss that can't be had shows empty; null when none can.
@@ -473,7 +475,10 @@ const groupKills = kept(
       `{ reportData { ${codes.map((c, i) => `r${i}: report(code: ${quote(c)}) { ${REPORT_FIELDS} }`).join(" ")} } }`
     );
     return Object.values(reps.reportData ?? {}).flatMap((r) => (r ? killsOf(r) : []));
-  }
+  },
+  // The slot says when to ask again (3 hours here had old raids searched
+  // for eight times a day)
+  8 * 86400
 );
 
 // Kills in reports a Warcraft Logs account uploaded, in a window (ms)
@@ -584,14 +589,16 @@ export async function runWclParses(
   const same = (f: ReportKill, b: (typeof kills)[number]) =>
     ((!!b.id && f.enc === b.id) || nameKey(f.name) === nameKey(b.name)) && Math.abs(f.start - b.start * 1000) < 120_000;
   // The group's reports only when nothing better covers every kill. Asked
-  // again every 15 minutes for the first two days, then once a day.
+  // again every 15 minutes for the first two days, then once a day, and
+  // once a week after that.
   if (!kills.every((b) => candidates.some((f) => same(f, b)))) {
     const who = [...(run.data.group ?? [])]
       .filter((p) => /^[^\s,|]+ [^,|]+$/.test(p.name ?? ""))
       .sort((a, b) => b.damage + b.healing - (a.damage + a.healing))
       .slice(0, 5)
       .map((p) => `${p.name}|${/-pve-/i.test(p.rawName ?? "") ? "pve" : "pvp"}`);
-    const every = Date.now() - to < 48 * hour ? hour / 4 : 24 * hour;
+    const age = Date.now() - to;
+    const every = age < 48 * hour ? hour / 4 : age < 7 * 24 * hour ? 24 * hour : 7 * 24 * hour;
     if (who.length > 1) candidates.push(...((await ask(groupKills(who.join(","), from, to, Math.floor(Date.now() / every)))) ?? []));
   }
 

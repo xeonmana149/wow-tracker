@@ -1,4 +1,4 @@
-import { checkRest, keptCache, noteAnswer } from "./wclLast";
+import { checkRest, keptCache, noteAnswer, noteSpent, withSpent } from "./wclLast";
 
 // Server only (reads WCL_CLIENT_ID / WCL_CLIENT_SECRET). Raid rankings from
 // Warcraft Logs Forever (2026-12-03, "I want to use this one for all the
@@ -74,7 +74,7 @@ async function gql<T>(query: string): Promise<T> {
   const res = await fetch(API, {
     method: "POST",
     headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query: withSpent(query) }),
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
@@ -82,6 +82,7 @@ async function gql<T>(query: string): Promise<T> {
   if (!res.ok) throw new Error(`Warcraft Logs: HTTP ${res.status}`);
   const j = (await res.json()) as { data?: T; errors?: { message: string }[] };
   noteAnswer(res.status, j.errors);
+  noteSpent(j.data);
   const fatal = (j.errors ?? []).find((e) => /points|rate|throttl|auth/i.test(e.message));
   if (fatal || !j.data) throw new Error(`Warcraft Logs: ${fatal?.message ?? j.errors?.[0]?.message ?? "no data"}`);
   return j.data;
