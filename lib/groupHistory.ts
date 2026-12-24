@@ -4,15 +4,15 @@
 // so is gold.
 
 import "server-only";
-import { changeStamp } from "./changeStamp";
+import { stamps } from "./changeStamp";
 import { bossKills, competitionData, competitions, weekList, type Char } from "./competitions";
+import { lastAnswer } from "./lastAnswer";
 import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
 import { summarizeBosses } from "./runBosses";
 import { clearsByPlace } from "./runRecords";
 import type { ReviewRun } from "./runReview";
 import { formatDuration, isRaid } from "./runs";
-import { stableCache } from "./stableCache";
 import { supabase } from "./supabase";
 import { weekMvp } from "./weeklyRecap";
 import type { FameEntry, GroupHistory, HistoryEvent, HistoryKind, SharedMilestone } from "./groupHistoryTypes";
@@ -232,41 +232,12 @@ async function build(): Promise<{ history: GroupHistory; whole: boolean }> {
   return { whole, history: { players: d.players, events, fame, milestones, mvps, since: runs[0] ? at(runs[0]) : null } };
 }
 
-// Kept until something changes (lib/changeStamp) or a new week starts, for
-// every server copy, and renewed in the background now and then
-const saved = stableCache(
-  "group-history-1",
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async (stamp: string, week: string) => {
-    const got = await build();
-    if (!got.whole) throw new Partial(got.history); // not saved
-    return got.history;
-  },
-  30 * 60
-);
-class Partial extends Error {
-  constructor(readonly history: GroupHistory) {
-    super("some of the history couldn't be read");
-  }
-}
+// The last one is shown at once, and remade behind the page when something
+// changed (lib/changeStamp) or a new week started
+const saved = lastAnswer("group-history-1", () => build().then((x) => ({ whole: x.whole, v: x.history })), 30 * 60_000);
 
-const KEEP_MS = 10 * 60 * 1000;
-let kept: { at: number; key: string | null; data: Promise<GroupHistory> } | null = null;
 export async function groupHistory(): Promise<GroupHistory> {
-  const stamp = await changeStamp().catch((e) => (console.error("change stamp:", e), null));
-  const week = weekList()[0];
-  const key = stamp && `${stamp}|${week}`;
-  if (kept && kept.key === key && Date.now() - kept.at < KEEP_MS) return kept.data;
-  const data = stamp
-    ? saved(stamp, week).catch((e) => {
-        if (e instanceof Partial) return e.history;
-        throw e;
-      })
-    : build().then((x) => x.history);
-  const entry = { at: Date.now(), key, data };
-  kept = entry;
-  data.catch(() => {
-    if (kept === entry) kept = null;
-  });
-  return data;
+  const s = await stamps().catch((e) => (console.error("change stamp:", e), null));
+  if (!s) return (await build()).history;
+  return (await saved(`${s.all}|${weekList()[0]}`, s.shown)).v;
 }

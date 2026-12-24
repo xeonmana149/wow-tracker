@@ -9,9 +9,13 @@ import { runsSignature } from "./runCache";
 import { supabase } from "./supabase";
 
 const CHECK_EVERY = 30_000;
-let last: { at: number; stamp: Promise<string> } | null = null;
+type Stamps = { all: string; shown: string };
+let last: { at: number; stamp: Promise<Stamps> } | null = null;
 
-export function changeStamp(): Promise<string> {
+export const changeStamp = async (): Promise<string> => (await stamps()).all;
+
+// shown: changes when who may be shown does, or what they're called
+export function stamps(): Promise<Stamps> {
   if (last && Date.now() - last.at < CHECK_EVERY) return last.stamp;
   const entry = { at: Date.now(), stamp: read() };
   last = entry;
@@ -21,7 +25,8 @@ export function changeStamp(): Promise<string> {
   return entry.stamp;
 }
 
-async function read(): Promise<string> {
+const hash = (x: unknown) => createHash("sha1").update(JSON.stringify(x)).digest("hex");
+async function read(): Promise<Stamps> {
   const [runs, posts, people] = await Promise.all([
     runsSignature(),
     // How many as well: a post can be removed, or added with an earlier date
@@ -33,5 +38,6 @@ async function read(): Promise<string> {
   ]);
   const error = posts.error ?? people.error;
   if (!runs || error) throw new Error(error?.message ?? "the runs couldn't be checked");
-  return createHash("sha1").update(JSON.stringify([runs, posts.count, posts.data, people.data])).digest("hex");
+  const shown = ((people.data ?? []) as unknown as Record<string, unknown>[]).map((c) => [c.id, c.name, c.user_id, c.hidden, c.profiles]);
+  return { all: hash([runs, posts.count, posts.data, people.data]), shown: hash(shown) };
 }

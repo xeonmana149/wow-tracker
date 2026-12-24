@@ -6,7 +6,7 @@
 // logs and not our own").
 import { supabase } from "./supabase";
 import { cachedRuns, runsSignature } from "./runCache";
-import { stableCache } from "./stableCache";
+import { lastAnswer } from "./lastAnswer";
 import { inBatches } from "./inBatches";
 import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
@@ -36,35 +36,22 @@ type BestParses = {
   byName: Map<string, { id: string; name: string; class: string | null }>;
 };
 
-// The last complete answer, until a run is added, renewed in the background.
-// It takes a while to put together, most of all when Warcraft Logs won't
-// answer, so an incomplete one is never saved over it.
-const saved = stableCache(
+// The last answer, until a run is added, renewed behind the page. It takes a
+// while to put together, most of all when Warcraft Logs won't answer.
+const saved = lastAnswer(
   "best-parses-1",
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async (runs: string) => {
+  async () => {
     const got = await findBestParses();
-    if (!got.whole) throw new Partial(got);
-    return { ...got, progress: got.progress.map((p) => ({ ...p, killed: [...p.killed].map(([who, bosses]) => [who, [...bosses]] as const) })), byName: [...got.byName] };
+    return { whole: got.whole, v: { ...got, progress: got.progress.map((p) => ({ ...p, killed: [...p.killed].map(([who, bosses]) => [who, [...bosses]] as const) })), byName: [...got.byName] } };
   },
-  15 * 60
+  15 * 60_000
 );
-class Partial extends Error {
-  constructor(readonly got: BestParses) {
-    super("Warcraft Logs couldn't answer for every raid");
-  }
-}
 
 export async function loadBestParses(): Promise<BestParses> {
   const runs = await runsSignature().catch(() => null);
   if (!runs) return findBestParses();
-  try {
-    const got = await saved(runs);
-    return { ...got, progress: got.progress.map((p) => ({ ...p, killed: new Map(p.killed.map(([who, bosses]) => [who, new Set(bosses)])) })), byName: new Map(got.byName) };
-  } catch (e) {
-    if (e instanceof Partial) return e.got;
-    throw e;
-  }
+  const { whole, v } = await saved(runs, runs);
+  return { ...v, whole, progress: v.progress.map((p) => ({ ...p, killed: new Map(p.killed.map(([who, bosses]) => [who, new Set(bosses)])) })), byName: new Map(v.byName) };
 }
 
 async function findBestParses(): Promise<BestParses> {
