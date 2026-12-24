@@ -6,7 +6,7 @@ export type Answer = { ok: true; data: Mine } | { ok: false; signedOut: boolean;
 
 // One call to /api/requests as the signed-in visitor. Every call answers
 // with the whole list, so the page never shows an old one.
-export async function callRequests(method: "GET" | "POST" | "PATCH" = "GET", body?: unknown): Promise<Answer> {
+export async function callRequests(method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Promise<Answer> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return { ok: false, signedOut: true, error: "Log in first." };

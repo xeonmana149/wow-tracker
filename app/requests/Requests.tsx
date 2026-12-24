@@ -28,7 +28,7 @@ export default function Requests({ recipe }: { recipe: RecipeInfo | null }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
-  async function call(method: "GET" | "POST" | "PATCH", body?: unknown): Promise<boolean> {
+  async function call(method: "GET" | "POST" | "PATCH" | "DELETE", body?: unknown): Promise<boolean> {
     setBusy(true);
     const a = await callRequests(method, body);
     setBusy(false);
@@ -61,12 +61,12 @@ export default function Requests({ recipe }: { recipe: RecipeInfo | null }) {
       {recipe && (sent
         ? <p role="status" className={`mt-4 ${box} text-emerald-300`}>Request sent. It&apos;s in your list below.</p>
         : <Draft r={{ ...recipe, who: recipe.who.filter((w) => w.user !== mine?.me) }} characters={mine?.characters ?? []} ready={!!mine && !busy} send={async (b) => setSent(await call("POST", b))} />)}
-      {!mine ? (!problem && <p className="mt-4 text-gray-400">Loading your requests...</p>) : <RequestList requests={mine.requests} busy={busy} move={(id, action) => call("PATCH", { id, action })} />}
+      {!mine ? (!problem && <p className="mt-4 text-gray-400">Loading your requests...</p>) : <RequestList requests={mine.requests} busy={busy} move={(id, action) => call("PATCH", { id, action })} remove={(id) => call("DELETE", { id })} />}
     </>
   );
 }
 
-export function RequestList({ requests, busy, move }: { requests: RequestView[]; busy: boolean; move: (id: string, action: Action) => void }) {
+export function RequestList({ requests, busy, move, remove }: { requests: RequestView[]; busy: boolean; move: (id: string, action: Action) => void; remove: (id: string) => void }) {
   const live = requests.filter((r) => LIVE.includes(r.status));
   const done = requests.filter((r) => !LIVE.includes(r.status));
   const groups = [
@@ -80,7 +80,7 @@ export function RequestList({ requests, busy, move }: { requests: RequestView[];
         <section key={g.title} className="mt-6">
           <h2 className="text-xl font-bold">{g.title}</h2>
           <div className="mt-2 grid items-start gap-4 lg:grid-cols-2">
-            {g.list.map((r) => <Card key={r.id} r={r} busy={busy} move={move} />)}
+            {g.list.map((r) => <Card key={r.id} r={r} busy={busy} move={move} remove={remove} />)}
           </div>
         </section>
       ))}
@@ -88,7 +88,7 @@ export function RequestList({ requests, busy, move }: { requests: RequestView[];
         <details className={`mt-6 ${box}`}>
           <summary className="cursor-pointer font-bold">Finished ({done.length})</summary>
           <div className="mt-3 grid items-start gap-4 lg:grid-cols-2">
-            {done.map((r) => <Card key={r.id} r={r} busy={busy} move={move} />)}
+            {done.map((r) => <Card key={r.id} r={r} busy={busy} move={move} remove={remove} />)}
           </div>
         </details>
       )}
@@ -118,7 +118,8 @@ const Mats = ({ list }: { list: Material[] }) => (
   </ul>
 );
 
-function Card({ r, busy, move }: { r: RequestView; busy: boolean; move: (id: string, action: Action) => void }) {
+function Card({ r, busy, move, remove }: { r: RequestView; busy: boolean; move: (id: string, action: Action) => void; remove: (id: string) => void }) {
+  const [sure, setSure] = useState(false);
   const them = r.side === "requester" ? r.crafter : r.requester;
   const who = (p: { name: string; character: string | null }) => (p.character ? `${p.name} (${p.character})` : p.name);
   const by = (side: Side) => r.materials.filter((x) => x.by === side);
@@ -149,6 +150,13 @@ function Card({ r, busy, move }: { r: RequestView; busy: boolean; move: (id: str
             {ACTION[a]}
           </button>
         ))}
+        {r.removable && (sure ? (
+          <>
+            <span className="text-sm">{r.crafter ? "Remove it for both of you?" : "Remove it for good?"}</span>
+            <button type="button" disabled={busy} onClick={() => remove(r.id)} className="tab-btn tab-btn-active disabled:opacity-50">Yes, remove</button>
+            <button type="button" onClick={() => setSure(false)} className="tab-btn">Keep it</button>
+          </>
+        ) : <button type="button" disabled={busy} onClick={() => setSure(true)} className="tab-btn disabled:opacity-50">Remove</button>)}
         <span className="ml-auto text-xs text-gray-500">
           <LocalTime iso={r.updated} opts={{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
         </span>

@@ -31,6 +31,10 @@ export function next(action: Action, side: Side, status: Status, named: boolean)
 export const actionsFor = (side: Side, status: Status, named: boolean): Action[] =>
   (Object.keys(RULES) as Action[]).filter((a) => next(a, side, status, named) !== null);
 
+// Who may delete one for good. A declined one stays until the person who
+// asked has seen it, and a delivered one counts in the Competitions.
+export const canRemove = (side: Side, status: Status): boolean => status === "cancelled" || (status === "declined" && side === "requester");
+
 // Whether it's this side's turn to do something
 export const isWaitingOn = (side: Side, status: Status): boolean =>
   side === "crafter" ? status === "open" || status === "ready" : status === "accepted";

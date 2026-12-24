@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAction } from "../../../lib/craftRequestRules";
-import { createRequest, listRequests, moveRequest, NotSetUp, Refused } from "../../../lib/craftRequests";
+import { createRequest, listRequests, moveRequest, NotSetUp, Refused, removeRequest } from "../../../lib/craftRequests";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 
 // Crafting requests (lib/craftRequests.ts). All of it needs the visitor's
@@ -8,6 +8,7 @@ import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 //   GET                    the ones they're part of, or could take on
 //   POST  { recipe, crafter, times, brings, tip, note, character }
 //   PATCH { id, action }   accept, decline, ready, deliver, cancel
+//   DELETE { id }          a cancelled or declined one, for good
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const say = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -33,6 +34,11 @@ async function answer(req: NextRequest, act: (user: string, body: Record<string,
 
 export const GET = (req: NextRequest) => answer(req, async () => {});
 export const POST = (req: NextRequest) => answer(req, createRequest);
+export const DELETE = (req: NextRequest) =>
+  answer(req, async (user, b) => {
+    if (typeof b.id !== "string" || !UUID.test(b.id)) throw new Refused("Invalid request.");
+    await removeRequest(user, b.id);
+  });
 export const PATCH = (req: NextRequest) =>
   answer(req, async (user, b) => {
     if (typeof b.id !== "string" || !UUID.test(b.id) || !isAction(b.action)) throw new Refused("Invalid request.");

@@ -4,7 +4,7 @@
 // they made, were asked for, or could take on.
 
 import "server-only";
-import { actionsFor, cleanDraft, isWaitingOn, LIVE, next, type Action, type Side, type Status } from "./craftRequestRules";
+import { actionsFor, canRemove, cleanDraft, isWaitingOn, LIVE, next, type Action, type Side, type Status } from "./craftRequestRules";
 import { bindsWhenMade } from "./goals";
 import { costToBuy, crafterKey, crafters, getMarket, itemBasics, recipeById, searchRecipes, type Market, type Recipe } from "./marketView";
 import { supabaseAdmin } from "./supabaseAdmin";
@@ -29,6 +29,7 @@ export type RequestView = {
   status: Status;
   waiting: boolean;
   actions: Action[];
+  removable: boolean;
   recipe: Omit<RecipeInfo, "who" | "bop" | "cost">;
   times: number;
   // Everything for all of them, at today's listings, by who brings it
@@ -153,6 +154,7 @@ export async function listRequests(user: string): Promise<{ me: string; requests
       status: row.status,
       waiting: isWaitingOn(side, row.status),
       actions: actionsFor(side, row.status, !!row.crafter_id),
+      removable: canRemove(side, row.status),
       recipe: describe(r, m),
       times: row.times,
       materials: all,
@@ -224,6 +226,17 @@ export async function moveRequest(user: string, id: string, action: Action): Pro
   const { data: moved, error: moveError } = await q.select("id");
   check(moveError);
   if (!moved?.length) throw new Refused("Somebody just changed that request. Refresh to see it.");
+}
+
+// Deletes a cancelled or declined request, for both of them
+export async function removeRequest(user: string, id: string): Promise<void> {
+  const { data, error } = await supabaseAdmin.from(TABLE).select("requester_id, crafter_id, status").eq("id", id).maybeSingle();
+  check(error);
+  const side: Side | null = data?.requester_id === user ? "requester" : data?.crafter_id === user ? "crafter" : null;
+  if (!data || !side) throw new Refused("That request isn't there any more.");
+  if (!canRemove(side, data.status as Status)) throw new Refused("Only cancelled or declined requests can be removed.");
+  const { error: gone } = await supabaseAdmin.from(TABLE).delete().eq("id", id).eq("status", data.status);
+  check(gone);
 }
 
 // Requests delivered since a moment, for the weekly Competitions
