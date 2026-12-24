@@ -150,7 +150,7 @@ export default async function AuctionItemPage({ params, searchParams }: { params
       <div className="flex flex-wrap items-center gap-3">
         <ItemIcon src={r.icon} size={48} />
         <div className="min-w-0">
-          <h2 className="text-xl font-bold" style={{ color: r.color }}>
+          <h2 data-page-name className="text-xl font-bold" style={{ color: r.color }}>
             {r.name}
           </h2>
           <div className="text-xs text-gray-500">
@@ -177,7 +177,9 @@ export default async function AuctionItemPage({ params, searchParams }: { params
 
       {verdict && <Panel className="text-sm text-gray-200">{verdict}</Panel>}
 
-      <AlertPanel item={id} house={m.house} cheapest={r.min} />
+      <div id="alert" className="scroll-mt-4">
+        <AlertPanel item={id} house={m.house} cheapest={r.min} />
+      </div>
 
       <Panel>
         {points.length >= 2 ? (

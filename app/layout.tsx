@@ -8,6 +8,8 @@ import SiteSidebar from "./SiteSidebar";
 import LaunchCountdown from "./LaunchCountdown";
 import ActivitySidebar from "./ActivitySidebar";
 import OffCompact from "./OffCompact";
+import ItemMenu from "./ItemMenu";
+import Visits from "./Visits";
 
 const heading = Cinzel({
   subsets: ["latin"],
@@ -68,6 +70,8 @@ export default function RootLayout({
             tab, and it's `fixed` positioned so it never affects the width
             or centering of the content above. */}
         <OffCompact><ActivitySidebar /></OffCompact>
+        <ItemMenu />
+        <Visits />
       </body>
     </html>
   );

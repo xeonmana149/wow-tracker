@@ -54,6 +54,20 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
     ...sets.map((s) => ({ key: `s-${s.id}`, label: `${s.name} set (${s.source})`, picks: s.slots.map((x) => ({ slot: x.slot, id: x.pick.id })) })),
   ].filter((l) => l.picks.length);
 
+  // ?try=<item>&slot=<slot>: what they're wearing with one item swapped in
+  // (the right-click menu on items)
+  const trying = Number(one(sp.try));
+  const trySlot = one(sp.slot);
+  if (Number.isInteger(trying) && trying > 0 && (GEAR_SLOTS as readonly string[]).includes(trySlot)) {
+    const t = (await foreverGear([trying])).get(trying);
+    if (t)
+      lists.push({
+        key: "try",
+        label: `Wearing now, with ${t.name}`,
+        picks: [{ slot: trySlot, id: trying }, ...(lists.find((l) => l.key === "worn")?.picks ?? []).filter((p) => p.slot !== trySlot && !(t.twoHand && p.slot === "Off Hand"))],
+      });
+  }
+
   const first = (keys: string[], not?: string) => [...keys, ...lists.map((l) => l.key)].find((k) => k !== not && lists.some((l) => l.key === k));
   const a = first([one(sp.a), "worn", "prebis"]);
   const b = first([one(sp.b), "prebis", `s-${suggestedSetId(sets, c.main_spec, points)}`], a);

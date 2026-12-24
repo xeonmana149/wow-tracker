@@ -15,6 +15,7 @@ import {
   renderTooltipLine,
 } from "../../lib/tooltip";
 import { iconUrlForFileId, wowIconUrl } from "../../lib/icons";
+import { readWho, rememberWho } from "../../lib/whoCookie";
 import { supabase } from "../../lib/supabase";
 import { addToPreBis, addToWishlist } from "../../lib/itemLists";
 import { findCraftedBy, formatKnownByLines, type CraftedByInfo, type CraftReagent } from "../../lib/craftedBy";
@@ -503,6 +504,7 @@ function ItemRow({
           ? "border-amber-500/70 bg-amber-500/10"
           : "border-neutral-700 bg-black/30 hover:border-neutral-500 hover:bg-black/50"
       }`}
+      data-item-id={item.id}
       onMouseMove={handleMove}
       onMouseLeave={() => setHoverPos(null)}
       onClick={() => onSelect(item)}
@@ -814,6 +816,9 @@ export default function ItemSearch() {
         .eq("user_id", userData.user.id)
         .order("level", { ascending: false });
       if (cancelled || error || !data) return;
+      // Starts on the character picked on the dashboard
+      const chosen = readWho();
+      if (data.some((c) => c.id === chosen)) setSelectedCharacterId(chosen!);
       setCharacters(
         data.map((c: any) => ({
           id: c.id,
@@ -1007,7 +1012,10 @@ export default function ItemSearch() {
             <select
               id="compare-character"
               value={selectedCharacterId}
-              onChange={(e) => setSelectedCharacterId(e.target.value)}
+              onChange={(e) => {
+                setSelectedCharacterId(e.target.value);
+                if (e.target.value) rememberWho(e.target.value);
+              }}
               className="rounded border border-neutral-700 bg-neutral-900 px-2 py-2 text-sm text-white"
               title="Compare requirements against, and add items to their Wishlist/Pre-BiS"
             >

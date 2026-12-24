@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { iconUrlForFileId, wowIconUrl } from "../lib/icons";
 import { avatarIconSrc, findAvatarIconOption } from "../lib/profileCustomization";
 import { SEARCH_PAGES } from "./navLinks";
+import { forgetRecent, noteSearch, searches, viewed } from "./navStore";
 
 // The search box in the top bar: pages, characters, accounts, dungeons,
 // bosses, recipes and items in one list (/api/search). The arrow keys move
-// through it and Enter opens the picked one; with nothing picked, Enter
-// searches the Items page.
+// through it and Enter opens the picked one, which starts as the top one.
+// Ctrl+K opens it over the page from anywhere. Before anything is typed it
+// lists what was opened and searched for lately.
 
 type Place = { kind: string; name: string; sub: string | null; href: string };
 type Found = {
@@ -20,7 +22,7 @@ type Found = {
   bosses: Place[];
   recipes: Place[];
 };
-type Row = { key: string; group: string; href: string; label: string; sub?: string | null; color?: string; icon?: ReactNode };
+type Row = { key: string; group: string; href: string; label: string; sub?: string | null; color?: string; icon?: ReactNode; fill?: string };
 
 function img(src: string) {
   // eslint-disable-next-line @next/next/no-img-element
@@ -53,11 +55,19 @@ function rowsFor(query: string, found: Found | null): Row[] {
   return rows;
 }
 
+const itemsFor = (q: string) => `/items?q=${encodeURIComponent(q)}`;
+
 export default function SearchBox() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState(-1);
+  const [at, setAt] = useState(-1); // -1: nothing picked by hand
+  const [over, setOver] = useState(false); // opened with Ctrl+K, over the page
+  const input = useRef<HTMLInputElement>(null);
+  const cameFrom = useRef<Element | null>(null);
+  const waiting = useRef(false); // Enter was pressed before the answer came
+  const recent = viewed.use();
+  const asked = searches.use();
   const [result, setResult] = useState<{ q: string; found: Found | null } | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,7 +80,9 @@ export default function SearchBox() {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, { signal: stop.signal });
         const found = res.ok ? ((await res.json()) as Found) : null;
-        if (!stop.signal.aborted) setResult({ q: trimmed, found });
+        if (stop.signal.aborted) return;
+        setResult({ q: trimmed, found });
+        if (waiting.current) open1(rowsFor(trimmed, found)[0]?.href ?? itemsFor(trimmed));
       } catch {
         if (!stop.signal.aborted) setResult({ q: trimmed, found: null });
       }
@@ -79,11 +91,29 @@ export default function SearchBox() {
       clearTimeout(wait);
       stop.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open1 only uses setters and the router
   }, [trimmed]);
 
   useEffect(() => {
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      if (document.activeElement !== input.current) cameFrom.current = document.activeElement;
+      setOver(true);
+      setOpen(true);
+      input.current?.focus({ preventScroll: true });
+      input.current?.select();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+
+  useEffect(() => {
     const away = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setOver(false);
+      }
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
@@ -91,46 +121,73 @@ export default function SearchBox() {
 
   const searching = trimmed.length >= 2 && result?.q !== trimmed;
   const failed = !searching && result?.q === trimmed && !result.found;
-  const rows = rowsFor(query, searching ? null : (result?.found ?? null));
-  const show = open && trimmed.length >= 2;
+  const typed = trimmed.length >= 2;
+  const rows: Row[] = typed
+    ? rowsFor(query, searching ? null : (result?.found ?? null))
+    : trimmed
+      ? []
+      : [
+          ...recent.slice(0, 6).map((v) => ({ key: v.href, group: "Recently viewed", href: v.href, label: v.label, sub: v.kind })),
+          ...asked.map((s) => ({ key: `s:${s}`, group: "Recent searches", href: "", label: s, fill: s })),
+        ];
+  const show = open && (typed || rows.length > 0);
+  // The top result is what Enter opens until another is picked
+  const picked = at >= 0 && at < rows.length ? at : typed && rows.length && !searching ? 0 : -1;
 
-  function go(href: string) {
+  function open1(href: string) {
+    waiting.current = false;
+    noteSearch(trimmed);
     setOpen(false);
+    setOver(false);
     setQuery("");
     setAt(-1);
+    input.current?.blur();
     router.push(href);
+  }
+  function choose(r: Row) {
+    if (r.fill == null) return open1(r.href);
+    setQuery(r.fill);
+    setAt(-1);
+    input.current?.focus({ preventScroll: true });
   }
 
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") {
       setOpen(false);
+      if (over) {
+        setOver(false);
+        input.current?.blur();
+        if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus({ preventScroll: true });
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (show && rows[at]) go(rows[at].href);
-      else {
-        setOpen(false);
-        router.push(trimmed ? `/items?q=${encodeURIComponent(trimmed)}` : "/items");
-      }
+      if (show && rows[picked]) choose(rows[picked]);
+      else if (searching) waiting.current = true;
+      else if (trimmed) open1(itemsFor(trimmed));
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length) {
       e.preventDefault();
       setOpen(true);
-      const next = e.key === "ArrowDown" ? (at + 1) % rows.length : at <= 0 ? rows.length - 1 : at - 1;
+      const next = e.key === "ArrowDown" ? (picked + 1) % rows.length : picked <= 0 ? rows.length - 1 : picked - 1;
       setAt(next);
       document.getElementById(`site-search-${next}`)?.scrollIntoView({ block: "nearest" });
     }
   }
 
   return (
-    <div ref={boxRef} className="nav-search-box relative">
+    <div className="nav-search-box">
+    {over && <div className="nav-search-shade" aria-hidden="true" />}
+    <div ref={boxRef} className={over ? "nav-search-over" : "relative"}>
       <div className="nav-search">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="M21 21l-4.3-4.3" />
         </svg>
         <input
+          ref={input}
           type="search"
           value={query}
           onChange={(e) => {
+            waiting.current = false;
             setQuery(e.target.value);
             setAt(-1);
             setOpen(true);
@@ -143,13 +200,15 @@ export default function SearchBox() {
           aria-label="Search the site"
           aria-expanded={show}
           aria-controls="site-search-list"
-          aria-activedescendant={show && rows[at] ? `site-search-${at}` : undefined}
+          aria-activedescendant={show && rows[picked] ? `site-search-${picked}` : undefined}
+          aria-keyshortcuts="Control+K"
           autoComplete="off"
         />
+        <kbd className="nav-search-key">Ctrl K</kbd>
       </div>
 
       {show && (
-        <div className="absolute left-0 top-full z-40 mt-1 max-h-[60vh] w-full overflow-y-auto rounded-md border border-neutral-700 bg-neutral-900 shadow-xl sm:w-[380px]">
+        <div className="absolute left-0 top-full z-40 mt-1 max-h-[60vh] w-full overflow-y-auto rounded-md border border-neutral-700 bg-neutral-900 shadow-xl sm:min-w-[380px]">
           <div id="site-search-list" role="listbox" aria-label="Search results">
             {rows.map((r, i) => (
               <div key={r.key} role="presentation">
@@ -162,11 +221,11 @@ export default function SearchBox() {
                   id={`site-search-${i}`}
                   type="button"
                   role="option"
-                  aria-selected={i === at}
+                  aria-selected={i === picked}
                   tabIndex={-1}
-                  onMouseMove={() => at !== i && setAt(i)}
-                  onClick={() => go(r.href)}
-                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-white ${i === at ? "bg-neutral-800" : ""}`}
+                  onMouseMove={() => picked !== i && setAt(i)}
+                  onClick={() => choose(r)}
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-white ${i === picked ? "bg-neutral-800" : ""}`}
                 >
                   {r.icon != null && (
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded border border-neutral-600 bg-neutral-800 text-xs">{r.icon}</span>
@@ -180,18 +239,27 @@ export default function SearchBox() {
             ))}
           </div>
           <p className="px-3 py-2 text-xs text-gray-400 empty:p-0" role="status">
-            {searching ? "Searching..." : failed ? "The search didn't answer. Try again in a moment." : rows.length ? "" : `No matches for “${trimmed}”.`}
+            {!typed ? "" : searching ? "Searching..." : failed ? "The search didn't answer. Try again in a moment." : rows.length ? "" : `No matches for “${trimmed}”.`}
           </p>
           <div className="flex flex-wrap gap-x-4 border-t border-neutral-800 px-3 py-2 text-xs">
-            <button type="button" onClick={() => go(`/items?q=${encodeURIComponent(trimmed)}`)} className="text-amber-400 hover:underline">
-              All items
-            </button>
-            <button type="button" onClick={() => go(`/encyclopedia/search?q=${encodeURIComponent(trimmed)}`)} className="text-amber-400 hover:underline">
-              Quests, NPCs and more
-            </button>
+            {typed ? (
+              <>
+                <button type="button" onClick={() => open1(itemsFor(trimmed))} className="text-amber-400 hover:underline">
+                  All items
+                </button>
+                <button type="button" onClick={() => open1(`/encyclopedia/search?q=${encodeURIComponent(trimmed)}`)} className="text-amber-400 hover:underline">
+                  Quests, NPCs and more
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={forgetRecent} className="text-gray-400 hover:underline">
+                Clear these
+              </button>
+            )}
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

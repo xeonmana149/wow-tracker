@@ -27,6 +27,7 @@ export default function RunReview({
   detail,
   missing,
   failed,
+  start: linked,
 }: {
   kind: Kind;
   runs: Summary[];
@@ -35,12 +36,13 @@ export default function RunReview({
   detail: Detail | null;
   missing: boolean;
   failed: boolean; // the stored runs couldn't be read
+  start: { run: string; part: string | null; boss: number | null; pull: number | null } | null; // what a copied link opens
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false); // the list, on a phone
-  const [tab, setTab] = useState<Tab>(TABS[0]);
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === linked?.part) ?? TABS[0]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   const search = useDeferredValue(query.trim().toLowerCase());
@@ -163,6 +165,7 @@ export default function RunReview({
               key={`${detail.id}|${detail.focus.name}`}
               d={detail}
               parses={parses}
+              start={linked?.run === detail.id && linked.boss ? { boss: linked.boss, index: linked.pull ?? -1 } : null}
               tab={tab}
               setTab={setTab}
               playerUrl={(name) => href({ run: detail.id, player: name })}

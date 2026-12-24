@@ -180,7 +180,8 @@ const anvil = (
   </Icon>
 );
 
-// The menu's pages, also used by the search box. "quick" stays at the top,
+// The menu's pages, also used by the search box. "quick" stays at the top
+// with the pages pinned there (navStore.ts), which leave their own section,
 // "group" sections fold, "footer" stays at the bottom (SiteSidebar.tsx).
 type NavGroup = { section: "quick" | "group" | "footer"; label: string; links: { href: string; label: string; icon: ReactNode }[] };
 export const NAV_GROUPS: NavGroup[] = [
@@ -189,15 +190,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Quick access",
     links: [
       { href: "/", label: "Dashboard", icon: shield },
-      { href: "/runs", label: "Performance", icon: swords },
-      { href: "/auction", label: "Auction House", icon: scales },
-      { href: "/farming", label: "Farming", icon: pick },
     ],
   },
   {
     section: "group",
     label: "Raids & groups",
     links: [
+      { href: "/runs", label: "Performance", icon: swords },
       { href: "/planner", label: "Group Planner", icon: plan },
       { href: "/raids", label: "Raid Prep", icon: checklist },
       { href: "/wishlist", label: "Group Wishlist", icon: chest },
@@ -207,6 +206,8 @@ export const NAV_GROUPS: NavGroup[] = [
     section: "group",
     label: "Gold & crafting",
     links: [
+      { href: "/auction", label: "Auction House", icon: scales },
+      { href: "/farming", label: "Farming", icon: pick },
       { href: "/goals", label: "Gold Goals", icon: coins },
       { href: "/plans", label: "Plans", icon: checklist },
       { href: "/requests", label: "Crafting Requests", icon: anvil },
@@ -241,6 +242,18 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+// A pinned page's icon: its own, its section's, or a star
+const star = (
+  <Icon>
+    <path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7l5.6-.7z" />
+  </Icon>
+);
+export function iconFor(href: string): ReactNode {
+  if (href.startsWith("/character/")) return people;
+  const all = NAV_GROUPS.flatMap((g) => g.links).filter((l) => l.href !== "/" && (href === l.href || href.startsWith(`${l.href}/`)));
+  return all.sort((a, b) => b.href.length - a.href.length)[0]?.icon ?? star;
+}
 
 // The five a phone keeps within thumb reach (SiteSidebar.tsx); More opens the rest.
 export const PHONE_LINKS = [

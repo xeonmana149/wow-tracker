@@ -29,6 +29,8 @@
 .wr-link, .wr-text { color: var(--gold); font-size: 0.85rem; }
 .wr-link:hover, .wr-text:hover:not(:disabled) { text-decoration: underline; }
 .wr-text { margin-left: 0.4rem; }
+.wr-copy { margin-left: 0; padding: 0.3rem 0; }
+.wr-share { border-top: 1px solid var(--line); padding: 0.4rem 1.1rem; text-align: right; }
 
 .wr-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); align-items: start; gap: 1rem; margin-top: 1rem; }
 .wr-main { min-width: 0; transition: opacity 0.15s; }

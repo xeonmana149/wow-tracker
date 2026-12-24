@@ -84,9 +84,19 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 
+function CopyLink({ url, text }: { url: string; text: string }) {
+  const [said, setSaid] = useState<string | null>(null);
+  return (
+    <button type="button" className="wr-text wr-copy" onClick={() => navigator.clipboard.writeText(location.origin + url).then(() => setSaid("Copied"), () => setSaid("Couldn't copy"))}>
+      <span aria-live="polite">{said ?? text}</span>
+    </button>
+  );
+}
+
 export default function Report({
   d,
   parses,
+  start,
   tab,
   setTab,
   playerUrl,
@@ -95,6 +105,7 @@ export default function Report({
   go,
 }: {
   d: Detail;
+  start: { boss: number; index: number } | null; // the fight a copied link opens
   parses: ParseState;
   tab: Tab;
   setTab: (t: Tab) => void;
@@ -104,7 +115,7 @@ export default function Report({
   go: (url: string) => void;
 }) {
   // A pull the review pointed at, for the boss list to open
-  const [jump, setJump] = useState<{ boss: number; index: number; n: number } | null>(null);
+  const [jump, setJump] = useState<{ boss: number; index: number; n: number } | null>(start && { ...start, n: 1 });
   const me = d.focus;
   const unit = d.metric.toUpperCase();
   const rate = me[d.metric];
@@ -239,7 +250,7 @@ export default function Report({
       </div>
 
       {tab === "Bosses" ? (
-        <Bosses key={jump?.n ?? 0} jump={jump} d={d} parses={parses} runUrl={runUrl} follow={follow} />
+        <Bosses key={jump?.n ?? 0} jump={jump} playerUrl={playerUrl} d={d} parses={parses} runUrl={runUrl} follow={follow} />
       ) : tab === "Progress" ? (
         <Progress key={d.id} d={d} runUrl={runUrl} follow={follow} />
       ) : tab === "Meters" ? (
@@ -253,6 +264,9 @@ export default function Report({
       ) : (
         <History d={d} parses={live} runUrl={runUrl} follow={follow} />
       )}
+      <p className="wr-share">
+        <CopyLink key={tab} url={`${playerUrl(me.name)}&part=${tab}`} text={`Copy link to ${me.name}'s ${tab.toLowerCase()}`} />
+      </p>
     </article>
   );
 }
@@ -294,7 +308,7 @@ function WclBar({ d, parses }: { d: Detail; parses: ParseState }) {
   );
 }
 
-function Bosses({ d, parses, runUrl, follow, jump }: { jump: { boss: number; index: number } | null; d: Detail; parses: ParseState; runUrl: (id: string) => string; follow: Follow }) {
+function Bosses({ d, parses, runUrl, playerUrl, follow, jump }: { playerUrl: (name: string) => string; jump: { boss: number; index: number } | null; d: Detail; parses: ParseState; runUrl: (id: string) => string; follow: Follow }) {
   const target = jump ? d.bosses.find((b) => b.id === jump.boss) : null;
   const [open, setOpen] = useState<string | null>(target ? `${target.id}-${target.name}` : null);
   const [show, setShow] = useState<"all" | "wipes">("all");
@@ -367,7 +381,7 @@ function Bosses({ d, parses, runUrl, follow, jump }: { jump: { boss: number; ind
                     <span>{b.killed && b.last && a?.rate != null ? <Delta now={a.rate} was={b.last.value} /> : <span className="wr-dash">–</span>}</span>
                   )}
                 </button>
-                {on ? <BossDetail pull={jump?.boss === b.id ? jump.index : null} d={d} b={b} live={live} history={history} runUrl={runUrl} follow={follow} /> : null}
+                {on ? <BossDetail pull={jump?.boss === b.id && b.attempts.some((x) => x.index === jump.index) ? jump.index : null} url={playerUrl(d.focus.name)} d={d} b={b} live={live} history={history} runUrl={runUrl} follow={follow} /> : null}
               </div>
             );
           })}
@@ -399,8 +413,10 @@ function BossDetail({
   runUrl,
   follow,
   pull,
+  url,
 }: {
   pull: number | null;
+  url: string; // this run and player
   d: Detail;
   b: Boss;
   live: Parses | null;
@@ -443,6 +459,7 @@ function BossDetail({
         </div>
       </div>
       {b.attempts.length > 1 ? <Pulls list={b.attempts} index={a.index} setIndex={setIndex} /> : null}
+      <CopyLink key={a.index} url={`${url}&boss=${b.id}&pull=${a.index}`} text="Copy link to this fight" />
 
       <dl className="wr-facts">
         {p ? <RankFacts p={p} unit={unit} /> : null}
