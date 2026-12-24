@@ -10,7 +10,7 @@ import { toPurse } from "./currencies";
 import { encyclopedia } from "./encyclopedia";
 import type { CraftInfo, Goal, GoalAction, GoalPlace, Person, PlaceStats, PlannerData } from "./goalTypes";
 import { wingCleared, wingName } from "./instanceWings";
-import { itemSourcesForever } from "./itemSources";
+import { isWorldDrop, itemSourcesForever, longShot } from "./itemSources";
 import { houseName, marketHouses } from "./marketCollector";
 import { costToBuy, crafters, craftLine, craftProfits, getMarket, itemBasics, recipesMaking, suspiciousPrice, type Market } from "./marketView";
 import { MAX_LEVEL } from "./progress";
@@ -70,8 +70,9 @@ async function whereFrom(itemId: number, faction: string | null): Promise<Pick<G
   const v = mine.find((s) => s.kind === "vendor" && (s.copper || s.tokens));
   const vendor = v ? { name: v.name, zone: v.zone, copper: v.copper ?? null, tokens: v.tokens ?? null } : null;
   let best: GoalPlace | null = null;
+  const world = mine.some(isWorldDrop);
   for (const s of mine) {
-    if (s.kind !== "drop") continue;
+    if (s.kind !== "drop" || s.later || (world && longShot(s))) continue;
     const at = bosses.get(bare(s.name));
     if (!at) continue;
     if (!best || (s.chance ?? 0) > (best.chance ?? 0))

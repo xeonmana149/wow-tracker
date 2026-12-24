@@ -725,7 +725,7 @@ function forFaction(sources: PrebisSource[], faction: string | null) {
 }
 
 function chanceText(c: number) {
-  return `${c >= 10 ? Math.round(c) : c >= 1 ? +c.toFixed(1) : +c.toFixed(2)}%`;
+  return `${c >= 10 ? Math.round(c) : c >= 1 ? +c.toFixed(1) : c < 0.01 ? "under 0.01" : +c.toFixed(2)}%`;
 }
 
 const KIND_LABEL: Record<PrebisSource["kind"], string> = {
@@ -758,7 +758,7 @@ function sourceSummary(info: PrebisInfo, faction: string | null) {
 function SourceText({ s, onClick }: { s: PrebisSource; onClick: (e: React.MouseEvent) => void }) {
   return (
     <>
-      <span className="text-gray-500">{KIND_LABEL[s.kind]} </span>
+      {s.name !== "World drop" && <span className="text-gray-500">{KIND_LABEL[s.kind]} </span>}
       {s.url ? (
         <a href={s.url} target="_blank" rel="noreferrer" onClick={onClick} className="text-gray-200 hover:underline">
           {s.name}
@@ -767,7 +767,9 @@ function SourceText({ s, onClick }: { s: PrebisSource; onClick: (e: React.MouseE
         <span className="text-gray-200">{s.name}</span>
       )}
       {s.zone ? <span> · {s.zone}</span> : null}
-      {s.chance != null ? (
+      {s.later ? (
+        <span className="text-amber-200"> · not out yet</span>
+      ) : s.chance != null && s.name !== "World drop" ? (
         <span className="text-amber-200"> · <Chance text={chanceText(s.chance)} forever={s.forever} /></span>
       ) : null}
     </>

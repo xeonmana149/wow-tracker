@@ -78,6 +78,8 @@ export type PrebisSource = {
   faction: "Alliance" | "Horde" | null;
   // The drop chance is Wowhead's for Forever (else Classic's loot tables)
   forever?: boolean;
+  // Classic has it, but Forever hasn't opened that raid or event yet
+  later?: true;
   // What a vendor asks: copper, currencies, or both
   copper?: number;
   tokens?: Price[];

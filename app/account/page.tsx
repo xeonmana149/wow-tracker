@@ -243,7 +243,7 @@ export default function AccountOverviewPage() {
       // in.
       onEditShowcase={openEditProfile}
       headerActions={
-        <>
+        <div className="flex flex-wrap gap-2">
           <button type="button" onClick={openEditProfile} className="rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold">
             Edit Profile
           </button>
@@ -257,7 +257,7 @@ export default function AccountOverviewPage() {
               What others see
             </Link>
           )}
-        </>
+        </div>
       }
       belowHeader={
         editingProfile && (

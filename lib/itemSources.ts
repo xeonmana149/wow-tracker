@@ -68,13 +68,42 @@ export async function currencyShop(): Promise<Map<string, { id: number; v: ItemS
   return out;
 }
 
+// Classic's tables include raids and events Forever hasn't opened (2026-12-24:
+// Destiny was put down to an Ahn'Qiraj war boss instead of a world drop).
+// Take a raid out of here when it opens (lib/roadmap.ts has the dates).
+const CLOSED = /Molten Core|Blackwing Lair|Zul'Gurub|Ahn'Qiraj|Naxxramas/;
+// Those the tables give no raid for
+const CLOSED_NPCS = new Set([
+  11502, 11583, 14515, 15517, 15989, // Ragnaros, Nefarian, Arlokk, Ouro, Sapphiron
+  15082, 15083, 15084, 15085, // Zul'Gurub's Edge of Madness
+  15740, 15741, 15742, 15807, 15810, 15811, 15812, 15813, 15818, // the Ahn'Qiraj war
+  14693, 14697, 16143, 16379, 16380, 16783, 16784, 16785, // the Scourge invasion and Naxxramas
+]);
+// "Fel Iron Chest" and the like are from the expansion after Classic
+const CLOSED_THINGS = /Ahn'Qiraj War Effort|Fel Iron|Adamantite|Khorium/;
+const closed = (s: ItemSource) =>
+  CLOSED.test(s.zone) || (s.kind === "drop" && CLOSED_NPCS.has(s.id)) || ((s.kind === "object" || s.kind === "container") && CLOSED_THINGS.test(s.name));
+
+export const isWorldDrop = (s: ItemSource) => s.kind === "drop" && s.name === "World drop";
+const WORTH_FARMING = 5; // percent
+// A drop too rare to go after when the item also drops all over the world
+export const longShot = (s: ItemSource) => (s.kind === "drop" || s.kind === "object" || s.kind === "container") && !isWorldDrop(s) && (s.chance ?? 0) < WORTH_FARMING;
+
+// What's open now, with "World drop" ahead of the long shots
+function arrange(all: ItemSource[]): ItemSource[] {
+  const open = all.filter((s) => !closed(s));
+  if (!open.length) return all.map((s) => ({ ...s, later: true as const }));
+  const world = open.find(isWorldDrop);
+  return world ? [...open.filter((s) => s !== world && !longShot(s)), world, ...open.filter(longShot)] : open;
+}
+
 export function itemSources(id: number): { sources: ItemSource[]; more: number; place: string | null } {
   const raw = data[id];
   const sources = (raw?.s ?? []).map(([k, sid, name, zone, chance, side]) => {
     const kind = KINDS[k] ?? "drop";
     return { kind, id: sid, name, zone, chance, url: PAGE[kind] && sid ? `https://www.wowhead.com/forever/${PAGE[kind]}=${sid}` : null, faction: side === "A" ? ("Alliance" as const) : side === "H" ? ("Horde" as const) : null };
   });
-  return { sources: [...vendorSources(id), ...sources], more: raw ? raw.n - sources.length : 0, place: places[id] ?? null };
+  return { sources: arrange([...vendorSources(id), ...sources]), more: raw ? raw.n - sources.length : 0, place: places[id] ?? null };
 }
 
 const WEEK = 7 * 24 * 3600;
@@ -144,7 +173,7 @@ export async function warmDrops(ids: number[]): Promise<void> {
 export async function itemSourcesForever(id: number) {
   const [plain, drop, sold] = [itemSources(id), await wowheadDrop(id), await vendorsFor(id)];
   const base = { ...plain, sources: [...sold, ...plain.sources.filter((s) => s.kind !== "vendor" || !sold.some((v) => v.id === s.id))] };
-  if (!drop) return base;
+  if (!drop) return { ...base, sources: base.sources.some((s) => s.later) ? base.sources : arrange(base.sources) };
   const same = base.sources.find((s) => s.kind === "drop" && s.name.toLowerCase() === drop.name.toLowerCase());
   const top: ItemSource = {
     kind: "drop",
@@ -156,5 +185,5 @@ export async function itemSourcesForever(id: number) {
     faction: null,
     forever: true,
   };
-  return { ...base, sources: [top, ...base.sources.filter((s) => s !== same)] };
+  return { ...base, sources: arrange([top, ...base.sources.filter((s) => s !== same).map((s) => ({ ...s, later: undefined }))]) };
 }

@@ -173,7 +173,7 @@ export function AccountView({
         className={`account-banner ${bannerClassName(bannerStyle)}`}
         style={bannerImgSrc ? { backgroundImage: `url(${bannerImgSrc})` } : undefined}
       >
-        <div className="profile-banner-content flex items-center gap-4 p-4 md:p-6">
+        <div className="profile-banner-content flex flex-wrap items-center gap-4 sm:flex-nowrap p-4 md:p-6">
           <AccountFrame id={userId}>
           <div className="crest">
             {avatarOption ? (
@@ -184,12 +184,12 @@ export function AccountView({
             )}
           </div>
           </AccountFrame>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <h1><PlayerName id={userId} name={displayName} title /></h1>
             {memberSince && <p className="text-sm text-gray-600">Member since {formatDate(memberSince)}</p>}
             {motto && <p className="mt-1 text-sm italic opacity-90">&ldquo;{motto}&rdquo;</p>}
           </div>
-          {headerActions && <div className="hero-actions">{headerActions}</div>}
+          {headerActions && <div className="hero-actions w-full sm:w-auto">{headerActions}</div>}
         </div>
       </div>
 
