@@ -16,6 +16,7 @@ import LocalTime from "../../LocalTime";
 import WclReportBox from "../../character/[id]/runs/[runId]/WclReportBox";
 import BossPortrait from "../BossPortrait";
 import RoleIcon from "../RoleIcon";
+import Progress from "./Progress";
 import RunCoach from "./RunCoach";
 import type { Attempt, Boss, Detail, KillRank, Loot, Mark, Member, Parses, Scope, Spell } from "./model";
 
@@ -24,7 +25,7 @@ import type { Attempt, Boss, Detail, KillRank, Loot, Mark, Member, Parses, Scope
 // are worked out from the tray app's combat log, and parses are Warcraft
 // Logs' own. Nothing stands in for a parse Warcraft Logs doesn't have.
 
-export const TABS = ["Bosses", "Meters", "Breakdown", "Loot", "Group", "History"] as const;
+export const TABS = ["Bosses", "Progress", "Meters", "Breakdown", "Loot", "Group", "History"] as const;
 export type Tab = (typeof TABS)[number];
 type ParseState = Parses | "loading" | "failed" | null;
 type Follow = (e: MouseEvent, url: string) => void;
@@ -222,6 +223,7 @@ export default function Report({
         d={d}
         runUrl={runUrl}
         follow={follow}
+        openProgress={() => setTab("Progress")}
         openPull={(boss, index) => {
           setTab("Bosses");
           setJump({ boss, index, n: (jump?.n ?? 0) + 1 });
@@ -238,6 +240,8 @@ export default function Report({
 
       {tab === "Bosses" ? (
         <Bosses key={jump?.n ?? 0} jump={jump} d={d} parses={parses} runUrl={runUrl} follow={follow} />
+      ) : tab === "Progress" ? (
+        <Progress key={d.id} d={d} runUrl={runUrl} follow={follow} />
       ) : tab === "Meters" ? (
         <Meters key={d.id} d={d} playerUrl={playerUrl} follow={follow} />
       ) : tab === "Breakdown" ? (

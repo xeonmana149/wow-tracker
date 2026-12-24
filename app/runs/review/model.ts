@@ -124,7 +124,22 @@ export type Coach = {
   since: { runId: string; start: string; rows: CoachChange[]; notes: string[]; gear: string[] } | null;
 };
 
+// The Progress tab (lib/runProgress.ts)
+export type Goal = { kind: "clean" | "rate" | "alive"; boss: string; value: number | null; text: string; why: string };
+export type Progress = {
+  since: { runId: string; start: string } | null; // the run the checked goals come from
+  checks: (Goal & { met: boolean | null; got: string })[]; // null: this run couldn't test it
+  goals: Goal[];
+  // Bosses killed in this run and before it
+  bosses: { name: string; index: number; now: number; seconds: number; usual: number; kills: number; best: Mark & { seconds: number; spells: Spell[] | null } }[];
+  dead: { boss: string; down: number; of: number; lost: number | null }[];
+  kills: number;
+  rezzes: boolean; // whether this run's log kept resurrections
+  form: { runId: string; start: string; index: number; bosses: number; gear: string[] }[]; // oldest first
+};
+
 export type Detail = Summary & {
+  progress: Progress;
   updates: RunUpdate[]; // game updates that touched their class or this place, oldest first
   coach: Coach;
   kind: Kind;

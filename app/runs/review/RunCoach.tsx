@@ -17,14 +17,17 @@ export default function RunCoach({
   runUrl,
   follow,
   openPull,
+  openProgress,
 }: {
   d: Detail;
   runUrl: (id: string) => string;
   follow: (e: MouseEvent, url: string) => void;
   openPull: (boss: number, index: number) => void;
+  openProgress: () => void;
 }) {
   const { focus, good, since } = d.coach;
   const pull = focus?.pull;
+  const done = d.progress.checks.filter((g) => g.met !== null);
   const v = focus?.versus;
   const unit = d.metric.toUpperCase();
   const patched = since ? d.updates.filter((u) => u.date > usDate(since.start) && u.date <= usDate(d.start)) : [];
@@ -47,6 +50,20 @@ export default function RunCoach({
             <p>{d.bosses.length ? "Nothing in the log stands out to fix." : "No boss fights were logged, so there's nothing to review."}</p>
           )}
         </div>
+        {d.progress.goals.length ? (
+          <div>
+            <h3>Goals for next time</h3>
+            <ul>
+              {d.progress.goals.map((g) => (
+                <li key={g.text}>{g.text}</li>
+              ))}
+            </ul>
+            {done.length ? <p>{done.filter((g) => g.met).length} of {done.length} from last time done</p> : null}
+            <button type="button" className="wr-button" onClick={openProgress}>
+              See progress
+            </button>
+          </div>
+        ) : null}
         {good.length ? (
           <div>
             <h3>Went well</h3>

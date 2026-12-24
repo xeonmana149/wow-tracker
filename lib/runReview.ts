@@ -17,6 +17,7 @@ import { otherWings, sourceHere, wholePlace } from "./instanceWings";
 import { itemSources } from "./itemSources";
 import { mergeSessions, ownParts, type AddonSession } from "./runAddon";
 import { coachRun } from "./runCoach";
+import { progressOf } from "./runProgress";
 import { runUpdates } from "./patchNotes";
 import { runStatus, summarizeBosses, timeSplit } from "./runBosses";
 import { cachedRuns } from "./runCache";
@@ -352,9 +353,10 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
   const users = [...new Set(group.flatMap((p) => ours.get(low(p.name))?.user_id ?? []))];
   // Their last run here in the same role, for the review
   const role = roles.get(low(player.name)) ?? roleIn(run, player.name, cls) ?? "dps";
-  const lastHere = here
-    .filter((r) => Date.parse(r.started_at) < start && roleIn(r, player.name, cls) === role)
-    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0] ?? null;
+  const earlier = before
+    .filter((r) => wholePlace(r.instance) === wholePlace(run.instance) && roleIn(r, player.name, cls) === role)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at));
+  const lastHere = earlier.find((r) => r.instance === run.instance) ?? null;
   const [prebisAnswer, wornAnswer, itemAnswer, reportAnswer, gearAnswer] = await Promise.all([
     memberIds.length
       ? supabase.from("character_prebis").select("character_id, item_id, slot, items(name, quality_color, icon, icon_name)").in("character_id", memberIds)
@@ -363,7 +365,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     lootIds.length ? supabase.from("items").select("id, inventory_type").in("id", lootIds) : null,
     raid ? supabase.from("instance_runs").select("wcl_report").in("id", [run.id, ...run.parts, ...run.alsoLoggedBy.map((r) => r.id)]) : null,
     mine && lastHere
-      ? supabase.from("activity_log").select("label").eq("character_id", mine.id).eq("kind", "epic_gear").gt("created_at", lastHere.started_at).lt("created_at", run.started_at).limit(20)
+      ? supabase.from("activity_log").select("label, created_at").eq("character_id", mine.id).eq("kind", "epic_gear").gt("created_at", earlier[earlier.length - 1].started_at).lt("created_at", run.started_at).order("created_at", { ascending: false }).limit(60)
       : null,
   ]);
   const wantedRows = (prebisAnswer?.data ?? []) as unknown as PrebisRow[];
@@ -415,7 +417,24 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     group.map((p) => [p.name, { damage: spells(p.damageSpells, 12), healing: spells(p.healingSpells, 12), taken: spells(p.takenFrom, 12) }])
   );
   const session = loot?.players.find((p) => same(p.name, player.name));
+  const epics = ((gearAnswer?.data ?? []) as { label: string; created_at: string }[]).flatMap((g) => {
+    const item = g.label.split(" equipped ")[1]?.replace(/ \(\w+\)$/, "");
+    return item ? [{ item, at: g.created_at }] : [];
+  });
+  const progress = progressOf({
+    run,
+    before: lastHere,
+    earlier,
+    here: earlier.filter((r) => r.instance === run.instance),
+    also: lists.get(run.instance) ?? null,
+    player: player.name,
+    role,
+    metric,
+    gear: epics,
+    spells,
+  });
   const used = [
+    ...progress.bosses.flatMap((b) => b.best.spells ?? []),
     ...[whole, ...Object.values(scopes)].flatMap((s) => [...(s.damageSpells ?? []), ...(s.healingSpells ?? []), ...(s.takenFrom ?? [])]),
     ...Object.values(meters).flatMap((m) => [...m.damage, ...m.healing, ...m.taken]),
   ];
@@ -450,13 +469,14 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     metric,
     visits,
     loot: lootRows,
-    gear: [...new Set(((gearAnswer?.data ?? []) as { label: string }[]).flatMap((g) => g.label.split(" equipped ")[1]?.replace(/ \(\w+\)$/, "") ?? []))],
+    gear: [...new Set(epics.filter((g) => lastHere && g.at > lastHere.started_at).map((g) => g.item))],
   });
 
   const { label, missing, ...rest } = summary;
   return {
     ...rest,
     coach,
+    progress,
     updates: runUpdates(patches, cls, [...new Set([run.instance, wholePlace(run.instance)])], otherWings(run.instance)),
     kind: raid ? "raids" : "dungeons",
     url: `/character/${run.character_id}/runs/${run.id}`,
