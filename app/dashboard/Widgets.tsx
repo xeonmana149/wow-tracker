@@ -14,6 +14,7 @@ import ActivityAchievementIcon from "../ActivityAchievementIcon";
 import ActivityText, { ItemTooltips } from "../ActivityText";
 import Reactions from "../Reactions";
 import GameIcon from "../GameIcon";
+import { PlayerName } from "../Look";
 import LocalTime from "../LocalTime";
 import NextList, { type NextListItem } from "../NextList";
 import { ago, ItemLink, Money } from "../auction/ui";
@@ -100,7 +101,7 @@ function Posts({ posts, names }: { posts: Post[]; names?: Map<string, string> })
               <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border border-neutral-700 text-amber-200" aria-hidden="true">★</span>
             )}
             <span className="min-w-0 flex-1">
-              {!p.character_id && names?.get(p.user_id) ? <b className="text-amber-200">{names.get(p.user_id)}: </b> : null}
+              {!p.character_id && names?.get(p.user_id) ? <b className="text-amber-200"><PlayerName id={p.user_id} name={names.get(p.user_id)!} />: </b> : null}
               <ActivityText kind={p.kind} text={p.message} items={items} />
               <Reactions post={p.id} kind={p.kind} owner={p.user_id} />
             </span>

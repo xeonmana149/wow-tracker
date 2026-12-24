@@ -5,6 +5,7 @@ import type { Player, WeekResult } from "../../lib/competitionTypes";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import { isWeek } from "../../lib/weeks";
 import GameIcon from "../GameIcon";
+import { PlayerName } from "../Look";
 import { bingoCard, FIRST_CARD } from "../../lib/groupBingo";
 import Bingo from "./Bingo";
 import CopyResults from "./CopyResults";
@@ -26,7 +27,7 @@ function Who({ p, size = 28 }: { p: Player; size?: number }) {
   return (
     <Link href={`/account/${p.id}`} className="inline-flex min-w-0 items-center gap-2 font-semibold hover:underline">
       {p.main && <GameIcon src={characterAvatarUrl(p.main.id)} name={classIcon(p.main.cls)} label={p.main.cls} size={size} round />}
-      <span className="truncate">{p.name}</span>
+      <span className="truncate"><PlayerName id={p.id} name={p.name} /></span>
     </Link>
   );
 }

@@ -11,6 +11,7 @@ import {
   accountBadgeIconSrc,
   type AccountAchievementKind,
 } from "../lib/accountAchievements";
+import { AccountFrame, PlayerName } from "./Look";
 import { avatarIconSrc, bannerImageSrc, findAvatarIconOption, findBannerOption, bannerClassName } from "../lib/profileCustomization";
 import { formatDate, type AccountViewData } from "../lib/accountView";
 import { AccountLootCard } from "./LootCard";
@@ -173,6 +174,7 @@ export function AccountView({
         style={bannerImgSrc ? { backgroundImage: `url(${bannerImgSrc})` } : undefined}
       >
         <div className="profile-banner-content flex items-center gap-4 p-4 md:p-6">
+          <AccountFrame id={userId}>
           <div className="crest">
             {avatarOption ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -181,8 +183,9 @@ export function AccountView({
               <span className="crest-fallback">{displayName.charAt(0).toUpperCase()}</span>
             )}
           </div>
+          </AccountFrame>
           <div className="flex-1">
-            <h1>{displayName}</h1>
+            <h1><PlayerName id={userId} name={displayName} title /></h1>
             {memberSince && <p className="text-sm text-gray-600">Member since {formatDate(memberSince)}</p>}
             {motto && <p className="mt-1 text-sm italic opacity-90">&ldquo;{motto}&rdquo;</p>}
           </div>

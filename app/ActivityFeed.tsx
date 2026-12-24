@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { hiddenCharacterIds, notHidden } from "../lib/accountPrivacy";
 import { characterAvatarUrl, classIcon, iconUrlForFileId } from "../lib/icons";
 import GameIcon from "./GameIcon";
+import { PlayerName } from "./Look";
 import ActivityAchievementIcon from "./ActivityAchievementIcon";
 import type { AchievementTier } from "../lib/achievements";
 import { condenseBattlegrounds } from "../lib/condenseBattlegrounds";
@@ -313,7 +314,7 @@ export default function ActivityFeed({
               <span className="min-w-0 flex-1 text-sm text-white">
                 {!e.character_id && accountNames.get(e.user_id) && (
                   <>
-                    <span className="font-semibold text-amber-200">{accountNames.get(e.user_id)}</span>
+                    <span className="font-semibold text-amber-200"><PlayerName id={e.user_id} name={accountNames.get(e.user_id)!} /></span>
                     <span className="text-gray-500"> · </span>
                   </>
                 )}

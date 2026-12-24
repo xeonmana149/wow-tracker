@@ -13,6 +13,7 @@ import {
   sortedAchievementsForDisplay,
 } from "../CharacterCard";
 import GameIcon from "../GameIcon";
+import { AccountFrame, PlayerName } from "../Look";
 import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import { pvpRankLabel } from "../../lib/pvpRank";
@@ -46,14 +47,16 @@ function PlayerAvatar({ player, size }: { player: FriendPlayer; size: number }) 
   const option = findAvatarIconOption(player.avatarIcon ?? null);
   if (!option) return null;
   return (
-    <img
-      src={avatarIconSrc(option)}
-      alt=""
-      width={size}
-      height={size}
-      className="shrink-0 rounded-full border border-amber-900/70 bg-neutral-900 object-cover"
-      style={{ width: size, height: size }}
-    />
+    <AccountFrame id={player.id}>
+      <img
+        src={avatarIconSrc(option)}
+        alt=""
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full border border-amber-900/70 bg-neutral-900 object-cover"
+        style={{ width: size, height: size }}
+      />
+    </AccountFrame>
   );
 }
 
@@ -296,7 +299,7 @@ function PlayerSection({
           <h3 className="flex min-w-0 items-center gap-2 font-bold text-white">
             <PlayerAvatar player={player} size={28} />
             <Link href={`/account/${player.id}`} className="truncate hover:underline">
-              {player.name}
+              <PlayerName id={player.id} name={player.name} />
             </Link>
           </h3>
           <span className="text-xs text-gray-400">
@@ -452,7 +455,7 @@ export default function FriendsBrowser({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate font-bold">{p.name}</span>
+                    <span className="block truncate font-bold"><PlayerName id={p.id} name={p.name} title /></span>
                     <span className="sub mt-1 block truncate text-xs text-gray-400">
                       {p.characters.length} {p.characters.length === 1 ? "character" : "characters"} · highest
                       level {highest}
@@ -468,7 +471,7 @@ export default function FriendsBrowser({
           <div className="mb-3 flex flex-wrap items-center gap-x-3">
             <h2 className="flex items-center gap-2 text-xl font-bold">
               {current && <PlayerAvatar player={current} size={36} />}
-              {current ? current.name : "Everyone"}
+              {current ? <PlayerName id={current.id} name={current.name} title /> : "Everyone"}
             </h2>
             <p className="text-sm text-gray-400">
               {visibleCount} {visibleCount === 1 ? "character" : "characters"}

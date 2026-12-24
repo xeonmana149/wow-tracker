@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { iconUrl, wowIconUrl } from "../lib/icons";
+import { useFrame } from "./Look";
 
 // Tooltip sizing/positioning constants - mirrors the approach in
 // ActivityAchievementIcon.tsx (2026-09-25): a fixed-position portal
@@ -82,6 +83,7 @@ export default function GameIcon({
   const resolvedSrc = candidates[attempt] ?? null;
   const failed = !resolvedSrc;
   const previewSize = 160;
+  const frame = useFrame(src); // one its player unlocked
 
 
   function showTooltip() {
@@ -104,7 +106,7 @@ export default function GameIcon({
   return (
     <span
       ref={anchorRef}
-      className="relative inline-block shrink-0 align-middle"
+      className={`relative inline-block shrink-0 align-middle ${round ? frame : ""}`}
       style={{ width: size, height: size }}
       onMouseEnter={showTooltip}
       onMouseLeave={hideTooltip}

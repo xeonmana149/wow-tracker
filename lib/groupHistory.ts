@@ -35,7 +35,7 @@ async function posts(): Promise<Post[]> {
 }
 
 // Finished weeks someone was MVP of, newest first
-async function pastMvps(): Promise<GroupHistory["mvps"]> {
+export async function pastMvps(): Promise<GroupHistory["mvps"]> {
   const recaps = await Promise.all(weekList().slice(1).map(weeklyRecap));
   return recaps.filter((r) => r.mvp.who.length).map((r) => ({ week: r.week, who: r.mvp.who, points: r.mvp.points }));
 }

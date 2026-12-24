@@ -10,6 +10,7 @@ import TierFramedIcon from "../TierFramedIcon";
 import BadgePlaceholder from "../BadgePlaceholder";
 import { parseColor } from "../../lib/parseColors";
 import GameIcon from "../GameIcon";
+import { PlayerName } from "../Look";
 import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import {
@@ -845,7 +846,7 @@ export default function LeaderboardsPage() {
                           href={who === "accounts" ? `/account/${e.userId}` : `/character/${e.key}`}
                           className="block truncate font-semibold text-white hover:underline"
                         >
-                          {e.name}
+                          {who === "accounts" ? <PlayerName id={e.userId} name={e.name} /> : e.name}
                         </Link>
                         <div className="truncate text-xs text-gray-500">
                           {e.sub}
@@ -853,7 +854,7 @@ export default function LeaderboardsPage() {
                             <>
                               {" · "}
                               <Link href={`/account/${e.userId}`} className="text-amber-400/80 hover:underline">
-                                {displayNames[e.userId]}
+                                <PlayerName id={e.userId} name={displayNames[e.userId]} />
                               </Link>
                             </>
                           ) : null}

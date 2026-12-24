@@ -286,6 +286,7 @@ export const SEARCH_PAGES: { href: string; label: string; words?: string }[] = [
   { href: "/competitions#bingo", label: "Group bingo", words: "weekly card goals" },
   { href: "/recap#mvp", label: "MVP of the week", words: "mvp player award best points" },
   { href: "/competitions#rivalries", label: "Rivalries", words: "challenge friend beat" },
+  { href: "/account/cosmetics", label: "Cosmetics", words: "title frame name colour color unlock profile" },
   { href: "/labels", label: "What the labels mean", words: "forever recorded estimate classic old source confidence" },
   { href: "/compact", label: "Compact view", words: "second monitor small window" },
   { href: "/radio", label: "Azeroth Radio", words: "music" },

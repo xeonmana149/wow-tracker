@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import LeaderChip from "./LeaderChip";
 import SearchBox from "./SearchBox";
+import { PlayerName } from "./Look";
 import LatestDropChip from "./LatestDropChip";
 
 // Top bar (2026-09-28 layout rework) - used to also hold the row of nav
@@ -16,6 +17,7 @@ import LatestDropChip from "./LatestDropChip";
 // The search box is SearchBox.tsx.
 export default function SiteNav() {
   const [name, setName] = useState<string | null>(null);
+  const [id, setId] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -31,6 +33,7 @@ export default function SiteNav() {
         .eq("id", userId)
         .single();
       setName(data?.display_name ?? "Unknown");
+      setId(userId);
       setReady(true);
     }
 
@@ -61,7 +64,7 @@ export default function SiteNav() {
           (name ? (
             <>
               <span className="text-sm text-gray-400">
-                Logged in as <span className="font-bold text-white">{name}</span>
+                Logged in as <Link href="/account" className="font-bold text-white hover:underline"><PlayerName id={id} name={name} /></Link>
               </span>
               <button onClick={handleLogout} className="nav-btn">
                 Log out
