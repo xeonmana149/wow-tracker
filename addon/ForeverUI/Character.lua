@@ -22,27 +22,67 @@ local function arrange(data, height)
     end
     if #groups == 0 then return end
     local columns = math.max(math.ceil(total / height), #groups > 1 and 2 or 1)
-    -- Place whole categories into the least-filled column. If a category
-    -- won't fit, retry with another column rather than clipping rows.
-    while columns <= #groups do
-        local used, result, fits = {}, {}, true
-        for c = 1, columns do used[c] = 0 end
-        for _, block in ipairs(groups) do
+    for i, block in ipairs(groups) do block.order = i end
+    local tallest = {}
+    for i, block in ipairs(groups) do tallest[i] = block end
+    table.sort(tallest, function(a, b)
+        if a.height ~= b.height then return a.height > b.height end
+        return a.order < b.order
+    end)
+    -- Which column each category goes in: the least-filled one, in turn.
+    local function assign(list, count)
+        local used, column = {}, {}
+        for c = 1, count do used[c] = 0 end
+        for _, block in ipairs(list) do
             local best
-            for c = 1, columns do
+            for c = 1, count do
                 if used[c] + block.height <= height and (not best or used[c] < used[best]) then best = c end
             end
-            if not best then fits = false; break end
-            for _, item in ipairs(block.entries) do
-                result[#result + 1] = { data = item.data, column = best, y = used[best], height = item.height }
-                used[best] = used[best] + item.height
-            end
+            if not best then return end
+            column[block], used[best] = best, used[best] + block.height
         end
-        if fits then return result, columns end
+        return column
+    end
+    -- Place whole categories. If they won't fit in the game's order, try the
+    -- tallest first, then another column, rather than clipping rows.
+    while columns <= #groups do
+        local column = assign(groups, columns) or assign(tallest, columns)
+        if column then
+            local used, result = {}, {}
+            for _, block in ipairs(groups) do
+                local c = column[block]
+                for _, item in ipairs(block.entries) do
+                    local y = used[c] or 0
+                    result[#result + 1] = { data = item.data, column = c, y = y, height = item.height }
+                    used[c] = y + item.height
+                end
+            end
+            return result, columns
+        end
         columns = columns + 1
     end
 end
 ns.ArrangeCharacterStats = arrange
+
+-- Another addon can put lines of its own above the stats and move the game's
+-- list down to make room: TacoTip's Item Level and GearScore (2026-12-24,
+-- "overlapping gs and item level and stuff with our ui"). Our columns stand in
+-- for that list, so they start as far down as it does.
+local LIST_TOP, MIN_ROOM, MAX_ROOM = 8, 12, 90
+local function roomAbove(stats)
+    local box = stats.ScrollBox
+    if type(box) ~= "table" or type(box.GetNumPoints) ~= "function" or type(box.GetPoint) ~= "function" then return 0 end
+    local ok, room = pcall(function()
+        for i = 1, box:GetNumPoints() do
+            local point, relative, relativePoint, _, y = box:GetPoint(i)
+            if (point == "TOPLEFT" or point == "TOP") and relative == stats and relativePoint == point and type(y) == "number" then
+                return -y - LIST_TOP
+            end
+        end
+    end)
+    if not ok or type(room) ~= "number" or room < MIN_ROOM or room > MAX_ROOM then return 0 end
+    return room
+end
 
 local function safeShown(frame)
     if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
@@ -298,8 +338,8 @@ function m:Refresh()
     local height = stats:GetHeight()
     local screenWidth = UIParent:GetWidth()
     if type(height) ~= "number" or type(screenWidth) ~= "number" then return end
-    local availableHeight = height - 2 * PAD
-    local items, columns = arrange(stats.elementData, availableHeight)
+    local room = roomAbove(stats)
+    local items, columns = arrange(stats.elementData, height - 2 * PAD - room)
     if not items then if self.frame then self:Restore() end; return end
     local currentWidth = frame:GetWidth()
     if type(currentWidth) ~= "number" or currentWidth <= 0 then return end
@@ -319,7 +359,7 @@ function m:Refresh()
         panel:SetAllPoints(stats)
         self.panel = panel
     end
-    local signature = tostring(#items) .. ":" .. tostring(columns)
+    local signature = tostring(#items) .. ":" .. tostring(columns) .. ":" .. tostring(room)
     -- Blizzard rebuilds elementData when stats change; do not cache its values.
     if self.data ~= stats.elementData or self.signature ~= signature then
         for _, row in ipairs(self.rows) do row:Hide() end
@@ -347,7 +387,7 @@ function m:Refresh()
                 self.rows[i] = row
             end
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", self.panel, "TOPLEFT", PAD + (item.column - 1) * (COL_W + GAP), -PAD - item.y)
+            row:SetPoint("TOPLEFT", self.panel, "TOPLEFT", PAD + (item.column - 1) * (COL_W + GAP), -PAD - room - item.y)
             row:SetSize(COL_W, item.height)
             if kind == "header" then row.title:SetText(entry.name or "")
             else

@@ -1509,6 +1509,49 @@ do
     check(CharacterStatsPaneScrollBox.ScrollBox:GetAlpha() == 0 and CharacterStatsPaneScrollBox.ScrollBar:GetAlpha() == 0,
         "the native scroll list is hidden after replacement rows are ready")
     local newData = { { isHeader = true, name = "General" }, { name = "UPDATED", statIndex = 1, unit = "player" } }
+    -- TacoTip's Item Level and GearScore take the top 50 of the pane and move
+    -- the game's list down to 54 (its main.lua, RefreshForeverCharacterStatsFooter)
+    do
+        local box = CharacterStatsPaneScrollBox.ScrollBox
+        local function top(row) local _, _, _, _, y = row:GetPoint(1); return y end
+        local real, realCount = box.GetPoint, box.GetNumPoints
+        local down = 8
+        box.GetNumPoints = function() return 2 end
+        box.GetPoint = function(_, i)
+            if i == 2 then return "BOTTOMRIGHT", CharacterStatsPaneScrollBox, "BOTTOMRIGHT", -30, 30 end
+            return "TOPLEFT", CharacterStatsPaneScrollBox, "TOPLEFT", 10, -down
+        end
+        page:Refresh()
+        check(top(page.rows[1]) == -8, "stats start at the top when nothing sits above them")
+        down = 54; page:Refresh()
+        local highest = -1000
+        for i = 1, #data do if page.rows[i]:IsShown() then highest = math.max(highest, top(page.rows[i])) end end
+        check(page.panel:IsShown() and highest == -54, "stats start below another addon's lines, in every column")
+        down = 34; page:Refresh()
+        check(top(page.rows[1]) == -34, "stats move up when one of those lines is turned off")
+        down = 8; page:Refresh()
+        check(top(page.rows[1]) == -8, "stats go back to the top when both are off")
+        box.GetPoint, box.GetNumPoints = real, realCount
+        page:Refresh()
+    end
+    -- A level 60 paladin's own stats: the room above must not add a column
+    do
+        local own = {}
+        for _, n in ipairs({ 3, 5, 2, 5, 4, 5 }) do
+            own[#own + 1] = { isHeader = true, name = "G" }
+            for i = 1, n do own[#own + 1] = { name = "S" } end
+        end
+        local _, before = ns.ArrangeCharacterStats(own, 351)
+        local placed, after = ns.ArrangeCharacterStats(own, 351 - 46)
+        local bottom, order, last = 0, true, {}
+        for _, it in ipairs(placed) do
+            bottom = math.max(bottom, it.y + it.height)
+            if last[it.column] and it.y < last[it.column] then order = false end
+            last[it.column] = it.y
+        end
+        check(before == 2 and after == 2 and bottom <= 305 and order and #placed == #own,
+            "the same stats still fit two columns below those lines")
+    end
     CharacterStatsPaneScrollBox:UpdateStats(newData)
     check(page.rows[2].statData == newData[2], "changed character stats refresh immediately when the game updates them")
     CharacterStatsPaneScrollBox:Hide()

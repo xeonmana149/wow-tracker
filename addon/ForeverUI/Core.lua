@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.3.10"
+ns.VERSION = "0.3.11"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
