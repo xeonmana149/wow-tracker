@@ -1,5 +1,6 @@
 // Types shared by the goals engine (lib/goals.ts, server only) and the pages
 // that show it: the Pre-BiS card, the group planner and the dashboard.
+import type { Price, Purse } from "./currencies";
 import type { Role } from "./runRole";
 
 export type CraftInfo = {
@@ -27,7 +28,7 @@ export type GoalAction = {
   listed: number;
   craft: CraftInfo | null;
   at: GoalPlace | null;
-  vendor: { name: string; zone: string; copper: number | null; tokens: { n: number; name: string } | null } | null;
+  vendor: { name: string; zone: string; copper: number | null; tokens: Price[] | null } | null;
 };
 
 export type Goal = GoalAction & { itemId: number; name: string; color: string | null; slot: string };
@@ -44,6 +45,7 @@ export type Person = {
   roles: Role[]; // roles set on the character, main one first
   canBe: Role[]; // every role the class can do
   gold: number;
+  purse: Purse | null; // currencies held
   // Their own Pre-BiS list, or the site's suggested set when they have none
   from: "list" | "set" | null;
   setName: string | null;

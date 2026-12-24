@@ -11,6 +11,7 @@ import bis from "./bisLists.json";
 
 import type { PrebisSource } from "./bisSlots";
 import { stableCache } from "./stableCache";
+import { seenCosts } from "./vendorCosts";
 
 export type SourceKind = PrebisSource["kind"];
 export type ItemSource = PrebisSource;
@@ -40,9 +41,31 @@ function vendorSources(id: number): ItemSource[] {
       kind: "vendor" as const, id: v, name, zone, chance: null, faction,
       url: `https://www.wowhead.com/forever/npc=${v}`,
       ...(sold.c ? { copper: sold.c } : {}),
-      ...(sold.t ? { tokens: { n: sold.t, name: vendors.currency } } : {}),
+      ...(sold.t ? { tokens: [{ n: sold.t, name: vendors.currency }] } : {}),
     };
   });
+}
+
+// With the prices the addon has read in the game, which replace the ones above
+export async function vendorsFor(id: number): Promise<ItemSource[]> {
+  const seen = (await seenCosts().catch(() => null))?.[id] ?? [];
+  const old = vendorSources(id).filter((v) => !seen.some((s) => s.npc === v.id));
+  return [
+    ...seen.map((s) => ({
+      kind: "vendor" as const, id: s.npc, name: s.vendor, zone: s.zone, chance: null, faction: s.side,
+      url: `https://www.wowhead.com/forever/npc=${s.npc}`, ...(s.copper ? { copper: s.copper } : {}), tokens: s.price,
+    })),
+    ...old,
+  ];
+}
+
+// Everything sold for a currency, by the currency's name
+export async function currencyShop(): Promise<Map<string, { id: number; v: ItemSource }[]>> {
+  const ids = new Set([...Object.keys(vendors.items).filter((i) => vendors.items[i].t), ...Object.keys(await seenCosts().catch(() => ({})))].map(Number));
+  const out = new Map<string, { id: number; v: ItemSource }[]>();
+  for (const id of ids)
+    for (const v of await vendorsFor(id)) for (const p of v.tokens ?? []) out.set(p.name, [...(out.get(p.name) ?? []), { id, v }]);
+  return out;
 }
 
 export function itemSources(id: number): { sources: ItemSource[]; more: number; place: string | null } {
@@ -119,7 +142,8 @@ export async function warmDrops(ids: number[]): Promise<void> {
 // The sources with Wowhead's Forever drop put first (the same mob's Classic
 // entry, which has its zone and link, is folded into it)
 export async function itemSourcesForever(id: number) {
-  const [base, drop] = [itemSources(id), await wowheadDrop(id)];
+  const [plain, drop, sold] = [itemSources(id), await wowheadDrop(id), await vendorsFor(id)];
+  const base = { ...plain, sources: [...sold, ...plain.sources.filter((s) => s.kind !== "vendor" || !sold.some((v) => v.id === s.id))] };
   if (!drop) return base;
   const same = base.sources.find((s) => s.kind === "drop" && s.name.toLowerCase() === drop.name.toLowerCase());
   const top: ItemSource = {

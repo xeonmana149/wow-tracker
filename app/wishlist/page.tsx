@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { groupWishlist, type GroupWish } from "../../lib/groupWishlist";
+import { toPurse } from "../../lib/currencies";
+import { supabase } from "../../lib/supabase";
 import { RUN_CLASS_COLORS } from "../../lib/runs";
 import { PRIORITY_STYLE } from "../../lib/wishlistShare";
 import GoalNext, { plannerHref } from "../GoalNext";
@@ -19,6 +21,8 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
     }),
   ]);
   const people = by === "person";
+  const { data: held } = wishes?.length ? await supabase.from("characters").select("id, purse:pvp->purse").in("id", [...new Set(wishes.map((w) => w.who.id))]) : { data: null };
+  const purses = new Map((held ?? []).map((h) => [h.id as string, toPurse(h.purse)]));
   const groups = new Map<string, { title: string; href: string | null; place: string | null; list: GroupWish[] }>();
   for (const w of wishes ?? []) {
     const place = w.action?.at?.place ?? null;
@@ -77,7 +81,7 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
                           {w.action!.at!.chance ? <> · <Chance text={`${+w.action!.at!.chance.toFixed(1)}%`} forever={w.action!.at!.forever} /></> : null}
                         </p>
                       ) : (
-                        w.action && <div className="mt-1"><GoalNext action={w.action} buy /></div>
+                        w.action && <div className="mt-1"><GoalNext action={w.action} buy purse={purses.get(w.who.id)} /></div>
                       )}
                       {w.note && !(w.action?.at && w.note.includes(w.action.at.place)) && <p className="text-xs text-gray-400">“{w.note}”</p>}
                     </li>

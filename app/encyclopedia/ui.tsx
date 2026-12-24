@@ -12,6 +12,7 @@ export const CATEGORIES: { href: string; label: string }[] = [
   { href: "/encyclopedia/armory", label: "Armory" },
   { href: "/encyclopedia/professions", label: "Professions" },
   { href: "/encyclopedia/reputations", label: "Reputations" },
+  { href: "/encyclopedia/currencies", label: "Currencies" },
   { href: "/encyclopedia/pets", label: "Pets" },
   { href: "/encyclopedia/books", label: "Library Books" },
   { href: "/encyclopedia/trainers", label: "Trainers" },

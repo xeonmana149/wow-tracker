@@ -23,6 +23,7 @@ export type Check = {
   loot: { id: number; name: string; color: string | null; boss: string | null }[];
   lootFrom: "list" | "set" | null;
   last: { t: number; kills: number } | null; // last logged run there
+  attuned: "yes" | "bank" | "lost" | "no" | "unknown" | null; // null = this raid needs none
 };
 export type Going = Answer & { user: string; owner: string; name: string; cls: string; check: Check | null };
 export type PlanView = RaidPlan & { by: string; mine: boolean; answers: Going[]; quiet: string[]; run: { id: string; character: string } | null };
@@ -87,6 +88,10 @@ export function toSort(p: Pick<PlanView, "at" | "answers" | "quiet">): string[] 
     if (none.length) out.push(`No ${none.join(" or ")} from your group yet.`);
     if (!going.some((a) => a.logs)) out.push("Nobody has offered to log it.");
   }
+  const shut = going.filter((a) => a.check?.attuned === "no");
+  if (shut.length) out.push(`Not attuned: ${names(shut)}.`);
+  const amulet = going.filter((a) => a.check?.attuned === "bank" || a.check?.attuned === "lost");
+  if (amulet.length) out.push(`Drakefire Amulet not in their bags: ${names(amulet)}.`);
   const dry = going.filter((a) => !a.supplies);
   if (dry.length) out.push(`Consumables not ready: ${names(dry)}.`);
   const bare = going.filter((a) => a.check?.noEnchant.length);

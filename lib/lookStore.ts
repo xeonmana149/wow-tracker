@@ -52,7 +52,7 @@ async function loadAll(): Promise<AllLooks> {
   return { looks, chars: Object.fromEntries(rows.filter((c) => looks[c.user_id]).map((c) => [c.id, c.user_id])) };
 }
 
-type Facts = { badges: Set<string>; tiers: Map<string, number>; sixties: number; raid: number; parse: number; luck: number; mvps: number; weeks: number; whole: boolean };
+type Facts = { skills: Map<string, number>; crafts: number; badges: Set<string>; tiers: Map<string, number>; sixties: number; raid: number; parse: number; luck: number; mvps: number; weeks: number; whole: boolean };
 
 async function facts(user: string, chars: { id: string; name: string; level: number }[]): Promise<Facts> {
   let whole = true;
@@ -62,13 +62,27 @@ async function facts(user: string, chars: { id: string; name: string; level: num
       whole = false;
       return none;
     });
-  const [{ data, error }, week, parses, drops, comp, mvps] = await Promise.all([
+  const [{ data, error }, week, parses, drops, comp, mvps, skills] = await Promise.all([
     supabaseAdmin.from("achievements").select("kind, tier").in("character_id", chars.map((c) => c.id)).limit(1000),
     quiet("runs", competitionData(), null),
     quiet("parses", loadBestParses(), null),
     quiet("drops", rareDrops(), []),
     quiet("competitions", competitions(), null),
     quiet("mvps", pastMvps(), []),
+    quiet("profession skills", (async () => {
+      const best = new Map<string, number>();
+      if (!chars.length) return { best, crafts: 0 };
+      const { data: rows, error: skillError } = await supabaseAdmin
+        .from("character_professions").select("character_id, profession, skill")
+        .in("character_id", chars.map((c) => c.id));
+      if (skillError) throw skillError;
+      const each = new Map<string, number>();
+      for (const { character_id, profession, skill } of rows ?? []) {
+        if (profession && (skill ?? 0) >= 300) each.set(character_id, (each.get(character_id) ?? 0) + 1);
+        if (profession && typeof skill === "number") best.set(profession, Math.max(best.get(profession) ?? 0, skill));
+      }
+      return { best, crafts: Math.max(0, ...each.values()) };
+    })(), { best: new Map<string, number>(), crafts: 0 }),
   ]);
   if (error) throw new Error(error.message);
   if (parses && !parses.whole) whole = false;
@@ -84,6 +98,8 @@ async function facts(user: string, chars: { id: string; name: string; level: num
     if (isRaid(r) && [r, ...r.alsoLoggedBy].some((l) => l.data.group.some((p) => mine.has(low(p.name)))))
       for (const b of summarizeBosses(r)) if (b.attempts.some((a) => a.kill)) bosses.add(b.name);
   return {
+    skills: skills.best,
+    crafts: skills.crafts,
     badges,
     tiers,
     sixties: chars.filter((c) => c.level >= 60).length,
@@ -96,11 +112,17 @@ async function facts(user: string, chars: { id: string; name: string; level: num
   };
 }
 
-const BADGE = { level_30: "Reach level 30", max_level: "Reach level 60", maxed_profession: "Max out a profession", founding_member: "Be a Founding Member" };
+const BADGE = { legendary_item: "Acquire a legendary item", top_pvp_rank: "Reach PvP rank 14", level_30: "Reach level 30", max_level: "Reach level 60", maxed_profession: "Max out a profession", founding_member: "Be a Founding Member", gravity_challenged: "Die from falling 10 times on one character", standing_in_fire: "Die to fire or lava 10 times on one character", cant_swim: "Drown 10 times on one character", identity_crisis: "Reset talents 10 times on one character", quitter: "Abandon 25 quests on one character" };
 
 // Whether it's unlocked, and what it takes, with how far along they are
 function check(n: Need, f: Facts): [boolean, string] {
   switch (n.by) {
+    case "profession": {
+      const value = f.skills.get(n.profession) ?? 0;
+      return [value >= n.n, "Reach " + n.n + " " + n.profession + " (best recorded " + value + ")"];
+    }
+    case "crafts":
+      return [f.crafts >= n.n, `Get ${n.n} professions to 300 on one character (best so far ${f.crafts})`];
     case "badge":
       return [f.badges.has(n.kind), BADGE[n.kind]];
     case "tier": {

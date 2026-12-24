@@ -10,6 +10,7 @@ import MarketStatus, { isOld, NoMarket } from "../../MarketStatus";
 import { dayNumber, Empty, ItemIcon, ItemLink, Money, Panel, perDayText, SpeedBadge, SURE, TD, TH, TR, VendorPrice } from "../../ui";
 import SourceMark, { type Mark } from "../../../SourceMark";
 import HistoryCharts from "./HistoryCharts";
+import VendorCosts from "./VendorCosts";
 
 export const dynamic = "force-dynamic";
 
@@ -178,6 +179,7 @@ export default async function AuctionItemPage({ params, searchParams }: { params
       </div>
 
       {verdict && <Panel className="text-sm text-gray-200">{verdict}</Panel>}
+      <VendorCosts id={id} />
 
       <div id="alert" className="scroll-mt-4">
         <AlertPanel item={id} house={m.house} cheapest={r.min} />

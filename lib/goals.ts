@@ -6,6 +6,7 @@
 import "server-only";
 import { prebuiltSetsForClass, suggestedSetId } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
+import { toPurse } from "./currencies";
 import { encyclopedia } from "./encyclopedia";
 import type { CraftInfo, Goal, GoalAction, GoalPlace, Person, PlaceStats, PlannerData } from "./goalTypes";
 import { wingCleared, wingName } from "./instanceWings";
@@ -199,7 +200,7 @@ async function build(): Promise<PlannerData> {
     supabase
       .from("characters")
       .select(
-        "id, name, class, level, user_id, faction, character_type, main_spec, main_role, off_role, money_copper, profiles!user_id(display_name), character_professions(profession, skill), character_talents(slot, tree, rank), equipped_gear(slot, item_id), character_prebis(slot, item_id, items(name, quality_color))"
+        "id, name, class, level, user_id, faction, character_type, main_spec, main_role, off_role, money_copper, purse:pvp->purse, profiles!user_id(display_name), character_professions(profession, skill), character_talents(slot, tree, rank), equipped_gear(slot, item_id), character_prebis(slot, item_id, items(name, quality_color))"
       )
       .eq("hidden", false)
       .eq("level", MAX_LEVEL)
@@ -258,6 +259,7 @@ async function build(): Promise<PlannerData> {
         roles: roles.length ? roles : ["dps"],
         canBe: can,
         gold: c.money_copper ?? 0,
+        purse: toPurse((c as { purse?: unknown }).purse),
         from: own.length ? "list" : list.length ? "set" : null,
         setName,
         worn: list.length - missing.length,

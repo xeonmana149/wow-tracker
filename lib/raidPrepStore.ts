@@ -4,6 +4,7 @@
 
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { cleanAttune, onyxia, ONYXIA } from "./attunements";
 import { logPlaces } from "./collectionLog";
 import { plannerData } from "./goals";
 import type { Person } from "./goalTypes";
@@ -51,10 +52,21 @@ export async function prepView(user: string, brief = false): Promise<PrepView> {
   });
 
   const used = [...new Set(plans.flatMap(({ p }) => answersOf(p.id).map((x) => x.person.id)))];
-  const [gear, runs] = await Promise.all([
+  const needsKey = !brief && plans.some(({ p }) => p.place === ONYXIA);
+  const [gear, runs, keys] = await Promise.all([
     brief || !used.length ? null : supabase.from("equipped_gear").select("character_id, slot, item_link, tooltip").in("character_id", used),
     brief || !plans.length ? [] : reviewRuns().catch((): ReviewRun[] => []),
+    needsKey && used.length ? supabase.from("characters").select("id, faction, attune:pvp->attune").in("id", used) : null,
   ]);
+  if (keys?.error) console.error("raid prep attunements:", keys.error.message);
+  const attuned = (id: string, place: string): Check["attuned"] => {
+    if (place !== ONYXIA) return null;
+    const row = (keys?.data ?? []).find((k) => k.id === id);
+    const data = cleanAttune(row?.attune);
+    if (!data) return "unknown";
+    const a = onyxia(data, row?.faction);
+    return !a.attuned ? "no" : a.amulet === "bags" ? "yes" : a.amulet === "bank" ? "bank" : "lost";
+  };
   if (gear?.error) console.error("raid prep gear:", gear.error.message);
   const worn = (gear?.data ?? []) as (Worn & { character_id: string })[];
 
@@ -67,6 +79,7 @@ export async function prepView(user: string, brief = false): Promise<PrepView> {
       loot: person.goals.filter((g) => g.at?.place === place).map((g) => ({ id: g.itemId, name: g.name, color: g.color, boss: g.at!.boss })),
       lootFrom: person.from,
       last: last ? { t: start(last), kills: last.bosses_killed } : null,
+      attuned: attuned(person.id, place),
     };
   };
 

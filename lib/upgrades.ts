@@ -6,6 +6,7 @@ import "server-only";
 
 import { prebuiltSetsForClass, suggestedSetId } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
+import { held, toPurse, type Purse } from "./currencies";
 import { deriveStats, type TalentRow } from "./derivedStats";
 import { enchantRows, type EnchantGear } from "./enchantPlan";
 import { advise, enchantAsItem, enchantId, kindOf, roleOf, specKey, specName, statusOf, ENCHANTS, type Enchant } from "./enchants";
@@ -38,7 +39,7 @@ function repFor(item: GearItem, faction: string | null, reps: RepRow[]): Rep | n
 }
 
 // Every way to get an item, easiest for this character first
-function waysFor(x: GoalAction | undefined, rep: Rep | null, gold: number, me: string, data: PlannerData): Pick_<"ways" | "effort" | "order" | "cost" | "sources"> {
+function waysFor(x: GoalAction | undefined, rep: Rep | null, gold: number, purse: Purse | null, me: string, data: PlannerData): Pick_<"ways" | "effort" | "order" | "cost" | "sources"> {
   const ways: Way[] = [];
   const sources = new Set<Source>();
   if (x?.buy) {
@@ -52,8 +53,9 @@ function waysFor(x: GoalAction | undefined, rep: Rep | null, gold: number, me: s
   }
   if (x?.vendor) {
     sources.add("Vendor");
-    if (x.vendor.copper) ways.push({ how: "gold", copper: x.vendor.copper, via: "vendor", who: x.vendor.name, recipe: null });
-    else if (x.vendor.tokens) ways.push({ how: "tokens", n: x.vendor.tokens.n, token: x.vendor.tokens.name, from: x.vendor.name });
+    const { tokens, copper, name } = x.vendor;
+    if (tokens) ways.push({ how: "tokens", price: tokens, held: tokens.map((p) => held(purse, p.name)), copper, from: name });
+    else if (copper) ways.push({ how: "gold", copper, via: "vendor", who: name, recipe: null });
   }
   if (x?.at) {
     const { place, guide, raid, boss, quest, chance, forever, kills } = x.at;
@@ -75,7 +77,7 @@ type Pick_<K extends keyof Pick> = { [P in K]: Pick[P] };
 
 export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeView | null> {
   const [{ data: c, error }, gearQ, statsQ, talentQ, listQ, savedQ, repQ, data] = await Promise.all([
-    supabase.from("characters").select("name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, money_copper").eq("id", id).maybeSingle(),
+    supabase.from("characters").select("name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, money_copper, purse:pvp->purse").eq("id", id).maybeSingle(),
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
     supabase.from("character_stats").select("stat, value").eq("character_id", id).in("stat", ["attack_power", "crit_strike"]),
     supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
@@ -109,6 +111,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
     : null;
 
   const gold = c.money_copper ?? 0;
+  const purse = toPurse(c.purse);
   const view: UpgradeView = { spec: key ? specName(key) : c.main_spec, list: kind, listName: chosen?.name ?? null, suggested: chosen?.suggested ?? false, why: null, noGain: null, gold, rows: [], hit: null, snapT: data.snapT };
   if (c.level < 60) return { ...view, why: "This covers level 60 characters." };
   if (!chosen) return { ...view, why: "There's no list or guide for this spec yet." };
@@ -186,7 +189,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
       ...[...d.stats, ...d.bonuses].filter((x) => SHOWN.includes(x.key) && x.to !== x.from).map((x) => `${x.to > x.from ? "+" : "−"}${Math.round(Math.abs(x.to - x.from) * 10) / 10}${x.unit} ${x.label}`),
     ];
     const notCounted = [...d.effectsGained.map((e) => e.text), ...d.effectsLost.map((e) => `Loses ${e.name}: ${e.text}`)];
-    return { spot: s, pick: { id: item.id, name: item.name, color: item.color, icon: item.icon, gain, changes, notCounted, setsLost: d.setsLost, setsGained: d.setsGained, note, rep, ...waysFor(actions[item.id], rep, gold, id, data) } };
+    return { spot: s, pick: { id: item.id, name: item.name, color: item.color, icon: item.icon, gain, changes, notCounted, setsLost: d.setsLost, setsGained: d.setsGained, note, rep, ...waysFor(actions[item.id], rep, gold, purse, id, data) } };
   };
 
   // ---- Enchants worth adding to what's worn ----

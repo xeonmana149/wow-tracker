@@ -330,7 +330,7 @@ export function Solo({ p }: { p: Person }) {
           <Link href={`/auction/item/${g.itemId}`} style={{ color: g.color ?? undefined }} className="hover:underline">
             {g.name}
           </Link>
-          <GoalNext action={{ ...g, at: null }} buy />
+          <GoalNext action={{ ...g, at: null }} buy purse={p.purse} />
         </li>
       ))}
       {p.crafts.slice(0, 2).map((c) => (

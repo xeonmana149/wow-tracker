@@ -45,6 +45,9 @@ import {
 } from "./activityExtras";
 import { recordStatHistory, type StoredStat } from "./statHistory";
 import { keepFinds } from "./findStore";
+import { cleanAttune } from "./attunements";
+import { purseRows } from "./currencies";
+import { keepCosts } from "./vendorCosts";
 import { normalizeLootStats } from "./lootStats";
 import { attachSessions, cleanSessions } from "./runAddon";
 
@@ -276,6 +279,8 @@ export type ParsedExport = {
   lootStats?: unknown;
   // Loot, rolls, gold, XP and quests per dungeon/raid visit (addon 1.9.25, lib/runAddon.ts)
   runLog?: unknown;
+  // What vendors ask in currencies (addon 1.9.34+, lib/vendorCosts.ts)
+  vendorCosts?: unknown;
   // When each statistic last changed in-game, unix seconds keyed by stat
   // ID as a string (addon 1.9.5+) - see lib/statHistory.ts
   statTimes?: Record<string, number>;
@@ -575,12 +580,22 @@ export async function applyImport(
   if (parsed.pvp && typeof parsed.pvp === "object") {
     const rankName = typeof parsed.pvpRank?.rankName === "string" ? parsed.pvpRank.rankName : undefined;
     const title = typeof parsed.basic?.title === "string" ? cleanTitle(parsed.basic.title) : undefined;
-    charUpdate.pvp = { ...parsed.pvp, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
+    // Raid attunements ride along too (addon 1.9.34+, lib/attunements.ts)
+    const attune = cleanAttune((parsed.pvp as { attune?: unknown }).attune) ?? undefined;
+    // and so do the currencies it holds (lib/currencies.ts)
+    const list = purseRows((parsed.pvp as { purse?: unknown }).purse);
+    charUpdate.pvp = { ...parsed.pvp, attune, purse: list ? { list } : undefined, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
   }
 
   if (Object.keys(charUpdate).length > 0) {
     const { error } = await supabase.from("characters").update(charUpdate).eq("id", characterId);
     if (error) throw new Error(error.message);
+  }
+
+  try {
+    await keepCosts(parsed.vendorCosts);
+  } catch (e) {
+    console.warn("vendor prices not kept:", e);
   }
 
   // Loot and gathering counters (addon 1.9.20+). A separate write, so a

@@ -5,6 +5,7 @@
 // spell damage, mana, set bonuses that aren't plain stats and haste on items
 // (an enchant's is) aren't in it, and the card says so.
 
+import type { Price } from "./currencies";
 import type { GearItem } from "./gearItem";
 import type { GearTotals } from "./gearTotals";
 import { baseMiss, bossLevel, hitPenalty } from "./hitRules";
@@ -50,7 +51,7 @@ export type Way =
   | { how: "gold"; copper: number; via: "auction" | "craft" | "vendor"; who: string | null; recipe: number | null }
   | { how: "run"; place: string; guide: string; raid: boolean; boss: string | null; quest: string | null; chance: number | null; forever: boolean; kills: number | null; median: number | null; friends: string[] }
   | { how: "rep" } // the reputation itself is on the item
-  | { how: "tokens"; n: number; token: string; from: string }
+  | { how: "tokens"; price: Price[]; held: (number | null)[]; copper: number | null; from: string } // held: null = not known
   | { how: "make"; prof: string; who: string | null; short: string[] } // crafted, but not all of it can be bought
   | { how: "reward"; from: string }
   | { how: "unknown" };
@@ -83,6 +84,12 @@ export function effortOf(w: Way, gold: number, rep: Rep | null): [Effort, number
       return w.copper <= gold ? [w.via === "craft" ? 1 : 0, x] : [x <= 1.25 ? 1 : 3, x];
     }
     if (w.how === "rep") return [0, 0];
+    if (w.how === "tokens") {
+      if (w.held.some((h) => h === null)) return null;
+      const short = Math.max(0, ...w.price.map((p, i) => 1 - w.held[i]! / p.n)); // share still to earn
+      if ((w.copper ?? 0) > gold) return [3, short];
+      return [short === 0 ? 0 : short <= 0.25 ? 1 : 2, short];
+    }
     if (w.how === "make") return w.who ? [1, 1] : null;
     if (w.how === "run") {
       const n = w.quest ? 1 : w.chance ? evenRuns(w.chance) : null;

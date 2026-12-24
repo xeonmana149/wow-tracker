@@ -100,7 +100,7 @@ export async function goldView(user: string): Promise<GoldView> {
     if (a?.buy) ways.push({ how: "auction", cost: a.buy, who: null });
     // Only when somebody here can really make it
     if (a?.craft?.cost && a.craft.crafters.length) ways.push({ how: "craft", cost: a.craft.cost, who: a.craft.crafters[0].character });
-    if (a?.vendor?.copper) ways.push({ how: "vendor", cost: a.vendor.copper, who: a.vendor.name });
+    if (a?.vendor?.copper && !a.vendor.tokens) ways.push({ how: "vendor", cost: a.vendor.copper, who: a.vendor.name });
     const b = looks.get(g.item) ?? { name: g.name, color: "#ffffff", icon: null };
     items[g.item] = { id: g.item, name: b.name, color: b.color, icon: b.icon, ways: ways.sort((x, y) => x.cost - y.cost) };
   }

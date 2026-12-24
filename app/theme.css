@@ -1757,16 +1757,87 @@ html {
 .src-old::before { border-radius: 1px; transform: rotate(45deg); }
 
 /* Cosmetics players unlock (app/Look.tsx, lib/looks.ts) */
-.look-frame::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--fr); box-shadow: 0 0 6px var(--fr-glow, transparent); pointer-events: none; }
-.look-frame-bronze { --fr: #b87333; }
-.look-frame-steel { --fr: #b9c4cf; }
-.look-frame-tide { --fr: #35c4d6; --fr-glow: #35c4d6aa; }
-.look-frame-blood { --fr: #d3302f; --fr-glow: #d3302faa; }
-.look-frame-grove { --fr: #5fbf4a; --fr-glow: #5fbf4aaa; }
-.look-frame-ember { --fr: #ff7a1f; --fr-glow: #ff7a1fcc; }
-.look-frame-void { --fr: #a855f7; --fr-glow: #a855f7cc; }
-.look-frame-crown { --fr: #f5c542; --fr-glow: #f5c542cc; }
-.look-frame-crown::before { content: ""; position: absolute; z-index: 1; left: 50%; top: -22%; width: 46%; height: 32%; transform: translateX(-50%); background: #f5c542; clip-path: polygon(0 100%, 0 15%, 27% 55%, 50% 0, 73% 55%, 100% 15%, 100% 100%); filter: drop-shadow(0 1px 1px #000); pointer-events: none; }
+/* Portrait borders. Rim centre at (192,170) on 384px artboards. */
+.look-frame {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  isolation: isolate;
+  overflow: visible;
+  line-height: 1;
+}
+.look-frame > :is(img, .crest, span) {
+  scale: .87;
+  translate: 0 -4.875%;
+  transform-origin: center;
+  border: 0;
+  box-shadow: none;
+  background-color: #14110c;
+  border-radius: 50%;
+}
+.look-frame::after {
+  content: "";
+  position: absolute;
+  inset: -8% -10% -12%;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--portrait-art) center / contain no-repeat;
+}
+.look-frame-wealth { --portrait-art: url("/cosmetics/frames/wealth.webp"); }
+.look-frame-tide { --portrait-art: url("/cosmetics/frames/tide.webp"); }
+.look-frame-blood { --portrait-art: url("/cosmetics/frames/blood.webp"); }
+.look-frame-raid { --portrait-art: url("/cosmetics/frames/raid.webp"); }
+.look-frame-loot { --portrait-art: url("/cosmetics/frames/loot.webp"); }
+.look-frame-parse99 { --portrait-art: url("/cosmetics/frames/parse99.webp"); }
+.look-frame-slain { --portrait-art: url("/cosmetics/frames/slain.webp"); }
+.look-frame-alts3 { --portrait-art: url("/cosmetics/frames/alts3.webp"); }
+.look-frame-blacksmithing { --portrait-art: url("/cosmetics/frames/blacksmithing.webp"); }
+.look-frame-mining { --portrait-art: url("/cosmetics/frames/mining.webp"); }
+.look-frame-herbalism { --portrait-art: url("/cosmetics/frames/herbalism.webp"); }
+.look-frame-alchemy { --portrait-art: url("/cosmetics/frames/alchemy.webp"); }
+.look-frame-enchanting { --portrait-art: url("/cosmetics/frames/enchanting.webp"); }
+.look-frame-engineering { --portrait-art: url("/cosmetics/frames/engineering.webp"); }
+.look-frame-tailoring { --portrait-art: url("/cosmetics/frames/tailoring.webp"); }
+.look-frame-leatherworking { --portrait-art: url("/cosmetics/frames/leatherworking.webp"); }
+.look-frame-skinning { --portrait-art: url("/cosmetics/frames/skinning.webp"); }
+.look-frame-first-aid { --portrait-art: url("/cosmetics/frames/first-aid.webp"); }
+.look-frame-cooking { --portrait-art: url("/cosmetics/frames/cooking.webp"); }
+.look-frame-fishing { --portrait-art: url("/cosmetics/frames/fishing.webp"); }
+.look-frame-recipes { --portrait-art: url("/cosmetics/frames/recipes.webp"); }
+.look-frame-auction { --portrait-art: url("/cosmetics/frames/auction.webp"); }
+.look-frame-trader { --portrait-art: url("/cosmetics/frames/trader.webp"); }
+.look-frame-roll { --portrait-art: url("/cosmetics/frames/roll.webp"); }
+.look-frame-founder { --portrait-art: url("/cosmetics/frames/founder.webp"); }
+.look-frame-steel { --portrait-art: url("/cosmetics/frames/steel.webp"); }
+.look-frame-crown { --portrait-art: url("/cosmetics/frames/crown.webp"); }
+.look-frame-duel { --portrait-art: url("/cosmetics/frames/duel.webp"); }
+.look-frame-bg { --portrait-art: url("/cosmetics/frames/bg.webp"); }
+.look-frame-rank { --portrait-art: url("/cosmetics/frames/rank.webp"); }
+.look-frame-damage { --portrait-art: url("/cosmetics/frames/damage.webp"); }
+.look-frame-healing { --portrait-art: url("/cosmetics/frames/healing.webp"); }
+.look-frame-blows { --portrait-art: url("/cosmetics/frames/blows.webp"); }
+.look-frame-dungeon { --portrait-art: url("/cosmetics/frames/dungeon.webp"); }
+.look-frame-boss { --portrait-art: url("/cosmetics/frames/boss.webp"); }
+.look-frame-ember { --portrait-art: url("/cosmetics/frames/ember.webp"); }
+.look-frame-grove { --portrait-art: url("/cosmetics/frames/grove.webp"); }
+.look-frame-travel { --portrait-art: url("/cosmetics/frames/travel.webp"); }
+.look-frame-mounts { --portrait-art: url("/cosmetics/frames/mounts.webp"); }
+.look-frame-pets { --portrait-art: url("/cosmetics/frames/pets.webp"); }
+.look-frame-rep { --portrait-art: url("/cosmetics/frames/rep.webp"); }
+.look-frame-social { --portrait-art: url("/cosmetics/frames/social.webp"); }
+.look-frame-consume { --portrait-art: url("/cosmetics/frames/consume.webp"); }
+.look-frame-playtime { --portrait-art: url("/cosmetics/frames/playtime.webp"); }
+.look-frame-food { --portrait-art: url("/cosmetics/frames/food.webp"); }
+.look-frame-lucky { --portrait-art: url("/cosmetics/frames/lucky.webp"); }
+.look-frame-legend { --portrait-art: url("/cosmetics/frames/legend.webp"); }
+.look-frame-artisan { --portrait-art: url("/cosmetics/frames/artisan.webp"); }
+.look-frame-champion { --portrait-art: url("/cosmetics/frames/champion.webp"); }
+.look-frame-parse95 { --portrait-art: url("/cosmetics/frames/parse95.webp"); }
+.look-frame-void { --portrait-art: url("/cosmetics/frames/void.webp"); }
+.look-frame-bronze { --portrait-art: url("/cosmetics/frames/bronze.webp"); }
+.look-frame-alts2 { --portrait-art: url("/cosmetics/frames/alts2.webp"); }
+.look-frame-alts5 { --portrait-art: url("/cosmetics/frames/alts5.webp"); }
 .look-name { color: var(--nm) !important; }
 .look-name-green { --nm: #4ade5b; }
 .look-name-blue { --nm: #58a6ff; }

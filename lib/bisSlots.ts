@@ -1,3 +1,4 @@
+import type { Price } from "./currencies";
 // Types and slot names for Pre-BiS lists and pre-built sets (lib/bis.ts),
 // kept apart from the set data so client components can use them without
 // bundling it.
@@ -77,9 +78,9 @@ export type PrebisSource = {
   faction: "Alliance" | "Horde" | null;
   // The drop chance is Wowhead's for Forever (else Classic's loot tables)
   forever?: boolean;
-  // What a vendor asks: copper, or so many of a currency
+  // What a vendor asks: copper, currencies, or both
   copper?: number;
-  tokens?: { n: number; name: string };
+  tokens?: Price[];
 };
 export type PrebisInfo = {
   quality: string | null; // "#a335ee", from the items table

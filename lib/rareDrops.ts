@@ -14,7 +14,9 @@ import { collectionLog, fullName, itemPlaces, placeLog, type CollectionLog, type
 import { charactersWithFinds, readFinds } from "./findStore";
 import { sameBoss } from "./foreverDungeons";
 import { encyclopedia } from "./encyclopedia";
+import { changeStamp } from "./changeStamp";
 import { inBatches } from "./inBatches";
+import { stableCache } from "./stableCache";
 import { itemLooks } from "./goldWallet";
 import { wholePlace } from "./instanceWings";
 import { itemSourcesForever, warmDrops } from "./itemSources";
@@ -61,7 +63,9 @@ function killsFor(log: CollectionLog, x: Raw): number | null {
   return null;
 }
 
-async function build(): Promise<RareDrop[]> {
+// `whole` is false when some of it couldn't be read
+async function build(): Promise<{ drops: RareDrop[]; whole: boolean }> {
+  let whole = true;
   const [log, runs, m, { data: rows, error }, { data: posts }, withFinds] = await Promise.all([
     collectionLog(),
     reviewRuns(),
@@ -71,6 +75,7 @@ async function build(): Promise<RareDrop[]> {
     charactersWithFinds().catch(() => null),
   ]);
   if (error) throw new Error(error.message);
+  if (!m || !posts || !withFinds) whole = false;
   const people = new Map(log.people.map((p) => [low(p.name), p]));
   const all: Raw[] = [];
 
@@ -98,6 +103,7 @@ async function build(): Promise<RareDrop[]> {
     if (!who) return [];
     const kept = withFinds && !withFinds.has(c.id) ? [] : await readFinds(c.id).catch((e) => {
       console.error("finds:", e);
+      whole = false;
       return [] as LootFind[];
     });
     const live = normalizeLootStats({ recent: c.recent })?.recent ?? [];
@@ -141,7 +147,7 @@ async function build(): Promise<RareDrop[]> {
   await warmDrops(fromBoss);
   const [looks, sources] = await Promise.all([itemLooks(ids, m), inBatches(fromBoss, 12, async (id) => [id, (await itemSourcesForever(id)).sources] as const).then((l) => new Map(l))]);
 
-  return all
+  const drops = all
     .filter((x) => x.q >= 4 || !x.id || !quest.has(x.id))
     .map((x): RareDrop => {
       const look = x.id ? looks.get(x.id) : undefined;
@@ -166,17 +172,43 @@ async function build(): Promise<RareDrop[]> {
       };
     })
     .sort((a, b) => b.at - a.at);
+  return { drops, whole };
+}
+
+// Kept until something changes (lib/changeStamp), for every server copy.
+// Prices move on their own, so it's also renewed in the background.
+const saved = stableCache(
+  "rare-drops-1",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (stamp: string) => {
+    const got = await build();
+    if (!got.whole) throw new Partial(got.drops); // not saved
+    return got.drops;
+  },
+  30 * 60
+);
+class Partial extends Error {
+  constructor(readonly drops: RareDrop[]) {
+    super("some drops couldn't be read");
+  }
 }
 
 const KEEP_MS = 5 * 60 * 1000;
-let kept: { at: number; data: Promise<RareDrop[]> } | null = null;
+let kept: { at: number; stamp: string | null; data: Promise<RareDrop[]> } | null = null;
 
-export function rareDrops(): Promise<RareDrop[]> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.data;
-  const entry = { at: Date.now(), data: build() };
+export async function rareDrops(): Promise<RareDrop[]> {
+  const stamp = await changeStamp().catch((e) => (console.error("change stamp:", e), null));
+  if (kept && kept.stamp === stamp && Date.now() - kept.at < KEEP_MS) return kept.data;
+  const data = stamp
+    ? saved(stamp).catch((e) => {
+        if (e instanceof Partial) return e.drops;
+        throw e;
+      })
+    : build().then((x) => x.drops);
+  const entry = { at: Date.now(), stamp, data };
   kept = entry;
-  entry.data.catch(() => {
+  data.catch(() => {
     if (kept === entry) kept = null;
   });
-  return entry.data;
+  return data;
 }

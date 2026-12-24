@@ -42,7 +42,7 @@ type Mem = { rows: CachedRun[]; sig: string; at: number; checked: number };
 let mem: Mem | null = null;
 let loading: Promise<Mem | null> | null = null;
 
-async function signature(): Promise<string | null> {
+export async function runsSignature(): Promise<string | null> {
   const [{ count, error: e1 }, { data, error: e2 }] = await Promise.all([
     supabase.from("instance_runs").select("id", { count: "exact", head: true }),
     // Loot reaches the newest runs a little after they're stored
@@ -120,7 +120,7 @@ async function current(): Promise<CachedRun[]> {
   if (mem && now - mem.checked < CHECK_EVERY) return mem.rows;
   if (!loading) {
     loading = (async () => {
-      const sig = await signature();
+      const sig = await runsSignature();
       if (mem && sig && sig === mem.sig && Date.now() - mem.at < MAX_AGE) {
         mem.checked = Date.now();
         return mem;

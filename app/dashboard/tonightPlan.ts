@@ -158,7 +158,7 @@ function shopping(i: TonightInput, rates: Rate[]): Scored[] {
   type Way = { g: Goal; cost: number; where: string; key: string };
   const ways: Way[] = me.goals.flatMap((g) => {
     const w: Way[] = [];
-    if (g.vendor?.copper) w.push({ g, cost: g.vendor.copper, where: `Sold by ${g.vendor.name} in ${g.vendor.zone}`, key: `vendor ${g.vendor.name}` });
+    if (g.vendor?.copper && !g.vendor.tokens) w.push({ g, cost: g.vendor.copper, where: `Sold by ${g.vendor.name} in ${g.vendor.zone}`, key: `vendor ${g.vendor.name}` });
     if (g.buy) w.push({ g, cost: g.buy, where: "On the auction house", key: "ah" });
     if (g.craft?.cost != null && g.craft.crafters.length) {
       const by = g.craft.crafters[0];

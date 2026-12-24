@@ -10,6 +10,13 @@ import { callRaids, when, type Reply } from "./api";
 
 const FIELD = "mt-1 block rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-gray-100";
 const MAIN = "rounded border border-amber-600/70 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/10 disabled:opacity-40";
+const KEYED = {
+  yes: "Attuned",
+  bank: "Attuned, but the Drakefire Amulet is in the bank",
+  lost: "Quests done, but no Drakefire Amulet in their bags or bank",
+  no: "Not attuned",
+  unknown: "Attunement not known until they sync with tracker addon 1.9.34",
+} as const;
 const COMING = { yes: "Coming", maybe: "Maybe", no: "Not coming" } as const;
 // What a date-and-time box wants, in the visitor's own time
 const local = (t: number) => new Date(t * 1000 - new Date(t * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -232,6 +239,7 @@ function Row({ a, moved }: { a: Going; moved: boolean }) {
       {a.coming !== "no" && c && (
         <ul className="space-y-0.5 text-gray-300">
           <li>{a.supplies ? "Consumables ready" : "Consumables not ready"}{a.logs ? " · logging it" : ""}{a.locked ? <span className="text-red-300"> · locked out</span> : null}</li>
+          {c.attuned && <li className={c.attuned === "yes" ? undefined : c.attuned === "unknown" ? "text-gray-500" : "text-amber-300"}>{KEYED[c.attuned]}</li>}
           <li>{!c.gearKnown ? "Gear hasn't synced yet" : c.noEnchant.length ? <span className="text-amber-300">No enchant on: {c.noEnchant.join(", ")}</span> : "Every slot checked is enchanted"} · <Link href={`/character/${a.character}/ready`} className="text-amber-300 hover:underline">Raid checklist</Link></li>
           <li>
             {c.loot.length ? <>{c.lootFrom === "set" ? "Suggested loot" : "After"}: {c.loot.map((l, i) => (

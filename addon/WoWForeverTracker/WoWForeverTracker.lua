@@ -1704,6 +1704,202 @@ local function exportReputations()
         and WFTSyncDB.reputations or {}
 end
 
+-- Raid attunements (2026-12-24, addon 1.9.34) - of Forever's raids only
+-- Onyxia's Lair needs one. Sends which quests of the chain are finished or
+-- in the log, and where the Drakefire Amulet is. The site's
+-- lib/attunements.ts has the same quests, in order. nil when this client
+-- can't say which quests are finished, so it never looks like "not started".
+local collectAttune
+do
+    local QUESTS = {
+        -- Horde
+        4903, 4941, 4974, 6566, 6567, 6568, 6569, 6570, 6582, 6583, 6584, 6585, 6601, 6602,
+        -- Alliance
+        4182, 4183, 4184, 4185, 4186, 4223, 4224, 4241, 4242, 4264, 4282, 4322, 6402, 6403, 6501, 6502,
+    }
+    local AMULET = 16309
+    local function api(space, name)
+        local t = _G[space]
+        return (type(t) == "table" and type(t[name]) == "function" and t[name])
+            or (type(_G[name]) == "function" and _G[name]) or nil
+    end
+    local function ask(fn, ...)
+        if not fn then return nil end
+        local ok, v = pcall(fn, ...)
+        if ok then return v end
+        return nil
+    end
+    collectAttune = function()
+        local finished = api("C_QuestLog", "IsQuestFlaggedCompleted")
+        if not finished or not pcall(finished, QUESTS[1]) then return nil end
+        local onQuest = api("C_QuestLog", "IsOnQuest")
+        local logIndex = api("C_QuestLog", "GetLogIndexForQuestID") or api("C_QuestLog", "GetQuestLogIndexByID")
+        local objectives = api("C_QuestLog", "GetQuestObjectives")
+        local out = { v = 1, done = {}, active = {} }
+        for _, id in ipairs(QUESTS) do
+            if ask(finished, id) == true then
+                table.insert(out.done, id)
+            else
+                local on = ask(onQuest, id) == true
+                if not on and not onQuest then
+                    on = (tonumber(ask(logIndex, id)) or 0) > 0
+                end
+                if on then
+                    local left = {}
+                    local list = ask(objectives, id)
+                    if type(list) == "table" then
+                        for _, o in ipairs(list) do
+                            if type(o) == "table" and not o.finished and type(o.text) == "string" and o.text ~= "" then
+                                table.insert(left, o.text)
+                            end
+                        end
+                    end
+                    table.insert(out.active, { id = id, left = left })
+                end
+            end
+        end
+        local count = api("C_Item", "GetItemCount")
+        local held = tonumber(ask(count, AMULET)) or 0
+        out.amulet = held
+        out.bank = math.max(0, (tonumber(ask(count, AMULET, true)) or 0) - held)
+        return out
+    end
+end
+
+-- Currencies and what vendors ask in them (2026-12-24, addon 1.9.34) - how
+-- many Tarnished Undermine Reals, Marks of Honor and so on the character
+-- holds, bank included, and the price of anything a vendor it opens sells
+-- for them. Prices are kept in WFTSyncDB.vendorCosts by item and vendor.
+local collectPurse, collectVendorCosts
+do
+    -- Counted even at zero, so the site can say "has 0": Undermine Real,
+    -- Mark of Honor, and the three older marks
+    local ITEMS = { 226404, 274895, 20558, 20559, 20560 }
+    local REAL_CURRENCY = 3469
+    local MOST, DAYS = 400, 14
+
+    local function api(space, name)
+        local t = _G[space]
+        return (type(t) == "table" and type(t[name]) == "function" and t[name])
+            or (type(_G[name]) == "function" and _G[name]) or nil
+    end
+    local function costs()
+        if type(WFTSyncDB) ~= "table" then return {} end
+        if type(WFTSyncDB.vendorCosts) ~= "table" then WFTSyncDB.vendorCosts = {} end
+        return WFTSyncDB.vendorCosts
+    end
+    local function itemName(id)
+        local fn = api("C_Item", "GetItemInfo")
+        if not fn then return nil end
+        local ok, name = pcall(fn, id)
+        return ok and type(name) == "string" and name or nil
+    end
+
+    collectPurse = function()
+        local list, seen = {}, {}
+        local info = type(_G.C_CurrencyInfo) == "table" and _G.C_CurrencyInfo or {}
+        local function add(name, n)
+            if type(name) == "string" and name ~= "" and tonumber(n) then
+                table.insert(list, { name = name, n = tonumber(n) })
+            end
+        end
+        if type(info.GetCurrencyInfo) == "function" then
+            local ok, c = pcall(info.GetCurrencyInfo, REAL_CURRENCY)
+            if ok and type(c) == "table" then add(c.name, c.quantity) end
+        end
+        if type(info.GetCurrencyListSize) == "function" and type(info.GetCurrencyListInfo) == "function" then
+            local ok, size = pcall(info.GetCurrencyListSize)
+            for i = 1, math.min(ok and tonumber(size) or 0, 150) do
+                local okI, c = pcall(info.GetCurrencyListInfo, i)
+                if okI and type(c) == "table" and not c.isHeader then add(c.name, c.quantity) end
+            end
+        end
+        local count = api("C_Item", "GetItemCount")
+        local function item(id, name)
+            if seen[id] or not count then return end
+            seen[id] = true
+            local ok, n = pcall(count, id, true)
+            if ok then add(name or itemName(id), n) end
+        end
+        for _, id in ipairs(ITEMS) do item(id) end
+        for _, e in pairs(costs()) do
+            for _, p in ipairs(type(e) == "table" and e.price or {}) do
+                if p.id then item(p.id, p.name) end
+            end
+        end
+        return { v = 1, t = time(), list = list }
+    end
+
+    collectVendorCosts = function()
+        local out, since = {}, time() - DAYS * 86400
+        for _, e in pairs(costs()) do
+            if type(e) == "table" and (e.t or 0) >= since then table.insert(out, e) end
+        end
+        table.sort(out, function(a, b) return a.t > b.t end)
+        for i = #out, MOST + 1, -1 do out[i] = nil end
+        return #out > 0 and out or nil
+    end
+
+    local function scan()
+        local guid = safeGet("UnitGUID", "npc")
+        local vendor = safeGet("UnitName", "npc")
+        local okG, npc = pcall(string.match, guid, "^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+        npc = okG and tonumber(npc) or nil
+        if not npc or type(vendor) ~= "string" then return end
+        local side = safeGet("UnitFactionGroup", "npc")
+        local db = costs()
+        for i = 1, math.min(tonumber(safeGet("GetMerchantNumItems")) or 0, 300) do
+            local kinds = tonumber(safeGet("GetMerchantItemCostInfo", i)) or 0
+            local link = kinds > 0 and safeGet("GetMerchantItemLink", i)
+            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+            if id then
+                local price, whole = {}, true
+                for k = 1, kinds do
+                    local _, n, costLink, currency = safeGet("GetMerchantItemCostItem", i, k)
+                    local isItem = type(costLink) == "string" and tonumber(costLink:match("item:(%d+)")) or nil
+                    local name = type(currency) == "string" and currency ~= "" and currency
+                        or (type(costLink) == "string" and costLink:match("%[(.-)%]")) or nil
+                    -- Not loaded yet: MERCHANT_UPDATE brings it round again
+                    if not name or not tonumber(n) or tonumber(n) <= 0 then whole = false break end
+                    price[k] = { n = tonumber(n), name = name, id = isItem }
+                end
+                if whole then
+                    local copper = 0
+                    if type(_G.C_MerchantFrame) == "table" and type(_G.C_MerchantFrame.GetItemInfo) == "function" then
+                        local ok, m = pcall(_G.C_MerchantFrame.GetItemInfo, i)
+                        copper = ok and type(m) == "table" and tonumber(m.price) or 0
+                    else
+                        local _, _, p = safeGet("GetMerchantItemInfo", i)
+                        copper = tonumber(p) or 0
+                    end
+                    db[id .. "-" .. npc] = {
+                        item = id, npc = npc, vendor = vendor, zone = safeGet("GetRealZoneText"),
+                        side = (side == "Alliance" or side == "Horde") and side or nil,
+                        copper = copper, price = price, t = time(),
+                    }
+                end
+            end
+        end
+    end
+
+    local frame = CreateFrame("Frame")
+    pcall(frame.RegisterEvent, frame, "MERCHANT_SHOW")
+    pcall(frame.RegisterEvent, frame, "MERCHANT_UPDATE")
+    local due = false
+    frame:SetScript("OnEvent", function()
+        if due then return end
+        if type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function" then
+            due = true
+            _G.C_Timer.After(0.5, function()
+                due = false
+                pcall(scan)
+            end)
+        else
+            pcall(scan)
+        end
+    end)
+end
+
 -- PvP (2026-11-05, addon 1.9.2) - honor plus whichever lifetime kill
 -- counters this client answers. The site also reads honorable kills and
 -- killing blows from the Statistics pane, so nil values here are fine.
@@ -2114,6 +2310,16 @@ local function buildExport()
     out.reputations = okRep and reputations or nil
     local okPvp, pvp = pcall(collectPvp)
     out.pvp = okPvp and pvp or nil
+    -- Raid attunements (1.9.34) - rides with the PvP totals, which the site
+    -- keeps as they come
+    if out.pvp then
+        local okAttune, attune = pcall(collectAttune)
+        out.pvp.attune = okAttune and attune or nil
+        local okPurse, purse = pcall(collectPurse)
+        out.pvp.purse = okPurse and purse or nil
+    end
+    local okCosts, vendorCosts = pcall(collectVendorCosts)
+    out.vendorCosts = okCosts and vendorCosts or nil
     -- PvP kill/death log (1.9.5) - see the PvP kill/death log section. The
     -- whole recent log goes every time; the website skips entries it has
     -- already posted.

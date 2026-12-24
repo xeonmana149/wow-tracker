@@ -455,7 +455,7 @@ export default function FriendsBrowser({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate font-bold"><PlayerName id={p.id} name={p.name} title /></span>
+                    <span className="block font-bold"><PlayerName id={p.id} name={p.name} title /></span>
                     <span className="sub mt-1 block truncate text-xs text-gray-400">
                       {p.characters.length} {p.characters.length === 1 ? "character" : "characters"} · highest
                       level {highest}

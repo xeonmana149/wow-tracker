@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type ReactNode } from "react";
-import { titleName, type AllLooks, type Look } from "../lib/looks";
+import { titleParts, type AllLooks, type Look } from "../lib/looks";
 
 // Everyone's cosmetics, asked for once per visit and shared by every name
 // and picture on the page
@@ -52,12 +52,17 @@ export function useFrame(src: string | null | undefined): string {
   return frameClass(id && all ? all.looks[all.chars[id]]?.frame : null);
 }
 
-// A player's name in their colour, with their title under it when asked
+// A player's name in their colour, with their title when asked
 export function PlayerName({ id, name, title = false }: { id: string; name: string; title?: boolean }) {
   const look = useLooks()?.looks[id];
-  const says = title ? titleName(look?.title) : null;
-  const shown = <span className={nameClass(look?.color)}>{name}</span>;
-  return says ? <span className="inline-block min-w-0 max-w-full truncate align-middle leading-tight">{shown}<span className="block truncate text-xs font-normal text-amber-200/80">{says}</span></span> : shown;
+  return title ? <TitledPlayer name={name} look={look} /> : <span className={nameClass(look?.color)}>{name}</span>;
+}
+
+// "Coinmaster Name", "Name the Peerless", "Name, Professionally Unemployed"
+export function TitledPlayer({ name, look }: { name: string; look: Look | null | undefined }) {
+  const { before, after } = titleParts(look);
+  const says = "font-normal text-amber-200/90";
+  return <span className="[overflow-wrap:anywhere]">{before && <span className={says}>{before}</span>}<span className={nameClass(look?.color)}>{name}</span>{after && <span className={says}>{after}</span>}</span>;
 }
 
 // Around an account's own picture

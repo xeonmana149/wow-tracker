@@ -21,6 +21,8 @@ import ImportPanel from "./ImportPanel";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
+import CurrencyCard from "./CurrencyCard";
+import { toPurse } from "../../../lib/currencies";
 import EnchantsCard from "./EnchantsCard";
 import NextUpgrades from "../../upgrades/NextUpgrades";
 import PreBisCard from "./PreBisCard";
@@ -31,6 +33,7 @@ import StatPeriods from "../../StatPeriods";
 import PvpCard, { type PvpData } from "./PvpCard";
 import { CharacterLootCard } from "../../LootCard";
 import { normalizeLootStats } from "../../../lib/lootStats";
+import AttunementsCard from "./AttunementsCard";
 import DungeonsCard from "./DungeonsCard";
 import RaidParseChip from "./RaidParseChip";
 import RecentRunsCard from "./RecentRunsCard";
@@ -423,22 +426,29 @@ export default async function CharacterPage({
             suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
             equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
             faction={character.faction ?? faction ?? null}
+            purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
           />
           {character.level >= 60 && <EnchantsCard characterId={character.id} characterName={character.name} />}
           </div>
+          <div className="min-w-0 space-y-4">
+          <CurrencyCard name={character.name} raw={(character.pvp as { purse?: unknown } | null)?.purse} />
           <WishlistCard
             characterId={character.id}
             ownerId={character.user_id}
             items={wishlist ?? []}
             equipped={(gear ?? []).map((g) => g.item_id)}
           />
+          </div>
       </div>
           ) },
           { key: "runs", label: "Runs & loot", content: (
             <>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <RecentRunsCard characterId={character.id} name={character.name} cls={character.class} runs={joinSplitRuns((runRows ?? []) as RunRow[]).slice(0, 10)} />
-          <DungeonsCard stats={withoutGold(statisticRows ?? [])} />
+          <div className="space-y-4">
+            <AttunementsCard name={character.name} faction={character.faction ?? faction ?? null} raw={(character.pvp as { attune?: unknown } | null)?.attune} />
+            <DungeonsCard stats={withoutGold(statisticRows ?? [])} />
+          </div>
       </div>
       <div className="mt-4">
           <CharacterLootCard stats={normalizeLootStats(character.loot_stats)} />

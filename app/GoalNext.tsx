@@ -1,7 +1,9 @@
 import Link from "next/link";
 import AddToList from "./auction/AddToList";
 import { Money } from "./auction/ui";
+import type { Purse } from "../lib/currencies";
 import type { GoalAction } from "../lib/goalTypes";
+import CurrencyCost from "./CurrencyCost";
 import { Chance } from "./SourceMark";
 
 const pct = (c: number) => `${c >= 10 ? Math.round(c) : +c.toFixed(1)}%`;
@@ -11,7 +13,7 @@ export const plannerHref = (place: string) => `/planner?place=${encodeURICompone
 // The next step for an item somebody still needs: who can craft it and what
 // that costs against buying, or where it drops (lib/goals.ts). `buy` also
 // says the listed price, for places that don't show it already.
-export default function GoalNext({ action, buy = false }: { action: GoalAction; buy?: boolean }) {
+export default function GoalNext({ action, buy = false, purse }: { action: GoalAction; buy?: boolean; purse?: Purse | null }) {
   const { craft, at } = action;
   // The Pre-BiS card names the vendor itself
   const vendor = buy ? action.vendor : null;
@@ -25,8 +27,9 @@ export default function GoalNext({ action, buy = false }: { action: GoalAction; 
           <span className="font-semibold text-emerald-300">
             Sold by {vendor.name} in {vendor.zone}
           </span>
-          <span className="inline-flex items-center gap-1 text-gray-400">
-            for {vendor.copper ? <Money c={vendor.copper} /> : vendor.tokens ? `${vendor.tokens.n} ${vendor.tokens.name}` : null}
+          <span className="inline-flex flex-wrap items-center gap-1 text-gray-400">
+            for {vendor.tokens && <CurrencyCost price={vendor.tokens} purse={purse} />}
+            {vendor.tokens && vendor.copper ? "and" : null} {vendor.copper ? <Money c={vendor.copper} /> : null}
           </span>
         </p>
       ) : null}

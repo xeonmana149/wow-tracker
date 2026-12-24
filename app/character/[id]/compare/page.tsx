@@ -11,6 +11,7 @@ import { gearItem, type GearItem } from "../../../../lib/gearItem";
 import { goalActions } from "../../../../lib/goals";
 import { RACE_FACTION } from "../../../../lib/options";
 import { supabase } from "../../../../lib/supabase";
+import { heldText, priceText, toPurse } from "../../../../lib/currencies";
 import Compare, { type SwapCost } from "./Compare";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ function bySlot(picks: Pick[]): Map<string, number> {
 
 export default async function ComparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ id }, sp] = [await params, await searchParams];
-  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec").eq("id", id).single();
+  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, purse:pvp->purse").eq("id", id).single();
   if (!c) notFound();
   const [gearQ, prebisQ, loadoutQ, talentQ] = await Promise.all([
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
@@ -121,6 +122,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   const have = new Set(worn.map((g) => g.item_id));
   const need = [...new Set(Object.values(to).flatMap((i) => (i && !have.has(i.id) ? [i.id] : [])))];
   const actions = need.length ? await goalActions(need, c.faction ?? RACE_FACTION[c.race] ?? null, c.name).catch(() => null) : {};
+  const purse = toPurse(c.purse);
   const costs: Record<number, SwapCost> = {};
   for (const itemId of have) if (itemId) costs[itemId] = { how: "have" };
   if (actions)
@@ -129,10 +131,10 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
       const ways = [
         x?.buy ? { how: "auction" as const, copper: x.buy, who: null } : null,
         x?.craft?.cost && x.craft.crafters.length ? { how: "craft" as const, copper: x.craft.cost, who: x.craft.crafters[0].character } : null,
-        x?.vendor?.copper ? { how: "vendor" as const, copper: x.vendor.copper, who: x.vendor.name } : null,
+        x?.vendor?.copper && !x.vendor.tokens ? { how: "vendor" as const, copper: x.vendor.copper, who: x.vendor.name } : null,
       ].filter((w) => w !== null).sort((p, q) => p.copper - q.copper);
       costs[itemId] = ways[0]
-        ?? (x?.vendor?.tokens ? { how: "tokens", text: `${x.vendor.tokens.n} ${x.vendor.tokens.name} from ${x.vendor.name}` } : x?.at ? { how: "place", text: [x.at.boss ?? x.at.quest, x.at.place].filter(Boolean).join(", ") } : x?.craft ? { how: "place", text: `Crafted (${x.craft.prof}), but nobody here can make it` } : { how: "unknown" });
+        ?? (x?.vendor?.tokens ? { how: "tokens", text: `${x.vendor.tokens.map((p) => { const h = heldText(p, purse); return priceText([p]) + (h ? ` (${h.text})` : ""); }).join(" and ")} from ${x.vendor.name}` } : x?.at ? { how: "place", text: [x.at.boss ?? x.at.quest, x.at.place].filter(Boolean).join(", ") } : x?.craft ? { how: "place", text: `Crafted (${x.craft.prof}), but nobody here can make it` } : { how: "unknown" });
     }
 
   // Hit that isn't from gear, for the chance to miss a boss

@@ -4,6 +4,7 @@
 // so is gold.
 
 import "server-only";
+import { changeStamp } from "./changeStamp";
 import { bossKills, competitionData, competitions, weekList, type Char } from "./competitions";
 import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
@@ -11,6 +12,7 @@ import { summarizeBosses } from "./runBosses";
 import { clearsByPlace } from "./runRecords";
 import type { ReviewRun } from "./runReview";
 import { formatDuration, isRaid } from "./runs";
+import { stableCache } from "./stableCache";
 import { supabase } from "./supabase";
 import { weekMvp } from "./weeklyRecap";
 import type { FameEntry, GroupHistory, HistoryEvent, HistoryKind, SharedMilestone } from "./groupHistoryTypes";
@@ -40,13 +42,23 @@ export async function pastMvps(): Promise<GroupHistory["mvps"]> {
   return recaps.filter((r) => r.mvp.who.length).map((r) => ({ week: r.week, who: r.mvp.who, points: r.mvp.points }));
 }
 
-async function build(): Promise<GroupHistory> {
-  const quiet = <T,>(what: string, p: Promise<T>, none: T) => p.catch((e) => (console.error(`history ${what}:`, e), none));
+// `whole` is false when some of it couldn't be read
+async function build(): Promise<{ history: GroupHistory; whole: boolean }> {
+  let whole = true;
+  const quiet = <T,>(what: string, p: Promise<T>, none: T) =>
+    p.catch((e) => {
+      console.error(`history ${what}:`, e);
+      whole = false;
+      return none;
+    });
   const [d, log, drops, parses, comp, mvps] = await Promise.all([
     competitionData(),
     posts(),
     quiet("drops", rareDrops(), []),
-    quiet("parses", loadBestParses().then((x) => x.best), []),
+    quiet("parses", loadBestParses().then((x) => {
+      if (!x.whole) whole = false;
+      return x.best;
+    }), []),
     competitions(),
     quiet("mvps", pastMvps(), []),
   ]);
@@ -214,17 +226,44 @@ async function build(): Promise<GroupHistory> {
   const mv = leaders(crowns);
   put("Most MVP weeks", mv.who, `MVP of ${plural(mv.most, "week")}`, null, "/recap");
 
-  return { players: d.players, events, fame, milestones, mvps, since: runs[0] ? at(runs[0]) : null };
+  return { whole, history: { players: d.players, events, fame, milestones, mvps, since: runs[0] ? at(runs[0]) : null } };
+}
+
+// Kept until something changes (lib/changeStamp) or a new week starts, for
+// every server copy, and renewed in the background now and then
+const saved = stableCache(
+  "group-history-1",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (stamp: string, week: string) => {
+    const got = await build();
+    if (!got.whole) throw new Partial(got.history); // not saved
+    return got.history;
+  },
+  30 * 60
+);
+class Partial extends Error {
+  constructor(readonly history: GroupHistory) {
+    super("some of the history couldn't be read");
+  }
 }
 
 const KEEP_MS = 10 * 60 * 1000;
-let kept: { at: number; data: Promise<GroupHistory> } | null = null;
-export function groupHistory(): Promise<GroupHistory> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.data;
-  const entry = { at: Date.now(), data: build() };
+let kept: { at: number; key: string | null; data: Promise<GroupHistory> } | null = null;
+export async function groupHistory(): Promise<GroupHistory> {
+  const stamp = await changeStamp().catch((e) => (console.error("change stamp:", e), null));
+  const week = weekList()[0];
+  const key = stamp && `${stamp}|${week}`;
+  if (kept && kept.key === key && Date.now() - kept.at < KEEP_MS) return kept.data;
+  const data = stamp
+    ? saved(stamp, week).catch((e) => {
+        if (e instanceof Partial) return e.history;
+        throw e;
+      })
+    : build().then((x) => x.history);
+  const entry = { at: Date.now(), key, data };
   kept = entry;
-  entry.data.catch(() => {
+  data.catch(() => {
     if (kept === entry) kept = null;
   });
-  return entry.data;
+  return data;
 }

@@ -3,9 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { characterAvatarUrl, classIcon, iconUrl } from "../../../lib/icons";
-import { LOOKS, PARTS, titleName, type Look, type LookPart, type MyLooks } from "../../../lib/looks";
+import { LOOKS, PARTS, canLead, type Look, type LookPart, type MyLooks } from "../../../lib/looks";
 import { supabase } from "../../../lib/supabase";
-import { frameClass, lookSaved, nameClass } from "../../Look";
+import { frameClass, lookSaved, nameClass, TitledPlayer } from "../../Look";
+
+// Frames are last because there are so many
+const ORDER: LookPart[] = ["title", "color", "frame"];
+const GROUPS = [...new Set(LOOKS.frame.flatMap((o) => o.group ?? []))].sort();
 
 const HEAD: Record<LookPart, { title: string; none: string }> = {
   title: { title: "Title", none: "No title" },
@@ -38,6 +42,9 @@ export default function Cosmetics() {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [checking, setChecking] = useState(false);
+  const [find, setFind] = useState("");
+  const [group, setGroup] = useState("");
+  const [had, setHad] = useState(false);
   useEffect(() => {
     let alive = true;
     call().then((m) => {
@@ -64,9 +71,11 @@ export default function Cosmetics() {
   if (!mine || !draft) return <p className="mt-6 text-gray-400" role="status">Checking what you&apos;ve unlocked. This can take a few seconds.</p>;
 
   const locked = PARTS.filter((p) => draft[p] && !mine.open[p].includes(draft[p]!));
-  const changed = PARTS.some((p) => draft[p] !== mine.look[p]);
+  const changed = PARTS.some((p) => draft[p] !== mine.look[p]) || !!draft.front !== !!mine.look.front;
   const pick = (p: LookPart, key: string | null) => {
-    setDraft({ ...draft, [p]: key });
+    const next = { ...draft, [p]: key };
+    if (!canLead(next.title)) delete next.front;
+    setDraft(next);
     setSaid("");
   };
   const save = async () => {
@@ -91,8 +100,13 @@ export default function Cosmetics() {
       <section className="sticky top-2 z-20 mt-4 flex flex-wrap items-center gap-4 rounded-lg border border-amber-700 bg-neutral-900 p-4 shadow-lg shadow-black/50" aria-label="How you'll look">
         {face(64, draft.frame)}
         <div className="min-w-0 flex-1 basis-40">
-          <p className="truncate text-xl font-bold"><span className={nameClass(draft.color)}>{mine.name}</span></p>
-          <p className="text-sm text-amber-200/80">{titleName(draft.title) ?? <span className="text-gray-500">No title</span>}</p>
+          <p className="text-xl font-bold"><TitledPlayer name={mine.name} look={draft} /></p>
+          {canLead(draft.title) && (
+            <label className="mt-1 flex items-center gap-2 text-sm text-gray-300">
+              <input type="checkbox" checked={!!draft.front} onChange={(e) => { setDraft({ ...draft, front: e.target.checked ? true : undefined }); setSaid(""); }} className="h-4 w-4 accent-amber-500" />
+              Title before my name
+            </label>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {changed && <button type="button" onClick={() => { setDraft(mine.look); setSaid(""); }} className="rounded bg-neutral-700 px-3 py-1.5 text-sm font-semibold">Undo</button>}
@@ -101,22 +115,37 @@ export default function Cosmetics() {
         <p role="status" className="w-full text-sm text-gray-300 empty:hidden">{locked.length ? `Just a preview: you haven't unlocked ${locked.length > 1 ? "all of these" : "this"} yet.` : said || (checking ? "Checking for anything new you've unlocked." : "")}</p>
       </section>
 
-      {PARTS.map((p) => {
-        const list = [...LOOKS[p]].sort((a, b) => Number(mine.open[p].includes(b.key)) - Number(mine.open[p].includes(a.key)));
+      {ORDER.map((p) => {
+        const all = [...LOOKS[p]].sort((a, b) => Number(mine.open[p].includes(b.key)) - Number(mine.open[p].includes(a.key)));
+        const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+        const list = p !== "frame" ? all : all.filter((o) => {
+          const text = `${o.name} ${o.group} ${mine.how.frame[o.key] ?? ""}`.toLowerCase();
+          return (!group || o.group === group) && (!had || mine.open.frame.includes(o.key)) && words.every((w) => text.includes(w));
+        });
         const box = (on: boolean) => `flex min-h-16 items-center gap-3 rounded border p-3 text-left ${on ? "border-amber-400 bg-amber-500/10" : "border-neutral-700 bg-neutral-800 hover:border-neutral-500"}`;
         return (
           <section key={p} className="mt-6">
-            <h2 className="text-lg font-bold">{HEAD[p].title} <span className="text-sm font-normal text-gray-400">{mine.open[p].length} of {list.length} unlocked</span></h2>
+            <h2 className="text-lg font-bold">{HEAD[p].title} <span className="text-sm font-normal text-gray-400">{mine.open[p].length} of {all.length} unlocked</span></h2>
+            {p === "frame" && (
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-gray-300">
+                <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search frames" aria-label="Search frames" className="min-w-0 flex-1 basis-40 rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-gray-100 sm:max-w-xs" />
+                <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Frame category" className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-gray-100">
+                  <option value="">All categories</option>
+                  {GROUPS.map((g) => <option key={g}>{g}</option>)}
+                </select>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={had} onChange={(e) => setHad(e.target.checked)} className="h-4 w-4 accent-amber-500" />Unlocked only</label>
+              </div>
+            )}
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <button type="button" aria-pressed={!draft[p]} onClick={() => pick(p, null)} className={box(!draft[p])}>
-                {p === "frame" && face(40, null)}
+                {p === "frame" && face(56, null)}
                 <span className="font-semibold">{HEAD[p].none}</span>
               </button>
               {list.map((o) => {
                 const open = mine.open[p].includes(o.key);
                 return (
                   <button key={o.key} type="button" aria-pressed={draft[p] === o.key} onClick={() => pick(p, o.key)} className={box(draft[p] === o.key)}>
-                    {p === "frame" && <span className={open ? "" : "opacity-50"}>{face(40, o.key)}</span>}
+                    {p === "frame" && <span className={open ? "" : "opacity-50"}>{face(56, o.key)}</span>}
                     <span className="min-w-0">
                       <span className={`font-semibold ${open ? "" : "opacity-70"} ${p === "color" ? nameClass(o.key) : ""}`}>{o.name}</span>
                       <span className="block text-xs text-gray-400">{open ? <span className="text-green-400">✓ <span className="sr-only">Unlocked: </span></span> : "Locked: "}{mine.how[p][o.key]}</span>
@@ -125,6 +154,7 @@ export default function Cosmetics() {
                 );
               })}
             </div>
+            {list.length === 0 && <p role="status" className="mt-3 text-sm text-gray-400">No frames match.</p>}
           </section>
         );
       })}

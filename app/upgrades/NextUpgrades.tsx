@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { EFFORT, evenRuns, SOURCES, type Alt, type EnchantPick, type ListKind, type Pick, type SlotRow, type UpgradeView, type Way } from "../../lib/upgradeMath";
 import { GEAR_SLOTS } from "../../lib/bisSlots";
 import type { Wallet } from "../../lib/goldGoals";
+import { priceText } from "../../lib/currencies";
+import CurrencyCost from "../CurrencyCost";
 import { supabase } from "../../lib/supabase";
 import { ago, itemHref, ItemIcon, Money } from "../auction/ui";
 import { loadGoldLight } from "../goals/api";
@@ -202,7 +204,7 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
               <summary className="cursor-pointer hover:text-gray-200">How this is worked out</summary>
               <div className="mt-2 space-y-1.5">
                 <p>Each slot shows one target from the list. Other gear only shows when you open the slot, and never takes the target&apos;s place.</p>
-                <p>Effort goes by {characterName}&apos;s own gold and reputation, who here can craft it, and how many runs give even odds of the drop. A dash means the site can&apos;t tell. It can&apos;t see how many vendor tokens {characterName} has.</p>
+                <p>Effort goes by {characterName}&apos;s own gold and reputation, who here can craft it, and how many runs give even odds of the drop. A dash means the site can&apos;t tell. Currencies like Reals and Marks are counted from {characterName}&apos;s last sync with addon 1.9.34 or newer.</p>
                 {view.noGain ? <p>{view.noGain}</p> : <p>The gain is a rough estimate against a raid boss from weapon damage, attack power, crit and hit. It leaves out procs, Use effects, spell damage, mana and survival, so a target can be better than its number.</p>}
                 {view.hit && <p>Hit: {view.hit.now}% now from gear, talents and race. {view.hit.need}% stops abilities missing a raid boss.</p>}
                 <MarkKey show={["forever", "classic", "estimate"]} />
@@ -221,7 +223,7 @@ function How({ w, rep }: { w: Way; rep?: Pick["rep"] }) {
   if (w.how === "gold")
     return <span className="inline-flex flex-wrap items-center gap-x-1"><Money c={w.copper} /> {w.via === "auction" ? "at the auction house" : w.via === "vendor" ? `from ${w.who}` : <>in materials{w.who ? `, made by ${w.who}` : ""}</>}</span>;
   if (w.how === "rep") return rep ? <>{rep.faction} · {rep.standing}</> : <>Reputation</>;
-  if (w.how === "tokens") return <>{w.n} {w.token} from {w.from}</>;
+  if (w.how === "tokens") return <><CurrencyCost price={w.price} purse={Object.fromEntries(w.price.flatMap((p, i) => (w.held[i] === null ? [] : [[p.name.toLowerCase(), w.held[i]!]])))} />{w.copper ? <> and <Money c={w.copper} /></> : null} from {w.from}</>;
   if (w.how === "reward") return <>{w.from}</>;
   if (w.how === "make") return <>{w.who ? `Crafted by ${w.who}` : `Crafted (${w.prof}), and nobody here can make it`}{w.short.length > 0 && ` · not enough for sale: ${w.short.slice(0, 3).join(", ")}`}</>;
   if (w.how === "unknown") return <>The site doesn&apos;t know where this comes from</>;
@@ -241,7 +243,10 @@ function Brief({ p }: { p: Pick }) {
   if (w.how === "gold") return <span className="inline-flex flex-wrap items-center gap-x-1">{w.via === "auction" ? "Auction house" : w.via === "craft" ? "Crafting" : "Vendor"} · <Money c={w.copper} /></span>;
   if (w.how === "run") return <>{w.raid ? "Raid" : "Dungeon"} · {w.place}</>;
   if (w.how === "rep" && p.rep) return <>Reputation · {p.rep.faction} {p.rep.standing}</>;
-  if (w.how === "tokens") return <>Vendor · {w.n} {w.token}</>;
+  if (w.how === "tokens") {
+    const short = w.price.flatMap((x, i) => (w.held[i] !== null && w.held[i]! < x.n ? [{ ...x, n: x.n - w.held[i]! }] : []));
+    return <>Vendor · {short.length ? `${priceText(short)} to go` : priceText(w.price)}</>;
+  }
   if (w.how === "make") return <>Crafting · {w.who ? "some materials aren't for sale" : "nobody here can make it"}</>;
   return <>Source unknown</>;
 }

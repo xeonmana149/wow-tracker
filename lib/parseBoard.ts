@@ -5,7 +5,8 @@
 // someone also uploaded there ("the parses here should be the wow forever
 // logs and not our own").
 import { supabase } from "./supabase";
-import { cachedRuns } from "./runCache";
+import { cachedRuns, runsSignature } from "./runCache";
+import { stableCache } from "./stableCache";
 import { inBatches } from "./inBatches";
 import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
@@ -27,13 +28,46 @@ export type BestParse = {
 // Raid bosses each player was there to kill, by raid (parse or not)
 export type RaidProgress = { raid: string; bosses: string[]; killed: Map<string, Set<string>> };
 
-export async function loadBestParses(): Promise<{
+type BestParses = {
   whole: boolean; // false when Warcraft Logs couldn't answer for some runs
   best: BestParse[];
   all: (BestParse & { at: number })[]; // every parse, not just the best
   progress: RaidProgress[];
   byName: Map<string, { id: string; name: string; class: string | null }>;
-}> {
+};
+
+// The last complete answer, until a run is added, renewed in the background.
+// It takes a while to put together, most of all when Warcraft Logs won't
+// answer, so an incomplete one is never saved over it.
+const saved = stableCache(
+  "best-parses-1",
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (runs: string) => {
+    const got = await findBestParses();
+    if (!got.whole) throw new Partial(got);
+    return { ...got, progress: got.progress.map((p) => ({ ...p, killed: [...p.killed].map(([who, bosses]) => [who, [...bosses]] as const) })), byName: [...got.byName] };
+  },
+  15 * 60
+);
+class Partial extends Error {
+  constructor(readonly got: BestParses) {
+    super("Warcraft Logs couldn't answer for every raid");
+  }
+}
+
+export async function loadBestParses(): Promise<BestParses> {
+  const runs = await runsSignature().catch(() => null);
+  if (!runs) return findBestParses();
+  try {
+    const got = await saved(runs);
+    return { ...got, progress: got.progress.map((p) => ({ ...p, killed: new Map(p.killed.map(([who, bosses]) => [who, new Set(bosses)])) })), byName: new Map(got.byName) };
+  } catch (e) {
+    if (e instanceof Partial) return e.got;
+    throw e;
+  }
+}
+
+async function findBestParses(): Promise<BestParses> {
   const data = await cachedRuns((r) => r.bosses_killed > 0, 300); // lib/runCache (egress)
   // Raids only (2026-12-03): dungeons have no parses
   const runs = joinSplitRuns((data ?? []) as RunRow[]).filter((r) => isRaid(r));

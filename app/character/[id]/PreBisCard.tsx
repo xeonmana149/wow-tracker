@@ -11,6 +11,8 @@ import { PREBIS_SELECT, gearTotals, type Total } from "../../../lib/gearTotals";
 import LoadoutBar from "./LoadoutBar";
 import ShareGoals from "./ShareGoals";
 import GoalNext from "../../GoalNext";
+import CurrencyCost from "../../CurrencyCost";
+import { priceText, type Price as Price_, type Purse } from "../../../lib/currencies";
 import type { GoalAction } from "../../../lib/goalTypes";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 import { Chance } from "../../SourceMark";
@@ -63,9 +65,11 @@ export default function PreBisCard({
   equipped = [],
   faction = null,
   characterName = null,
+  purse = null,
 }: {
   characterId: string;
   characterName?: string | null;
+  purse?: Purse | null; // currencies held
   ownerId: string;
   items: PreBisEntry[];
   sets?: PrebuiltSet[];
@@ -108,6 +112,18 @@ export default function PreBisCard({
   const actions = useGoalActions(own.filter((e) => !(e.slot && worn(e.slot, e.item_id))).map((e) => e.item_id), faction, characterName);
   const picked = GEAR_SLOTS.filter((s) => bySlot.has(s));
   const wearing = picked.filter((s) => worn(s, bySlot.get(s)!.item_id)).length;
+
+  // Everything on the list that a vendor sells for a currency, added up
+  const owed: Price_[] = [];
+  for (const e of own) {
+    if (equipped.some((g) => g.item_id === e.item_id)) continue;
+    const s = forFaction(info[e.item_id]?.sources ?? [], faction).find((x) => x.tokens);
+    for (const p of s?.tokens ?? []) {
+      const had = owed.find((x) => x.name === p.name);
+      if (had) had.n += p.n;
+      else owed.push({ ...p });
+    }
+  }
 
   async function reload() {
     const { data, error } = await supabase.from("character_prebis").select(SELECT).eq("character_id", characterId).order("created_at", { ascending: true });
@@ -241,6 +257,13 @@ export default function PreBisCard({
           : "What this character's aiming to wear in each slot."}
       </p>
 
+      {owed.length > 0 && (
+        <p className="mt-2 rounded bg-neutral-900/60 p-2 text-xs text-gray-300">
+          <b>Still to buy with currency:</b> <CurrencyCost price={owed} purse={purse} />
+          {!purse && <span className="text-gray-500"> · how many {characterName ?? "this character"} has shows after a sync with addon 1.9.34</span>}
+        </p>
+      )}
+
       {shownSlots.length === 0 && loose.length === 0 ? (
         <p className="mt-3 text-sm text-gray-400">No Pre-BiS chosen yet.</p>
       ) : (
@@ -261,7 +284,7 @@ export default function PreBisCard({
                 >
                   <span className="w-14 shrink-0 text-[11px] text-gray-500">{slot}</span>
                   {entry ? (
-                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} />
+                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} purse={purse} />
                   ) : (
                     <span className="text-xs text-gray-600">{isOwner ? "Choose…" : "—"}</span>
                   )}
@@ -314,7 +337,7 @@ export default function PreBisCard({
               <li key={entry.id} className="flex items-center justify-between gap-2 rounded bg-neutral-900 p-1.5">
                 <span className="flex min-w-0 items-center gap-2">
                   {entry.slot ? <span className="w-16 shrink-0 text-[11px] text-gray-500">{entry.slot}</span> : null}
-                  <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={false} house={house} />
+                  <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={false} house={house} purse={purse} />
                 </span>
                 {isOwner && (
                   <button disabled={busy} onClick={() => clearSlot(entry)} className="shrink-0 text-xs text-red-400 hover:text-red-300">
@@ -532,18 +555,21 @@ function ItemDetails({
   faction,
   have,
   house,
+  purse,
 }: {
   entry: PreBisEntry;
   info: PrebisInfo | undefined;
   faction: string | null;
   have: boolean;
   house: string | null;
+  purse: Purse | null;
 }) {
   const color = entry.item?.quality_color ? `#${entry.item.quality_color}` : "#ffffff";
   const src = entry.item ? iconUrlForFileId(entry.item.icon) ?? (entry.item.icon_name ? wowIconUrl(entry.item.icon_name) : null) : null;
   const sources = info ? forFaction(info.sources, faction) : [];
   const first = sources[0];
   const others = sources.length - 1 + (info?.more ?? 0);
+  const sold = have ? undefined : sources.find((s) => s.kind === "vendor" && (s.tokens || s.copper));
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -574,6 +600,14 @@ function ItemDetails({
             <span className="text-gray-600">…</span>
           )}
         </span>
+        {sold ? (
+          <span className="block text-[11px] text-gray-300">
+            {sold === first ? "Costs" : `${sold.name} sells it for`}{" "}
+            {sold.tokens ? <CurrencyCost price={sold.tokens} purse={purse} /> : null}
+            {sold.tokens && sold.copper ? " and " : null}
+            {sold.copper ? <Price copper={sold.copper} /> : null}
+          </span>
+        ) : null}
         {info?.ah ? (
           <a href={`/auction/item/${entry.item_id}`} onClick={stop} className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-gray-200" title={house ?? undefined}>
             {info.ah.price ? (
@@ -705,7 +739,7 @@ const KIND_LABEL: Record<PrebisSource["kind"], string> = {
 
 // What a vendor asks for it
 function costText(s: PrebisSource) {
-  if (s.tokens) return `${s.tokens.n} ${s.tokens.name}`;
+  if (s.tokens) return priceText(s.tokens);
   if (!s.copper) return "";
   const g = Math.floor(s.copper / 10000);
   return `${g ? `${g}g ` : ""}${Math.floor((s.copper % 10000) / 100)}s`;

@@ -15,6 +15,7 @@ export default function EncyclopediaHome() {
     "/encyclopedia/armory": `${E.sets.size} gear sets and their bonuses`,
     "/encyclopedia/professions": `${E.recipes.size.toLocaleString()} recipes, reagents and Merchant's Favor`,
     "/encyclopedia/reputations": `${E.factions.size} factions and their rewards`,
+    "/encyclopedia/currencies": "What Reals and Marks buy, and who has how many",
     "/encyclopedia/pets": `${E.families.size} hunter pet families, ${E.abilities.size} abilities`,
     "/encyclopedia/books": `${E.books.length} Library Books and their rewards`,
     "/encyclopedia/trainers": "Class spells by level, weapon, pet and profession trainers",
