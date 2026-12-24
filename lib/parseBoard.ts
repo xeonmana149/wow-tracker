@@ -6,6 +6,7 @@
 // logs and not our own").
 import { supabase } from "./supabase";
 import { cachedRuns } from "./runCache";
+import { inBatches } from "./inBatches";
 import { runWclParses } from "./wclRaids";
 import { isRaid, joinSplitRuns, type RunRow } from "./runs";
 import { bossName, dungeonBossList, sameBoss } from "./foreverDungeons";
@@ -27,6 +28,7 @@ export type BestParse = {
 export type RaidProgress = { raid: string; bosses: string[]; killed: Map<string, Set<string>> };
 
 export async function loadBestParses(): Promise<{
+  whole: boolean; // false when Warcraft Logs couldn't answer for some runs
   best: BestParse[];
   all: (BestParse & { at: number })[]; // every parse, not just the best
   progress: RaidProgress[];
@@ -43,13 +45,25 @@ export async function loadBestParses(): Promise<{
     : { data: [] as { id: string; name: string; class: string | null; user_id: string | null }[] };
   const byName = new Map((tracked ?? []).map((c) => [String(c.name).toLowerCase(), c]));
 
+  // Several runs at once: one after another took half a minute when Warcraft
+  // Logs' hourly allowance was used up
+  let whole = true;
+  const parsesOf = await inBatches(runs, 6, (run) =>
+    runWclParses(run, {
+      memberIds: [...new Set(run.data.group.map((p) => byName.get(p.name.toLowerCase())?.user_id).filter(Boolean) as string[])],
+      onFail: (e) => {
+        // A fight still waiting to be ranked is an answer
+        if (!/not ranked yet/.test(String(e))) whole = false;
+      },
+    })
+  );
+
   const best = new Map<string, BestParse>();
   const all: (BestParse & { at: number })[] = [];
-  for (const run of runs) {
+  for (const [i, run] of runs.entries()) {
     // Only the people in this run (a report holds the whole raid)
     const inRun = new Map(run.data.group.filter((p) => p.name).map((p) => [p.name.toLowerCase().replace(/[^a-z]/g, ""), p.name]));
-    const memberIds = [...new Set(run.data.group.map((p) => byName.get(p.name.toLowerCase())?.user_id).filter(Boolean) as string[])];
-    for (const bp of await runWclParses(run, { memberIds })) {
+    for (const bp of parsesOf[i]) {
       for (const p of bp.parses) {
         const player = inRun.get(p.player.toLowerCase().replace(/[^a-z]/g, ""));
         if (!player) continue;
@@ -82,5 +96,5 @@ export async function loadBestParses(): Promise<{
       for (const p of b.players) if (p.name) killed.set(p.name.toLowerCase(), (killed.get(p.name.toLowerCase()) ?? new Set()).add(listed));
     }
   }
-  return { best: [...best.values()], all, progress: [...progress.values()], byName };
+  return { whole, best: [...best.values()], all, progress: [...progress.values()], byName };
 }

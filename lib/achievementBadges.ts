@@ -244,7 +244,7 @@ export const FISH_CAUGHT_TIER_BADGE = ringBadge(
 );
 export const AUCTIONS_POSTED_TIER_BADGE = ringBadge(
   "inv_misc_note_01",
-  (tier) => `Auctioneer - ${tier} tier - ${{ Copper: 5, Silver: 25, Gold: 100, Platinum: 300 }[tier]}+ auctions posted`
+  (tier) => `Auctioneer - ${tier} tier - ${{ Copper: 100, Silver: 500, Gold: 2500, Platinum: 10000 }[tier].toLocaleString()}+ auctions posted`
 );
 export const AUCTION_GOLD_TIER_BADGE = ringBadge(
   "inv_misc_coin_02",

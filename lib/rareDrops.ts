@@ -14,6 +14,7 @@ import { collectionLog, fullName, itemPlaces, placeLog, type CollectionLog, type
 import { charactersWithFinds, readFinds } from "./findStore";
 import { sameBoss } from "./foreverDungeons";
 import { encyclopedia } from "./encyclopedia";
+import { inBatches } from "./inBatches";
 import { itemLooks } from "./goldWallet";
 import { wholePlace } from "./instanceWings";
 import { itemSourcesForever, warmDrops } from "./itemSources";
@@ -46,12 +47,6 @@ const QUALITY = { 3: "#0070dd", 4: "#a335ee", 5: "#ff8000" } as Record<number, s
 const common = (name: string, cls: string | null | undefined) => cls === "Trade Goods" || /\bShard$|^Sealed .+ Writ$/.test(name);
 
 type Raw = { who: LogPerson; id: number | null; name: string; q: number; at: number; place: string | null; whole: string | null; run: string | null; from: string | null; npc: number | null };
-
-async function inBatches<T, R>(list: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < list.length; i += size) out.push(...(await Promise.all(list.slice(i, i + size).map(fn))));
-  return out;
-}
 
 // How many recorded kills since it last dropped for them, counting this one
 function killsFor(log: CollectionLog, x: Raw): number | null {

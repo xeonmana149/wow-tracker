@@ -519,12 +519,14 @@ const TIER_DEFS: Record<TieredAchievementKind, TierDef> = {
     description: "Auctions posted.",
     family: "wealth",
     thresholds: [
-      { tier: "Platinum", value: 300 },
-      { tier: "Gold", value: 100 },
-      { tier: "Silver", value: 25 },
-      { tier: "Copper", value: 5 },
+      // Raised 2026-12-24 from 5/25/100/300 - a bank character had 690
+      // within weeks of launch
+      { tier: "Platinum", value: 10000 },
+      { tier: "Gold", value: 2500 },
+      { tier: "Silver", value: 500 },
+      { tier: "Copper", value: 100 },
     ],
-    format: (name, tier, value) => `${name} has posted ${value}+ auctions - ${tier} tier!`,
+    format: (name, tier, value) => `${name} has posted ${value.toLocaleString()}+ auctions - ${tier} tier!`,
   },
   auction_gold: {
     label: "Trader",

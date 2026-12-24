@@ -71,6 +71,7 @@ async function facts(user: string, chars: { id: string; name: string; level: num
     quiet("mvps", pastMvps(), []),
   ]);
   if (error) throw new Error(error.message);
+  if (parses && !parses.whole) whole = false;
   const badges = new Set<string>();
   const tiers = new Map<string, number>();
   for (const a of data as { kind: string; tier: AchievementTier | null }[]) {
@@ -112,7 +113,7 @@ function check(n: Need, f: Facts): [boolean, string] {
     case "raid":
       return [f.raid >= n.n, `Beat ${n.n} different raid bosses on logged runs (${Math.min(f.raid, n.n)} so far)`];
     case "parse":
-      return [f.parse >= n.n, `Get a ${n.n} parse on a raid boss${f.parse ? ` (best is ${Math.floor(f.parse)})` : ""}`];
+      return [f.parse >= n.n, `Get a ${n.n} parse on a raid boss${f.parse ? ` (best is ${Math.floor(f.parse)})` : ""}${f.whole || f.parse >= n.n ? "" : ". Warcraft Logs isn't answering right now, so this may be behind"}`];
     case "lucky":
       return [f.luck <= n.n, `Win a drop with a ${n.n}% chance or less on a logged run`];
     case "mvp":

@@ -554,7 +554,7 @@ const runKills = (run: RunForParses) =>
 // Logs, with everyone's parse there
 export async function runWclParses(
   run: RunForParses,
-  opts: { report?: string | null; wclUserIds?: number[]; memberIds?: string[]; onFail?: () => void } = {}
+  opts: { report?: string | null; wclUserIds?: number[]; memberIds?: string[]; onFail?: (e: unknown) => void } = {}
 ): Promise<WclKillParses[]> {
   // onFail: told when Warcraft Logs couldn't answer (its allowance is used
   // up), which isn't the same as not having the raid. A member who hasn't
@@ -562,7 +562,7 @@ export async function runWclParses(
   const ask = <T,>(p: Promise<T>) =>
     safe(
       p.catch((e) => {
-        if (!/not connected/i.test(String(e))) opts.onFail?.();
+        if (!/not connected/i.test(String(e))) opts.onFail?.(e);
         throw e;
       })
     );
@@ -575,7 +575,8 @@ export async function runWclParses(
   const to = Math.ceil((last.start * 1000 + last.duration * 1000 + hour) / hour) * hour;
   const candidates: ReportKill[] = [];
   if (opts.report) candidates.push(...((await ask(reportInfo(opts.report)))?.kills ?? []));
-  for (const id of [...new Set(opts.memberIds ?? [])].slice(0, 10)) candidates.push(...((await ask(signedInKills(id, from, to))) ?? []));
+  const signedIn = await Promise.all([...new Set(opts.memberIds ?? [])].slice(0, 10).map((id) => ask(signedInKills(id, from, to))));
+  candidates.push(...signedIn.flatMap((k) => k ?? []));
   for (const id of [...new Set(opts.wclUserIds ?? [])].slice(0, 10)) candidates.push(...((await ask(userKills(id, from, to))) ?? []));
   // Same boss, pulled within two minutes of ours. By encounter id first:
   // the game's names differ on some ("Sylvestris and Stormwraith" here is
