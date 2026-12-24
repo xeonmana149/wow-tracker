@@ -5,6 +5,8 @@ import type { Player, WeekResult } from "../../lib/competitionTypes";
 import { characterAvatarUrl, classIcon } from "../../lib/icons";
 import { isWeek } from "../../lib/weeks";
 import GameIcon from "../GameIcon";
+import { bingoCard, FIRST_CARD } from "../../lib/groupBingo";
+import Bingo from "./Bingo";
 import CopyResults from "./CopyResults";
 import Rivalries from "./Rivalries";
 
@@ -46,6 +48,7 @@ export default async function CompetitionsPage({ searchParams }: { searchParams:
     );
   const { players, weeks } = data;
   const w = (isWeek(asked) && weeks.find((x) => x.week === asked)) || weeks[0];
+  const card = w.week >= FIRST_CARD ? await bingoCard(w.week).catch((e) => (console.error("bingo:", e), null)) : null;
   const who = new Map(players.map((p) => [p.id, p]));
   const name = (id: string) => who.get(id)?.name ?? "Unknown";
   const top = leaders(w);
@@ -103,6 +106,8 @@ export default async function CompetitionsPage({ searchParams }: { searchParams:
           <p className="mt-3 text-sm text-gray-400">Weeks won so far: {titles.map((t) => `${t.p.name} ${t.n}`).join(", ")}</p>
         )}
       </section>
+
+      {card && <Bingo card={card} over={w.over} />}
 
       <Rivalries />
 

@@ -53,6 +53,12 @@ export async function react(post: string, e: Emoji | null): Promise<string | nul
   asked = Date.now();
   return null;
 }
+// They've voted on last week's awards, so stop asking for it
+export function voted() {
+  if (view) view = { ...view, awards: null };
+  if (view) going = Promise.resolve({ ok: true, data: view });
+  for (const w of watchers) w();
+}
 export function forgetSocial() {
   view = null;
   going = null;

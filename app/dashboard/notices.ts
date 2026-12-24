@@ -72,6 +72,7 @@ async function gather(user: string): Promise<Notice[]> {
   if (social.ok) {
     for (const c of social.data.challenges)
       out.push({ id: `rival|${c.id}`, text: `${c.name} dares you to ${c.text} by ${new Date(c.end * 1000).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}.`, href: "/competitions#rivalries", link: "Look" });
+    if (social.data.awards) out.push({ id: `awards|${social.data.awards}`, text: "Last week's player awards are open. Pick the MVP, the luckiest and the funniest death.", href: "/recap#awards", link: "Vote" });
     const seen = social.data.toMe;
     if (seen) out.push({ id: `react|${seen.last}`, text: `${seen.names.length > 1 ? `${seen.names.slice(0, -1).join(", ")} and ${seen.names[seen.names.length - 1]}` : seen.names[0]} reacted to your activity.`, href: `/account/${user}/activity`, link: "Activity" });
   }

@@ -10,4 +10,5 @@ export type SocialView = {
   posts: Record<string, PostReaction[]>;
   toMe: { names: string[]; last: number } | null; // on the visitor's own posts lately
   challenges: Challenged[]; // waiting on the visitor
+  awards: string | null; // the week whose awards they haven't voted on
 };

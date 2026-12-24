@@ -6,6 +6,8 @@ import { weeklyRecap, type Line } from "../../lib/weeklyRecap";
 import { addWeeks, weekStart } from "../../lib/weeks";
 import CopyResults from "../competitions/CopyResults";
 import GameIcon from "../GameIcon";
+import Awards from "./Awards";
+import RecapTabs from "./RecapTabs";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Weekly Recap · WoW Forever Tracker" };
@@ -37,6 +39,7 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto max-w-[1500px] p-4 md:p-6">
       <h1 className="text-3xl font-bold">Weekly Recap</h1>
+      <RecapTabs at="week" />
       <nav aria-label="Week" className="mt-4 flex max-w-full gap-2 overflow-x-auto pb-1">
         {weeks.slice(0, 12).map((x, i) => (
           <Link key={x} href={`/recap?week=${x}`} aria-current={x === week ? "true" : undefined} className={`tab-btn shrink-0 ${x === week ? "tab-btn-active" : ""}`}>
@@ -95,6 +98,8 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
               </dl>
             </section>
           )}
+
+          {week === weeks[1] && <Awards week={week} />}
 
           {r.oops.length > 0 && (
             <details className="mt-4 rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">

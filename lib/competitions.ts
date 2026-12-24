@@ -26,7 +26,7 @@ import { addWeeks, weekOf, weekStart } from "./weeks";
 export const FIRST_WEEK = "2026-12-07";
 
 const GOLD: Record<number, string> = { 333: "looted", 921: "vendors", 326: "quests", 919: "auctions" };
-const FISH = 1518;
+export const FISH = 1518;
 const SKILLS: Record<number, string> = {
   1524: "Cooking", 281: "First Aid", 1519: "Fishing", 1527: "Alchemy", 1532: "Blacksmithing", 1535: "Enchanting", 1544: "Engineering",
   1538: "Herbalism", 1539: "Inscription", 1536: "Leatherworking", 1537: "Mining", 1541: "Skinning", 1542: "Tailoring",

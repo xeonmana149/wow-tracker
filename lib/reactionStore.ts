@@ -3,6 +3,7 @@
 // the files for half a minute; changing one always reads the saved copy.
 
 import "server-only";
+import { voteDue } from "./awardStore";
 import { getJsonOrThrow, putJson } from "./marketStore";
 import { EMOJI, type Emoji, type SocialView } from "./reactions";
 import { say, where } from "./rivalries";
@@ -53,10 +54,11 @@ function members() {
 
 export async function socialView(me: string): Promise<SocialView> {
   const list = await members();
-  if (!list.some((p) => p.id === me)) return { me, canReact: false, posts: {}, toMe: null, challenges: [] };
-  const [files, sent] = await Promise.all([
+  if (!list.some((p) => p.id === me)) return { me, canReact: false, posts: {}, toMe: null, challenges: [], awards: null };
+  const [files, sent, awards] = await Promise.all([
     Promise.all(list.map((p) => recent(p.id))),
     rivalsFor(me, list).catch((e) => (console.error("challenges:", e), [])),
+    list.length > 1 ? voteDue(me).catch((e) => (console.error("awards due:", e), null)) : null,
   ]);
   const posts: SocialView["posts"] = {};
   const names = new Set<string>();
@@ -71,7 +73,7 @@ export async function socialView(me: string): Promise<SocialView> {
       }
     }
   });
-  return { me, canReact: true, posts, toMe: last ? { names: [...names], last } : null, challenges: sent.map((c) => ({ id: c.id, name: c.name, text: `beat ${say(c.kind, c.mark)} ${where(c)}`, end: c.end })) };
+  return { me, canReact: true, posts, toMe: last ? { names: [...names], last } : null, challenges: sent.map((c) => ({ id: c.id, name: c.name, text: `beat ${say(c.kind, c.mark)} ${where(c)}`, end: c.end })), awards };
 }
 
 export async function react(me: string, post: string, e: Emoji | null): Promise<string | null> {
