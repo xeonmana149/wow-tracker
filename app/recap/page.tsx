@@ -76,7 +76,7 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
               <section key={p.id} className="rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">
                 <Link href={`/account/${p.id}`} className="inline-flex items-center gap-2 font-semibold hover:underline">
                   {p.main && <GameIcon src={characterAvatarUrl(p.main.id)} name={classIcon(p.main.cls)} label={p.main.cls} size={36} round />}
-                  <PlayerName id={p.id} name={p.name} title />
+                  <PlayerName id={p.id} name={p.name} />
                 </Link>
                 <h2 className="mt-3 text-lg font-bold"><Say l={highlight} /></h2>
                 {more.length > 0 && (

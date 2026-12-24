@@ -185,7 +185,7 @@ export function AccountView({
           </div>
           </AccountFrame>
           <div className="min-w-0 flex-1">
-            <h1><PlayerName id={userId} name={displayName} title /></h1>
+            <h1><PlayerName id={userId} name={displayName} /></h1>
             {memberSince && <p className="text-sm text-gray-600">Member since {formatDate(memberSince)}</p>}
             {motto && <p className="mt-1 text-sm italic opacity-90">&ldquo;{motto}&rdquo;</p>}
           </div>

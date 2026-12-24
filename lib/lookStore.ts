@@ -1,12 +1,13 @@
 // Server-only. Each player's cosmetics, one small file per account in the
-// market bucket (looks/<user id>.json), and what each has unlocked.
+// market bucket (looks/<user id>.json) holding the account's look and each
+// character's, and what each has unlocked.
 // Unlocking is checked when a choice is saved, and it's kept after that.
 
 import "server-only";
 import { TIER_RANK, tierDescription, tierLabel, tierThresholds, type AchievementTier } from "./achievements";
 import { competitionData, competitions } from "./competitions";
-import { pastMvps } from "./groupHistory";
-import { cleanLook, LOOKS, PARTS, PLAIN, type AllLooks, type Look, type LookPart, type MyLooks, type Need } from "./looks";
+import { lastMvp, pastMvps } from "./groupHistory";
+import { cleanLook, LOOKS, optionsFor, PARTS, partsFor, PLAIN, wears, type AllLooks, type Look, type LookPart, type MyLooks, type Need, type Wearer } from "./looks";
 import { getJsonOrThrow, listFiles, putJson } from "./marketStore";
 import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
@@ -19,10 +20,26 @@ const low = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 const file = (user: string) => `looks/${user}.json`;
 const KEEP_MS = 60_000;
 
-async function read(user: string): Promise<Look> {
-  const f = (await getJsonOrThrow(file(user))) as { v: 1; look: unknown } | null;
-  return (f && cleanLook(f.look)) ?? PLAIN;
+// first: from before characters had their own. The main keeps wearing it.
+type Saved = { look: Look; chars: Record<string, Look>; first: Look | null };
+async function read(user: string): Promise<Saved> {
+  const f = (await getJsonOrThrow(file(user))) as { look?: unknown; chars?: unknown } | null;
+  const chars: Record<string, Look> = {};
+  for (const [id, l] of Object.entries((f?.chars ?? {}) as Record<string, unknown>)) {
+    const look = cleanLook(l);
+    if (look) chars[id] = { ...look, color: null };
+  }
+  const look = cleanLook(f?.look) ?? PLAIN;
+  const title = optionsFor("character", "title").some((o) => o.key === look.title);
+  return {
+    look: { ...PLAIN, frame: look.frame, color: look.color },
+    chars,
+    first: f?.chars ? null : { ...look, color: null, title: title ? look.title : null },
+  };
 }
+const charLook = (s: Saved, id: string, main: boolean) => s.chars[id] ?? (main ? s.first : null) ?? PLAIN;
+type Ranked = { character_type: string | null; level: number };
+const mainFirst = (a: Ranked, b: Ranked) => Number(b.character_type === "Main") - Number(a.character_type === "Main") || b.level - a.level;
 
 let all: { at: number; data: Promise<AllLooks> } | null = null;
 export function allLooks(fresh = false): Promise<AllLooks> {
@@ -39,22 +56,38 @@ async function loadAll(): Promise<AllLooks> {
   const files = await listFiles("looks");
   if (!files) throw new Error("couldn't list the looks");
   const users = files.filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
-  if (!users.length) return { looks: {}, chars: {} };
   // Private accounts and hidden characters keep theirs to themselves
-  const [saved, { data, error }] = await Promise.all([
+  const [saved, { data, error }, mvp] = await Promise.all([
     Promise.all(users.map(async (u) => [u, await read(u)] as const)),
-    supabaseAdmin.from("characters").select("id, user_id, profiles!user_id(profile_visibility)").eq("hidden", false).in("user_id", users),
+    supabaseAdmin.from("characters").select("id, user_id, level, character_type, profiles!user_id(profile_visibility)").eq("hidden", false),
+    lastMvp().catch((e) => {
+      console.error("looks mvp:", e);
+      return [] as string[];
+    }),
   ]);
   if (error) throw new Error(error.message);
-  const rows = ((data ?? []) as unknown as { id: string; user_id: string; profiles: { profile_visibility: string | null } | null }[]).filter((c) => c.profiles && c.profiles.profile_visibility !== "private");
+  const rows = ((data ?? []) as unknown as (Ranked & { id: string; user_id: string; profiles: { profile_visibility: string | null } | null })[]).filter((c) => c.profiles && c.profiles.profile_visibility !== "private");
   const shown = new Set(rows.map((c) => c.user_id));
-  const looks = Object.fromEntries(saved.filter(([u, l]) => shown.has(u) && PARTS.some((p) => l[p])));
-  return { looks, chars: Object.fromEntries(rows.filter((c) => looks[c.user_id]).map((c) => [c.id, c.user_id])) };
+  const by = new Map(saved);
+  const mains = new Map<string, string>();
+  for (const c of [...rows].sort(mainFirst)) if (!mains.has(c.user_id)) mains.set(c.user_id, c.id);
+  return {
+    looks: Object.fromEntries(saved.flatMap(([u, l]) => (shown.has(u) && wears(l.look) ? [[u, l.look]] : []))),
+    chars: Object.fromEntries(rows.flatMap((c) => {
+      const s = by.get(c.user_id);
+      const look = s && charLook(s, c.id, mains.get(c.user_id) === c.id);
+      return look && wears(look) ? [[c.id, look]] : [];
+    })),
+    mvp: mvp.flatMap((u) => (shown.has(u) ? [u, mains.get(u)!] : [])),
+  };
 }
 
 type Facts = { skills: Map<string, number>; crafts: number; badges: Set<string>; tiers: Map<string, number>; sixties: number; raid: number; parse: number; luck: number; mvps: number; weeks: number; whole: boolean };
 
-async function facts(user: string, chars: { id: string; name: string; level: number }[]): Promise<Facts> {
+type Char = { id: string; name: string; level: number; class: string };
+// What some of the player's characters have done: all of them for the account,
+// one for a character
+async function factsFor(user: string, chars: Char[]): Promise<(some: Char[]) => Facts> {
   let whole = true;
   const quiet = <T,>(what: string, p: Promise<T>, none: T) =>
     p.catch((e) => {
@@ -62,53 +95,60 @@ async function facts(user: string, chars: { id: string; name: string; level: num
       whole = false;
       return none;
     });
+  const ids = chars.map((c) => c.id);
+  type SkillRow = { character_id: string; profession: string | null; skill: number | null };
   const [{ data, error }, week, parses, drops, comp, mvps, skills] = await Promise.all([
-    supabaseAdmin.from("achievements").select("kind, tier").in("character_id", chars.map((c) => c.id)).limit(1000),
+    supabaseAdmin.from("achievements").select("character_id, kind, tier").in("character_id", ids).limit(1000),
     quiet("runs", competitionData(), null),
     quiet("parses", loadBestParses(), null),
     quiet("drops", rareDrops(), []),
     quiet("competitions", competitions(), null),
     quiet("mvps", pastMvps(), []),
     quiet("profession skills", (async () => {
-      const best = new Map<string, number>();
-      if (!chars.length) return { best, crafts: 0 };
-      const { data: rows, error: skillError } = await supabaseAdmin
-        .from("character_professions").select("character_id, profession, skill")
-        .in("character_id", chars.map((c) => c.id));
+      const { data: rows, error: skillError } = await supabaseAdmin.from("character_professions").select("character_id, profession, skill").in("character_id", ids);
       if (skillError) throw skillError;
-      const each = new Map<string, number>();
-      for (const { character_id, profession, skill } of rows ?? []) {
-        if (profession && (skill ?? 0) >= 300) each.set(character_id, (each.get(character_id) ?? 0) + 1);
-        if (profession && typeof skill === "number") best.set(profession, Math.max(best.get(profession) ?? 0, skill));
-      }
-      return { best, crafts: Math.max(0, ...each.values()) };
-    })(), { best: new Map<string, number>(), crafts: 0 }),
+      return (rows ?? []) as SkillRow[];
+    })(), [] as SkillRow[]),
   ]);
   if (error) throw new Error(error.message);
   if (parses && !parses.whole) whole = false;
-  const badges = new Set<string>();
-  const tiers = new Map<string, number>();
-  for (const a of data as { kind: string; tier: AchievementTier | null }[]) {
-    if (a.tier) tiers.set(a.kind, Math.max(tiers.get(a.kind) ?? 0, TIER_RANK[a.tier]));
-    else badges.add(a.kind);
-  }
-  const mine = new Set(chars.map((c) => low(c.name)));
-  const bosses = new Set<string>();
-  for (const r of week?.runs ?? [])
-    if (isRaid(r) && [r, ...r.alsoLoggedBy].some((l) => l.data.group.some((p) => mine.has(low(p.name)))))
-      for (const b of summarizeBosses(r)) if (b.attempts.some((a) => a.kill)) bosses.add(b.name);
-  return {
-    skills: skills.best,
-    crafts: skills.crafts,
-    badges,
-    tiers,
-    sixties: chars.filter((c) => c.level >= 60).length,
-    raid: bosses.size,
-    parse: Math.max(0, ...(parses?.all ?? []).filter((p) => mine.has(low(p.player))).map((p) => p.percent)),
-    luck: Math.min(Infinity, ...drops.filter((d) => d.chance && mine.has(low(d.who.name))).map((d) => d.chance!)),
-    mvps: mvps.filter((m) => m.who.includes(user)).length,
-    weeks: (comp?.weeks ?? []).filter((w) => w.over && w.standings.some((s) => s.player === user && s.place === 1 && s.points > 0)).length,
-    whole,
+  const raids = (week?.runs ?? []).filter(isRaid).map((r) => ({
+    who: new Set([r, ...r.alsoLoggedBy].flatMap((l) => l.data.group.map((p) => low(p.name)))),
+    beaten: summarizeBosses(r).filter((b) => b.attempts.some((a) => a.kill)).map((b) => b.name),
+  }));
+
+  return (some) => {
+    const own = new Set(some.map((c) => c.id));
+    const mine = new Set(some.map((c) => low(c.name)));
+    const best = new Map<string, number>();
+    const each = new Map<string, number>();
+    for (const { character_id, profession, skill } of skills) {
+      if (!own.has(character_id) || !profession || typeof skill !== "number") continue;
+      if (skill >= 300) each.set(character_id, (each.get(character_id) ?? 0) + 1);
+      best.set(profession, Math.max(best.get(profession) ?? 0, skill));
+    }
+    const badges = new Set<string>();
+    const tiers = new Map<string, number>();
+    for (const a of data as { character_id: string; kind: string; tier: AchievementTier | null }[]) {
+      if (!own.has(a.character_id)) continue;
+      if (a.tier) tiers.set(a.kind, Math.max(tiers.get(a.kind) ?? 0, TIER_RANK[a.tier]));
+      else badges.add(a.kind);
+    }
+    return {
+      skills: best,
+      crafts: Math.max(0, ...each.values()),
+      badges,
+      tiers,
+      // Things the player did across characters count for each character at
+      // 60, or for the main one
+      sixties: some.some((c) => c.level >= 60) ? chars.filter((c) => c.level >= 60).length : 0,
+      raid: new Set(raids.flatMap((r) => ([...mine].some((n) => r.who.has(n)) ? r.beaten : []))).size,
+      parse: Math.max(0, ...(parses?.all ?? []).filter((p) => mine.has(low(p.player))).map((p) => p.percent)),
+      luck: Math.min(Infinity, ...drops.filter((d) => d.chance && mine.has(low(d.who.name))).map((d) => d.chance!)),
+      mvps: !own.has(chars[0]?.id) ? 0 : mvps.filter((m) => m.who.includes(user)).length,
+      weeks: !own.has(chars[0]?.id) ? 0 : (comp?.weeks ?? []).filter((w) => w.over && w.standings.some((s) => s.player === user && s.place === 1 && s.points > 0)).length,
+      whole,
+    };
   };
 }
 
@@ -145,7 +185,7 @@ function check(n: Need, f: Facts): [boolean, string] {
   }
 }
 
-type Unlocked = Omit<MyLooks, "look"> & { whole: boolean };
+type Unlocked = { at: number; me: string; wearers: Omit<Wearer, "look">[]; whole: boolean };
 const known = new Map<string, { at: number; f: Promise<Unlocked> }>();
 function unlocked(user: string): Promise<Unlocked> {
   const had = known.get(user);
@@ -156,17 +196,26 @@ function unlocked(user: string): Promise<Unlocked> {
       supabaseAdmin.from("profiles").select("display_name").eq("id", user).maybeSingle(),
     ]);
     if (error || e2) throw new Error((error ?? e2)!.message);
-    const list = [...(chars ?? [])].sort((a, b) => Number(b.character_type === "Main") - Number(a.character_type === "Main") || b.level - a.level);
-    const got = await facts(user, list);
-    const open = { title: [], frame: [], color: [] } as Record<LookPart, string[]>;
-    const how = { title: {}, frame: {}, color: {} } as Record<LookPart, Record<string, string>>;
-    for (const p of PARTS)
-      for (const o of LOOKS[p]) {
-        const [ok, text] = check(o.need, got);
-        if (ok) open[p].push(o.key);
-        how[p][o.key] = text;
-      }
-    return { me: user, name: profile?.display_name ?? "Unknown", main: list[0] ? { id: list[0].id, cls: list[0].class } : null, open, how, at: Date.now(), whole: got.whole };
+    const list = [...(chars ?? [])].sort(mainFirst);
+    const of = await factsFor(user, list);
+    const wearer = (kind: Wearer["kind"], id: string, name: string, some: Char[]): Omit<Wearer, "look"> => {
+      const got = of(some);
+      const open = { title: [], frame: [], color: [] } as Record<LookPart, string[]>;
+      const how = { title: {}, frame: {}, color: {} } as Record<LookPart, Record<string, string>>;
+      for (const p of partsFor(kind))
+        for (const o of optionsFor(kind, p)) {
+          const [ok, text] = check(o.need, got);
+          if (ok) open[p].push(o.key);
+          how[p][o.key] = kind === "account" ? text : text.replace(/ on one character\b/, "");
+        }
+      return { id, kind, name, pic: some[0] ? { id: some[0].id, cls: some[0].class } : null, open, how };
+    };
+    return {
+      me: user,
+      wearers: [wearer("account", user, profile?.display_name ?? "Unknown", list), ...list.map((c) => wearer("character", c.id, c.name, [c]))],
+      at: Date.now(),
+      whole: of([]).whole,
+    };
   })();
   const entry = { at: Date.now(), f };
   known.set(user, entry);
@@ -178,7 +227,7 @@ function unlocked(user: string): Promise<Unlocked> {
 // copy and shown at once; `at` tells the page when to ask for a fresh one.
 // The second argument is the list itself, so a new cosmetic isn't missed.
 const savedUnlocks = stableCache(
-  "unlocks-1",
+  "unlocks-3",
   async (user: string, list: string) => {
     const u = await unlocked(user);
     if (!u.whole || !list) throw new Error("some of the unlocks couldn't be checked"); // not saved
@@ -188,19 +237,35 @@ const savedUnlocks = stableCache(
 );
 
 export async function myLooks(user: string, fresh = false): Promise<MyLooks> {
-  const [u, look] = await Promise.all([fresh ? unlocked(user) : savedUnlocks(user, JSON.stringify(LOOKS)).catch(() => unlocked(user)), read(user)]);
-  // Something they already wear stays theirs
-  const open = { ...u.open };
-  for (const p of PARTS) if (look[p] && !open[p].includes(look[p]!)) open[p] = [...open[p], look[p]!];
-  return { me: u.me, name: u.name, main: u.main, how: u.how, at: u.at, open, look };
+  const [u, saved] = await Promise.all([fresh ? unlocked(user) : savedUnlocks(user, JSON.stringify(LOOKS)).catch(() => unlocked(user)), read(user)]);
+  return {
+    me: u.me,
+    at: u.at,
+    wearers: u.wearers.map((w, i): Wearer => {
+      const look = w.kind === "account" ? saved.look : charLook(saved, w.id, i === 1);
+      // Something already worn stays theirs
+      const open = { ...w.open };
+      for (const p of PARTS) if (look[p] && !open[p].includes(look[p]!)) open[p] = [...open[p], look[p]!];
+      return { ...w, open, look };
+    }),
+  };
 }
 
-export async function saveLook(user: string, look: Look): Promise<string | null> {
-  const locked = (m: MyLooks) => PARTS.find((p) => look[p] && !m.open[p].includes(look[p]!));
-  // The kept answer can be behind on something just unlocked
-  const p = locked(await myLooks(user)) && locked(await myLooks(user, true));
-  if (p) return `You haven't unlocked that ${p === "color" ? "name colour" : p} yet.`;
-  await putJson(file(user), { v: 1, look });
+// id: the account's or one of its characters'
+export async function saveLook(user: string, id: string, look: Look): Promise<string | null> {
+  const kind = id === user ? "account" : "character";
+  const wrong = PARTS.find((p) => look[p] && !optionsFor(kind, p).some((o) => o.key === look[p]));
+  if (wrong) return kind === "account" ? "Titles are for your characters now. Refresh the page to pick one." : "A character can't wear that one.";
+  const find = (m: MyLooks) => m.wearers.find((w) => w.id === id);
+  const locked = (m: MyLooks) => PARTS.find((p) => look[p] && !find(m)?.open[p].includes(look[p]!));
+  // The kept answer can be behind on something just unlocked, or a new character
+  let m = await myLooks(user);
+  if (!find(m) || locked(m)) m = await myLooks(user, true);
+  if (!find(m)) return "That isn't one of your characters.";
+  const p = locked(m);
+  if (p) return `${kind === "account" ? "You haven't" : `${find(m)!.name} hasn't`} unlocked that ${p === "color" ? "name colour" : p} yet.`;
+  const now = m.wearers.map((w) => (w.id === id ? { ...w, look } : w));
+  await putJson(file(user), { v: 2, look: now[0].look, chars: Object.fromEntries(now.slice(1).flatMap((w) => (wears(w.look) ? [[w.id, w.look]] : []))) });
   all = null;
   return null;
 }

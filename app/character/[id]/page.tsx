@@ -21,6 +21,7 @@ import ImportPanel from "./ImportPanel";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
+import { CharacterCrest, CharacterTitle } from "../../Look";
 import CurrencyCard from "./CurrencyCard";
 import { toPurse } from "../../../lib/currencies";
 import EnchantsCard from "./EnchantsCard";
@@ -250,11 +251,13 @@ export default async function CharacterPage({
           {render ? (
             <CharacterRender href={render} box={box} name={character.name} align="xMidYMax" className="hero-figure" />
           ) : (
+          <CharacterCrest id={character.id}>
           <div className="crest">
             <span className="crest-fallback">{character.class.charAt(0)}</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={armory ? `/api/avatar/${character.id}` : `/talent-icons/class_${character.class.toLowerCase()}.jpg`} alt="" />
           </div>
+          </CharacterCrest>
           )}
 
           <div className="min-w-0 flex-1 lg:min-w-[20rem]">
@@ -265,6 +268,7 @@ export default async function CharacterPage({
                 {[titleParts(title)!.before, titleParts(title)!.after.replace(/^,\s*/, "")].filter(Boolean).join(" · ")}
               </p>
             ) : null}
+            <CharacterTitle id={character.id} />
             <h1 className="text-2xl font-bold sm:text-3xl md:text-4xl">{character.name}</h1>
             <p className="mt-1 font-semibold md:mt-2 md:text-lg">
               Level {character.level} {character.race} {character.class}

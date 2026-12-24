@@ -20,7 +20,7 @@ export default function MvpCard({ mvp, players, over }: { mvp: Mvp; players: Pla
         <div className="mt-1 flex items-center gap-3">
           {first?.main && <GameIcon src={characterAvatarUrl(first.main.id)} name={classIcon(first.main.cls)} label={first.main.cls} size={48} round />}
           <div>
-            <h2 className="text-2xl font-bold text-amber-300">{first ? <PlayerName id={first.id} name={first.name} title /> : list(mvp.who.map((id) => of(id).name))}</h2>
+            <h2 className="text-2xl font-bold text-amber-300">{first ? <PlayerName id={first.id} name={first.name} badge={false} /> : list(mvp.who.map((id) => of(id).name))}</h2>
             <p className="text-sm text-gray-300">
               {mvp.points} points{mvp.who.length > 1 ? " each" : ""}
               {best.length > 0 && `. Best at ${list(best.map((b) => b.toLowerCase().replace("pvp", "PvP")))}`}
@@ -35,7 +35,7 @@ export default function MvpCard({ mvp, players, over }: { mvp: Mvp; players: Pla
           <thead>
             <tr className="align-bottom">
               <th className="py-1.5 pr-2 text-left text-xs font-normal text-gray-400">Points</th>
-              {shown.map((x) => <th key={x.player} className="px-1 py-1.5 text-right font-semibold [overflow-wrap:anywhere] max-sm:text-xs sm:px-2"><PlayerName id={x.player} name={of(x.player).name} /></th>)}
+              {shown.map((x) => <th key={x.player} className="px-1 py-1.5 text-right font-semibold [overflow-wrap:anywhere] max-sm:text-xs sm:px-2"><PlayerName id={x.player} name={of(x.player).name} badge={false} /></th>)}
             </tr>
           </thead>
           <tbody>

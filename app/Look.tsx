@@ -34,28 +34,58 @@ const watch = (f: () => void) => {
 };
 export const useLooks = () => useSyncExternalStore(watch, () => data, () => null);
 
-export function lookSaved(user: string, look: Look) {
+export function lookSaved(kind: "account" | "character", id: string, look: Look) {
   try {
     localStorage.setItem(CHANGED, String(Date.now()));
   } catch {}
-  if (data) data = { ...data, looks: { ...data.looks, [user]: look } };
+  const at = kind === "account" ? "looks" : "chars";
+  if (data) data = { ...data, [at]: { ...data[at], [id]: look } };
   for (const w of watchers) w();
 }
 
 export const frameClass = (frame: string | null | undefined) => (frame ? `look-frame look-frame-${frame}` : "");
 export const nameClass = (color: string | null | undefined) => (color ? `look-name look-name-${color}` : "");
 
-// Frame for a character's portrait (/api/avatar/<id>), by whose it is
+// The frame a character picked, for its portrait (/api/avatar/<id>)
 export function useFrame(src: string | null | undefined): string {
   const all = useLooks();
   const id = src?.startsWith("/api/avatar/") ? src.slice(12) : null;
-  return frameClass(id && all ? all.looks[all.chars[id]]?.frame : null);
+  return frameClass(id && all ? all.chars[id]?.frame : null);
 }
 
-// A player's name in their colour, with their title when asked
-export function PlayerName({ id, name, title = false }: { id: string; name: string; title?: boolean }) {
-  const look = useLooks()?.looks[id];
-  return title ? <TitledPlayer name={name} look={look} /> : <span className={nameClass(look?.color)}>{name}</span>;
+// Beside whoever was MVP of last week, until the next one
+function MvpBadge({ id }: { id: string }) {
+  if (!useLooks()?.mvp?.includes(id)) return null;
+  return <span title="MVP of last week" className="ml-1.5 inline-block rounded border border-amber-400/70 bg-amber-500/20 px-1 align-middle font-sans text-[10px] font-bold leading-4 tracking-wide text-amber-300">MVP</span>;
+}
+
+// A player's name in their colour. badge: false where MVP is already said
+export function PlayerName({ id, name, badge = true }: { id: string; name: string; badge?: boolean }) {
+  return <><span className={nameClass(useLooks()?.looks[id]?.color)}>{name}</span>{badge && <MvpBadge id={id} />}</>;
+}
+
+// A character's name with the title it earned
+export function CharacterName({ id, name }: { id: string; name: string }) {
+  return <><TitledPlayer name={name} look={useLooks()?.chars[id]} /><MvpBadge id={id} /></>;
+}
+
+// The same title as a small nameplate, above the name on its own page
+export function CharacterTitle({ id }: { id: string }) {
+  const { before, after } = titleParts(useLooks()?.chars[id]);
+  const says = (before || after.replace(/^,/, "")).trim();
+  return says ? <p className="mb-0.5 text-sm font-semibold text-amber-200">{says}</p> : null;
+}
+
+// Around a character's picture. ring: the class colour, for those without a
+// frame (it showed around the edge of one)
+export function CharacterFrame({ id, ring, children }: { id: string; ring?: string; children: ReactNode }) {
+  const frame = useLooks()?.chars[id]?.frame;
+  return <span className="inline-block shrink-0 rounded-full" style={ring && !frame ? { boxShadow: `0 0 0 2px ${ring}` } : undefined}>{children}</span>;
+}
+// The big picture on a character's page
+export function CharacterCrest({ id, children }: { id: string; children: ReactNode }) {
+  const frame = useLooks()?.chars[id]?.frame;
+  return frame ? <span className={`relative inline-block shrink-0 rounded-full ${frameClass(frame)}`}>{children}</span> : <>{children}</>;
 }
 
 // "Coinmaster Name", "Name the Peerless", "Name, Professionally Unemployed"

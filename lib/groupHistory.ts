@@ -42,6 +42,9 @@ export async function pastMvps(): Promise<GroupHistory["mvps"]> {
   return recaps.filter((r) => r.mvp.who.length).map((r) => ({ week: r.week, who: r.mvp.who, points: r.mvp.points }));
 }
 
+// Whoever was MVP of the week just gone: they have the badge this week
+export const lastMvp = async (): Promise<string[]> => (await weekMvp(weekList()[1])).mvp.who;
+
 // `whole` is false when some of it couldn't be read
 async function build(): Promise<{ history: GroupHistory; whole: boolean }> {
   let whole = true;

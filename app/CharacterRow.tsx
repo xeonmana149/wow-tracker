@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PRIMARY_PROFESSIONS, PROFESSION_ICONS, RACE_ICONS, classIcon, characterAvatarUrl } from "../lib/icons";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
+import { CharacterFrame, CharacterName } from "./Look";
 import TierFramedIcon from "./TierFramedIcon";
 import BadgePlaceholder from "./BadgePlaceholder";
 import {
@@ -99,16 +100,13 @@ export default function CharacterRow({ c }: { c: CardCharacter }) {
       className="character-card flex items-center gap-3 rounded-lg border-l-4 bg-neutral-800 p-3"
       style={{ borderLeftColor: typeStyle.border }}
     >
-      <span
-        className="inline-block shrink-0 rounded-full"
-        style={{ boxShadow: `0 0 0 2px ${CLASS_COLORS[c.class] ?? "#6b7280"}` }}
-      >
+      <CharacterFrame id={c.id} ring={CLASS_COLORS[c.class] ?? "#6b7280"}>
         <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={52} round />
-      </span>
+      </CharacterFrame>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-white">{c.name}</span>
+          <span className="font-bold text-white"><CharacterName id={c.id} name={c.name} /></span>
           <span className={`rounded px-2 py-0.5 text-xs font-semibold ${typeStyle.pill}`}>
             {c.character_type}
           </span>

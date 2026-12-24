@@ -8,6 +8,7 @@ import { characterBars } from "../lib/progress";
 import { TIER_RANK, type AchievementKind, type GoldTier, type TieredAchievementKind } from "../lib/achievements";
 import { localBadgeIconSrc } from "../lib/badgeFrames";
 import GameIcon from "./GameIcon";
+import { CharacterName } from "./Look";
 import { TitleLine } from "./TitledName";
 import { shownTitle } from "../lib/titles";
 import TierFramedIcon from "./TierFramedIcon";
@@ -316,7 +317,7 @@ export default function CharacterCard({
                 same as account badges elsewhere on the site. */}
             <TitleLine title={shownTitle(c)} />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-bold text-white hover:underline">{c.name}</span>
+              <span className="text-lg font-bold text-white hover:underline"><CharacterName id={c.id} name={c.name} /></span>
               <span className={`rounded px-2 py-0.5 text-xs font-semibold ${typeStyle.pill}`}>
                 {c.character_type}
               </span>

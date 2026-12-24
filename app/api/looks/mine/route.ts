@@ -8,7 +8,8 @@ export const maxDuration = 60;
 // The visitor's own cosmetics and what they've unlocked. Needs their
 // Supabase session token (Authorization: Bearer <access token>).
 //   GET          the last answer; with ?fresh, checked again
-//   PUT  { title, frame, color }, each a key or null
+//   PUT  { for, title, frame, color }: for is the account's or a character's id,
+//        the rest are each a key or null
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 async function handle(req: NextRequest, change?: (user: string) => Promise<string | null>) {
@@ -27,7 +28,10 @@ async function handle(req: NextRequest, change?: (user: string) => Promise<strin
 export const GET = (req: NextRequest) => handle(req);
 
 export async function PUT(req: NextRequest) {
-  const look = cleanLook(await req.json().catch(() => null));
-  if (!look) return reply({ error: "That isn't a valid choice." }, 400);
-  return handle(req, (user) => saveLook(user, look));
+  const body = await req.json().catch(() => null);
+  const look = cleanLook(body);
+  // A page opened before 2026-12-24 doesn't say whose
+  const id = body?.for;
+  if (!look || (id !== undefined && typeof id !== "string")) return reply({ error: "That isn't a valid choice." }, 400);
+  return handle(req, (user) => saveLook(user, id ?? user, look));
 }

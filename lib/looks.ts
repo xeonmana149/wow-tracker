@@ -130,10 +130,22 @@ export const LOOKS: Record<LookPart, LookOption[]> = {
 export type Look = { title: string | null; frame: string | null; color: string | null; front?: true }; // front: title before the name
 export const PLAIN: Look = { title: null, frame: null, color: null };
 export const PARTS: LookPart[] = ["title", "frame", "color"];
-// Everyone's, for the pages. chars says whose each character is.
-export type AllLooks = { looks: Record<string, Look>; chars: Record<string, string> };
-// at: when the unlocks were checked
-export type MyLooks = { at: number; me: string; name: string; main: { id: string; cls: string } | null; look: Look; open: Record<LookPart, string[]>; how: Record<LookPart, Record<string, string>> };
+// Everyone's, for the pages: looks by account, chars by character. Each
+// character earns and wears its own (2026-12-24, "a fishing title only a
+// character that has fished alot").
+// mvp: accounts that were MVP of the week just gone, with their main characters.
+export type AllLooks = { looks: Record<string, Look>; chars: Record<string, Look>; mvp?: string[] };
+// An account (its name and picture) or one character. pic: whose portrait.
+export type Wearer = { id: string; kind: "account" | "character"; name: string; pic: { id: string; cls: string } | null; look: Look; open: Record<LookPart, string[]>; how: Record<LookPart, Record<string, string>> };
+// at: when the unlocks were checked. The account comes first.
+export type MyLooks = { at: number; me: string; wearers: Wearer[] };
+
+// Titles belong to characters; the account has a name colour and a frame for
+// its own picture. Characters' names are in their class colour already.
+export const partsFor = (kind: Wearer["kind"]): LookPart[] => (kind === "account" ? ["color", "frame"] : ["title", "frame"]);
+// The MVP has a badge instead of a title (2026-12-24)
+export const optionsFor = (kind: Wearer["kind"], p: LookPart) => (partsFor(kind).includes(p) ? LOOKS[p].filter((o) => o.key !== "mvp") : []);
+export const wears = (l: Look) => PARTS.some((p) => l[p]);
 
 // "the Peerless" can also go in front, as "Peerless Name"
 export const canLead = (key: string | null | undefined) => !!titleName(key)?.startsWith("the ");

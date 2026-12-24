@@ -13,7 +13,7 @@ import {
   sortedAchievementsForDisplay,
 } from "../CharacterCard";
 import GameIcon from "../GameIcon";
-import { AccountFrame, PlayerName } from "../Look";
+import { CharacterName, AccountFrame, PlayerName } from "../Look";
 import { TitleLine } from "../TitledName";
 import { shownTitle } from "../../lib/titles";
 import { pvpRankLabel } from "../../lib/pvpRank";
@@ -227,15 +227,15 @@ function CharacterChip({
       <button
         type="button"
         onClick={onClick}
-        className={`flex min-w-[220px] shrink-0 items-center gap-3 rounded-xl border-2 bg-gradient-to-br from-amber-500/15 via-neutral-800 to-neutral-800 px-4 py-3 text-left shadow-lg shadow-amber-900/20 transition-colors ${
+        className={`flex min-w-[220px] max-w-full items-center gap-3 rounded-xl border-2 bg-gradient-to-br from-amber-500/15 via-neutral-800 to-neutral-800 px-4 py-3 text-left shadow-lg shadow-amber-900/20 transition-colors ${
           active ? "border-amber-400 ring-2 ring-amber-400/40" : "border-amber-600/70 hover:border-amber-400"
         }`}
       >
         <GameIcon src={characterAvatarUrl(c.id)} name={classIcon(c.class)} label={c.class} size={56} round />
         <span className="min-w-0">
           <TitleLine title={shownTitle(c)} />
-          <span className="flex items-center gap-2">
-            <span className="truncate text-lg font-bold text-white">{c.name}</span>
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span className="min-w-0 text-lg font-bold text-white"><CharacterName id={c.id} name={c.name} /></span>
             <span className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-300 ring-1 ring-amber-500/50">
               MAIN
             </span>
@@ -455,7 +455,7 @@ export default function FriendsBrowser({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 text-left">
-                    <span className="block font-bold"><PlayerName id={p.id} name={p.name} title /></span>
+                    <span className="block font-bold"><PlayerName id={p.id} name={p.name} /></span>
                     <span className="sub mt-1 block truncate text-xs text-gray-400">
                       {p.characters.length} {p.characters.length === 1 ? "character" : "characters"} · highest
                       level {highest}
@@ -471,7 +471,7 @@ export default function FriendsBrowser({
           <div className="mb-3 flex flex-wrap items-center gap-x-3">
             <h2 className="flex items-center gap-2 text-xl font-bold">
               {current && <PlayerAvatar player={current} size={36} />}
-              {current ? <PlayerName id={current.id} name={current.name} title /> : "Everyone"}
+              {current ? <PlayerName id={current.id} name={current.name} /> : "Everyone"}
             </h2>
             <p className="text-sm text-gray-400">
               {visibleCount} {visibleCount === 1 ? "character" : "characters"}
