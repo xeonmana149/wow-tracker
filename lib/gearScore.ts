@@ -15,6 +15,8 @@ const HIGH: Record<number, [number, number]> = { 4: [91.45, 0.65], 3: [81.375, 0
 const LOW: Record<number, [number, number]> = { 4: [26, 1.2], 3: [0.75, 1.8], 2: [8, 2] };
 const EPIC: [number, number] = [0.25, 1.6275]; // epics below item level 100
 
+const QUALITY: Record<string, number> = { "9d9d9d": 0, ffffff: 1, "1eff00": 2, "0070dd": 3, a335ee: 4, ff8000: 5 };
+export const qualityOf = (color: string | null | undefined): number | undefined => QUALITY[(color ?? "").replace("#", "").toLowerCase()];
 export const scored = (slot: string) => slot in WEIGHT; // not shirts and tabards
 
 export function itemScore(i: ScoredItem): number {

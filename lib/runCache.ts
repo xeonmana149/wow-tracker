@@ -78,12 +78,14 @@ async function entry(keys: string) {
 async function load(sig: string): Promise<Mem | null> {
   const list: CachedRun[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from("instance_runs")
-      .select(COLUMNS)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + 999);
+    const ask = () => supabase.from("instance_runs").select(COLUMNS).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+    let { data, error } = await ask();
+    // The database can be slow to wake to this and cut it off; the next try is quick
+    for (let n = 1; error && n < TRIES; n++) {
+      console.error(`The list of runs didn't load (try ${n}): ${error.message}`);
+      await new Promise((r) => setTimeout(r, 500 * n));
+      ({ data, error } = await ask());
+    }
     if (error) return null;
     list.push(...((data ?? []) as unknown as CachedRun[]));
     if (!data || data.length < 1000) break;

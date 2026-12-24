@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../../lib/bis";
 import { GEAR_SLOTS, sameKindSlots } from "../../../../lib/bisSlots";
 import { deriveStats, type TalentRow } from "../../../../lib/derivedStats";
-import { foreverGear } from "../../../../lib/foreverGear";
+import { foreverGear, foreverLevels } from "../../../../lib/foreverGear";
 import { lineUp, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
 import { advise, enchantAsItem, enchantId, kindOf, specKey, statusOf, ENCHANT_SLOTS } from "../../../../lib/enchants";
 import { gearItem, type GearItem } from "../../../../lib/gearItem";
@@ -83,7 +83,8 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
     );
 
   const [pa, pb] = [a, b].map((k) => bySlot(lists.find((l) => l.key === k)!.picks));
-  const got = await foreverGear([...pa.values(), ...pb.values()]);
+  const all = [...new Set([...pa.values(), ...pb.values()])];
+  const [got, levels] = await Promise.all([foreverGear(all), foreverLevels(all)]);
   const missing: string[] = [];
   const build = (picks: Map<string, number>, isWorn: boolean): Worn => {
     const out: Worn = {};
@@ -155,6 +156,8 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         costs={costs}
         missing={missing}
         enchants={enchants}
+        cls={c.class}
+        levels={Object.fromEntries(levels)}
         startMode={(["none", "best"].includes(one(sp.enchants)) ? one(sp.enchants) : "now") as EnchantMode}
         startKeep={one(sp.keep).split(",").filter(Boolean)}
         boss={melee ? { level: c.level, otherHit: bare.hit } : null}

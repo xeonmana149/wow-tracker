@@ -28,13 +28,19 @@ const PAGE = 15; // the database cuts off bigger reads
 const { count, error } = await db.from("instance_runs").select("id", { count: "exact", head: true });
 if (error || count == null) throw new Error(error?.message ?? "no count");
 const pages: Stored[][] = [];
+// A page the database cut off is asked for again; one that never loads stops
+// the check, so runs are never passed without being looked at
+async function page(from: number): Promise<Stored[]> {
+  for (let n = 1; ; n++) {
+    const r = await db.from("instance_runs").select(COLS).order("id").range(from, from + PAGE - 1);
+    if (!r.error) return r.data as unknown as Stored[];
+    if (n === 4) throw new Error(r.error.message);
+    await new Promise((ok) => setTimeout(ok, 1000 * n));
+  }
+}
 const starts = Array.from({ length: Math.ceil(count / PAGE) }, (_, i) => i * PAGE);
 for (let i = 0; i < starts.length; i += 3) {
-  const got = await Promise.all(starts.slice(i, i + 3).map((from) => db.from("instance_runs").select(COLS).order("id").range(from, from + PAGE - 1)));
-  for (const r of got) {
-    if (r.error) throw new Error(r.error.message);
-    pages.push(r.data as unknown as Stored[]);
-  }
+  pages.push(...(await Promise.all(starts.slice(i, i + 3).map(page))));
 }
 const rows = pages.flat().map(({ bosses, group, ...r }) => ({ ...r, data: { bosses: bosses ?? [], group: group ?? [], deaths: [] } }) as unknown as RunRow);
 const shown = mergeSameRuns(joinSplitRuns(rows)) as unknown as Shown[];

@@ -5,11 +5,10 @@
 
 import "server-only";
 import { foreverLevels } from "./foreverGear";
-import { gearScore, scored, type GearScore, type ScoredItem } from "./gearScore";
+import { gearScore, qualityOf, scored, type GearScore, type ScoredItem } from "./gearScore";
 import { supabase } from "./supabase";
 
 type Worn = { slot: string; item_id: number | null; item_quality: string | null; tooltip: unknown };
-const QUALITY: Record<string, number> = { "9d9d9d": 0, ffffff: 1, "1eff00": 2, "0070dd": 3, a335ee: 4, ff8000: 5 };
 const lines = (t: unknown) => (Array.isArray(t) ? t.map(String) : []);
 const gameLevel = (w: Worn) => Number(lines(w.tooltip).map((l) => l.match(/^Item Level (\d+)/)?.[1]).find(Boolean)) || null;
 
@@ -26,7 +25,7 @@ export async function gearScores<T extends Worn>(people: { id: string; class: st
   for (const p of worn) {
     const items = p.gear.map((g): ScoredItem | null => {
       const level = gameLevel(g) ?? levels.get(g.item_id ?? 0);
-      const quality = QUALITY[(g.item_quality ?? "").replace("#", "").toLowerCase()];
+      const quality = qualityOf(g.item_quality);
       return level && quality !== undefined ? { slot: g.slot, quality, level, twoHand: lines(g.tooltip).some((l) => /^Two-Hand\b/.test(l)) } : null;
     });
     const whole = items.filter((i) => i !== null);

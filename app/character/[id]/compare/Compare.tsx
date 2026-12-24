@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { GEAR_SLOTS } from "../../../../lib/bisSlots";
 import { compare, enchantOn, swapped, totalsOf, type Diff, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
 import type { GearItem } from "../../../../lib/gearItem";
+import { gearScore, qualityOf, type ScoredItem } from "../../../../lib/gearScore";
 import type { GearTotals } from "../../../../lib/gearTotals";
 import { baseMiss, bossLevel, hitPenalty } from "../../../../lib/hitRules";
 import { ItemIcon, Money } from "../../../auction/ui";
@@ -19,6 +20,16 @@ export type SwapCost =
 const panel = "rounded-lg border border-neutral-700 bg-neutral-900/80 p-4";
 const round = (n: number) => Math.round(n * 10) / 10;
 
+// GearScore of a set, or null when an item's level isn't known
+function scoreOf(w: Worn, cls: string, levels: Record<number, number>) {
+  const on = GEAR_SLOTS.flatMap((slot) => (w[slot] ? [{ slot, item: w[slot]! }] : []));
+  const items = on.flatMap(({ slot, item }): ScoredItem[] => {
+    const [quality, level] = [qualityOf(item.color), levels[item.id]];
+    return quality !== undefined && level ? [{ slot, quality, level, twoHand: item.twoHand }] : [];
+  });
+  return items.length === on.length ? gearScore(items, cls) : null;
+}
+
 // How often a special attack misses a boss three levels up
 function bossMiss(t: GearTotals, w: Worn, boss: { level: number; otherHit: number }) {
   const bonus = (key: string) => t.bonuses.find((b) => b.key === key)?.value ?? 0;
@@ -29,7 +40,7 @@ function bossMiss(t: GearTotals, w: Worn, boss: { level: number; otherHit: numbe
   return round(Math.max(0, baseMiss(skill, target) - hit));
 }
 
-export default function Compare({ choices, a, b, from, to, costs, missing, startKeep, boss, enchants, startMode }: {
+export default function Compare({ choices, a, b, from, to, costs, missing, startKeep, boss, enchants, startMode, cls, levels }: {
   choices: { key: string; label: string }[];
   a: string;
   b: string;
@@ -41,6 +52,8 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
   boss: { level: number; otherHit: number } | null;
   enchants: Record<string, Enchanted>; // "slot|item id"
   startMode: EnchantMode;
+  cls: string;
+  levels: Record<number, number>; // item levels by id
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -54,6 +67,7 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
     const on = (w: Worn) => GEAR_SLOTS.flatMap((s) => { const e = enchants[`${s}|${w[s]?.id}`]; return enchantOn(e, mode, e?.now !== undefined) ?? []; });
     return [totalsOf(from, on(from)), totalsOf(result, on(result))];
   }, [from, result, enchants, mode]);
+  const [ga, gb] = useMemo(() => [from, result].map((w) => scoreOf(w, cls, levels)), [from, result, cls, levels]);
   const d = useMemo(() => compare(ta, tb), [ta, tb]);
   const changed = GEAR_SLOTS.filter((s) => to[s] && to[s]!.id !== from[s]?.id);
   const using = changed.filter((s) => result[s]?.id === to[s]!.id);
@@ -147,6 +161,12 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
               <tr><th className="font-normal">Stat</th><th className="text-right font-normal">Before</th><th className="text-right font-normal">After</th><th className="text-right font-normal">Change</th></tr>
             </thead>
             <tbody>
+              {ga && gb && missing.length === 0 && (
+                <>
+                  <Row d={{ key: "gs", label: "GearScore", unit: "", from: ga.score, to: gb.score }} />
+                  <Row d={{ key: "ilvl", label: "Average item level", unit: "", from: ga.level, to: gb.level }} />
+                </>
+              )}
               <WeaponRows from={from["Main Hand"]} to={result["Main Hand"]} />
               {[...d.bonuses, ...d.stats].map((x) => <Row key={x.key} d={x} />)}
               {boss && <Row d={{ key: "miss", label: "Specials that miss a raid boss", unit: "%", from: bossMiss(ta, from, boss), to: bossMiss(tb, result, boss) }} less />}
@@ -157,7 +177,7 @@ export default function Compare({ choices, a, b, from, to, costs, missing, start
           <Lines title="Effects lost" bad list={d.effectsLost.map((e) => `${e.name}: ${e.text}`)} />
           <Lines title="Effects gained" list={d.effectsGained.map((e) => `${e.name}: ${e.text}`)} />
           <p className="mt-4 text-xs text-gray-500">
-            These are the items&apos; own stats, from Wowhead&apos;s Forever data. {mode === "none" ? "Enchants and buffs aren't included" : "Enchants are the ones top raiders of this spec use; buffs aren't included"}, and it doesn&apos;t predict DPS.
+            These are the items&apos; own stats, from Wowhead&apos;s Forever data. {mode === "none" ? "Enchants and buffs aren't included" : "Enchants are the ones top raiders of this spec use; buffs aren't included"}, and it doesn&apos;t predict DPS. GearScore only counts item level, rarity and slot, so a higher one isn&apos;t always better for this spec.
             {boss && " The boss line also counts hit from talents and racials."}
           </p>
         </section>
