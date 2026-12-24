@@ -4,7 +4,7 @@
 // different pages).
 
 import "server-only";
-import { cleanAttune, dungeonStep } from "./attunements";
+import { cleanAttune, dungeonStep, handInStep } from "./attunements";
 import { prebuiltSetsForClass, suggestedSetId } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import { toPurse } from "./currencies";
@@ -275,6 +275,7 @@ async function build(): Promise<PlannerData> {
         total: list.length,
         goals,
         step: stepFor((c as { attune?: unknown }).attune, c.faction),
+        handIn: handInStep(cleanAttune((c as { attune?: unknown }).attune), c.faction),
         skills: (c.character_professions ?? []).filter((p) => p.skill < MAX_SKILL).map((p) => ({ name: p.profession, skill: p.skill })).sort((a, b) => b.skill - a.skill),
         crafts,
       };

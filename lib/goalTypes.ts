@@ -56,6 +56,7 @@ export type Person = {
   total: number;
   goals: Goal[];
   step: RaidStep | null;
+  handIn: { name: string; back: string; last: boolean } | null; // an attunement step that's ready
   skills: { name: string; skill: number }[];
   crafts: { recipeId: number; itemId: number; name: string; color: string; icon: string | null; prof: string; cost: number; profit: number; perDay: number }[];
 };

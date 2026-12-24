@@ -234,6 +234,13 @@ function planned(i: TonightInput): Scored[] {
     });
 }
 
+/* ---------- Attunement hand-ins ---------- */
+
+const handIn = ({ me }: TonightInput): Scored[] =>
+  me.handIn
+    ? [{ key: "attune|hand in", title: `Hand in ${me.handIn.name}`, why: me.handIn.back, secs: null, quick: false, long: false, gain: me.handIn.last ? "Finishes your Onyxia attunement" : "The next step of your Onyxia attunement", copper: null, estimate: false, href: `/character/${me.id}`, link: "See the steps", score: 1 }]
+    : [];
+
 /* ---------- Skills ---------- */
 
 const GATHER = ["Mining", "Herbalism", "Skinning", "Fishing"];
@@ -268,6 +275,7 @@ export function tonight(i: TonightInput, want: Want): Idea[] {
   // Some of each, best first; the run that helps most people leads
   const fits = (l: Scored[]) => l.filter((x) => !x.long);
   plan.forEach(add);
+  handIn(i).forEach(add);
   const turns = [fits(lists.friends), fits(lists.gear), fits(lists.gold).filter((x) => !x.key.startsWith("flip|")), fits(skills(i))];
   for (let n = 0; n < SHOW; n++) for (const l of turns) add(l.filter((x) => !out.some((y) => y.key === x.key))[0]);
   return out;

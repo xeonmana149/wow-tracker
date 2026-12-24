@@ -27,8 +27,8 @@ export default function AttunementsCard({ name, faction, raw }: { name: string; 
             </div>
             {a.next && (
               <div className="mt-2 text-sm">
-                <p><span className="text-gray-400">{a.next.state === "active" ? "Working on" : a.started ? "Next" : "Starts with"}:</span> <Link href={`/encyclopedia/quest/${a.next.ids[0]}`} className="font-semibold text-amber-300 hover:underline">{a.next.name}</Link></p>
-                <p className="text-gray-300">{a.next.todo}</p>
+                <p><span className="text-gray-400">{a.next.handIn ? "Ready to hand in" : a.next.state === "active" ? "Working on" : a.started ? "Next" : "Starts with"}:</span> <Link href={`/encyclopedia/quest/${a.next.ids[0]}`} className="font-semibold text-amber-300 hover:underline">{a.next.name}</Link></p>
+                <p className="text-gray-300">{a.next.handIn ?? a.next.todo}</p>
                 {a.next.left.length > 0 && <ul className="list-disc pl-5 text-gray-400">{a.next.left.map((l, i) => <li key={i}>{l}</li>)}</ul>}
               </div>
             )}
@@ -43,7 +43,7 @@ export default function AttunementsCard({ name, faction, raw }: { name: string; 
                   <span aria-hidden className={`inline-block w-5 ${s.state === "done" ? "text-green-400" : "text-gray-500"}`}>{s.state === "done" ? "✓" : i + 1}</span>
                   <Link href={`/encyclopedia/quest/${s.ids[0]}`} className="hover:underline">{s.name}</Link>
                   <span className="sr-only">{s.state === "done" ? " (done)" : ""}</span>
-                  {s.state === "active" && <span className="text-amber-300"> {s.ids.length > 1 ? `(${s.got} of ${s.ids.length})` : "(in the quest log)"}</span>}
+                  {s.state === "active" && <span className="text-amber-300"> {s.ids.length > 1 ? `(${s.got} of ${s.ids.length})` : s.handIn ? "(ready to hand in)" : "(in the quest log)"}</span>}
                 </li>
               ))}
             </ol>
