@@ -13,11 +13,14 @@ const HEAD: Record<LookPart, { title: string; none: string }> = {
   color: { title: "Name colour", none: "Plain" },
 };
 
-async function call(look?: Look): Promise<MyLooks | string> {
+// Unlocks older than this are checked again once the page is up
+const OLD_MS = 10 * 60_000;
+
+async function call(look?: Look, fresh = false): Promise<MyLooks | string> {
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   if (!token) return "login";
   try {
-    const res = await fetch("/api/looks/mine", {
+    const res = await fetch(`/api/looks/mine${fresh ? "?fresh" : ""}`, {
       method: look ? "PUT" : "GET",
       headers: { Authorization: `Bearer ${token}`, ...(look ? { "Content-Type": "application/json" } : {}) },
       ...(look ? { body: JSON.stringify(look) } : {}),
@@ -34,12 +37,22 @@ export default function Cosmetics() {
   const [draft, setDraft] = useState<Look | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     let alive = true;
     call().then((m) => {
       if (!alive) return;
       setMine(m);
-      if (typeof m !== "string") setDraft(m.look);
+      if (typeof m === "string") return;
+      setDraft(m.look);
+      if (Date.now() - m.at < OLD_MS) return;
+      setChecking(true);
+      call(undefined, true).then((n) => {
+        if (!alive) return;
+        setChecking(false);
+        // Keeps the look, which may have been saved in the meantime
+        if (typeof n !== "string") setMine((was) => (was && typeof was !== "string" ? { ...n, look: was.look } : n));
+      });
     });
     return () => {
       alive = false;
@@ -61,7 +74,7 @@ export default function Cosmetics() {
     const m = await call(draft);
     setBusy(false);
     if (typeof m === "string") return setSaid(m === "login" ? "Log in again to save." : m);
-    setMine(m);
+    setMine({ ...mine, look: m.look });
     setDraft(m.look);
     lookSaved(m.me, m.look);
     setSaid("Saved. Friends will see it within a few minutes.");
@@ -85,7 +98,7 @@ export default function Cosmetics() {
           {changed && <button type="button" onClick={() => { setDraft(mine.look); setSaid(""); }} className="rounded bg-neutral-700 px-3 py-1.5 text-sm font-semibold">Undo</button>}
           <button type="button" onClick={save} disabled={!changed || busy || locked.length > 0} className="rounded bg-amber-600 px-4 py-1.5 text-sm font-bold text-black disabled:opacity-40">{busy ? "Saving" : "Save"}</button>
         </div>
-        <p role="status" className="w-full text-sm text-gray-300 empty:hidden">{locked.length ? `Just a preview: you haven't unlocked ${locked.length > 1 ? "all of these" : "this"} yet.` : said}</p>
+        <p role="status" className="w-full text-sm text-gray-300 empty:hidden">{locked.length ? `Just a preview: you haven't unlocked ${locked.length > 1 ? "all of these" : "this"} yet.` : said || (checking ? "Checking for anything new you've unlocked." : "")}</p>
       </section>
 
       {PARTS.map((p) => {

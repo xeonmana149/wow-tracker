@@ -12,7 +12,7 @@ import { clearsByPlace } from "./runRecords";
 import type { ReviewRun } from "./runReview";
 import { formatDuration, isRaid } from "./runs";
 import { supabase } from "./supabase";
-import { weeklyRecap } from "./weeklyRecap";
+import { weekMvp } from "./weeklyRecap";
 import type { FameEntry, GroupHistory, HistoryEvent, HistoryKind, SharedMilestone } from "./groupHistoryTypes";
 
 type Post = { kind: string; label: string; user_id: string | null; character_name: string | null; created_at: string };
@@ -36,7 +36,7 @@ async function posts(): Promise<Post[]> {
 
 // Finished weeks someone was MVP of, newest first
 export async function pastMvps(): Promise<GroupHistory["mvps"]> {
-  const recaps = await Promise.all(weekList().slice(1).map(weeklyRecap));
+  const recaps = await Promise.all(weekList().slice(1).map(weekMvp));
   return recaps.filter((r) => r.mvp.who.length).map((r) => ({ week: r.week, who: r.mvp.who, points: r.mvp.points }));
 }
 

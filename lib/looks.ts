@@ -61,7 +61,8 @@ export const PLAIN: Look = { title: null, frame: null, color: null };
 export const PARTS: LookPart[] = ["title", "frame", "color"];
 // Everyone's, for the pages. chars says whose each character is.
 export type AllLooks = { looks: Record<string, Look>; chars: Record<string, string> };
-export type MyLooks = { me: string; name: string; main: { id: string; cls: string } | null; look: Look; open: Record<LookPart, string[]>; how: Record<LookPart, Record<string, string>> };
+// at: when the unlocks were checked
+export type MyLooks = { at: number; me: string; name: string; main: { id: string; cls: string } | null; look: Look; open: Record<LookPart, string[]>; how: Record<LookPart, Record<string, string>> };
 
 export const titleName = (key: string | null | undefined) => LOOKS.title.find((o) => o.key === key)?.name ?? null;
 // Keeps only real options

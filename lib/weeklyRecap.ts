@@ -253,6 +253,13 @@ function build(d: WeekData, w: WeekResult, log: Post[], streaks: Streak[]): Reca
   return { mvp, who: d.players, week: w.week, start: w.start, end: w.end, over: w.over, moment: moment && { text: moment.text, href: moment.href }, stats, players, luck, oops };
 }
 
+// Only a week's MVP, without the drop streaks, which take most of a recap's time
+export async function weekMvp(week: string): Promise<Pick<Recap, "week" | "mvp">> {
+  const d = await competitionData();
+  const w = weekResult(d, week, Date.now() / 1000);
+  return { week, mvp: build(d, w, await posts(w.start, w.end), []).mvp };
+}
+
 const KEEP_MS = 5 * 60 * 1000;
 const kept = new Map<string, { at: number; data: Promise<Recap> }>();
 

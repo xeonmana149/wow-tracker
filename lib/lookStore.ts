@@ -12,6 +12,7 @@ import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
 import { summarizeBosses } from "./runBosses";
 import { isRaid } from "./runs";
+import { stableCache } from "./stableCache";
 import { supabaseAdmin } from "./supabaseAdmin";
 
 const low = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -51,10 +52,16 @@ async function loadAll(): Promise<AllLooks> {
   return { looks, chars: Object.fromEntries(rows.filter((c) => looks[c.user_id]).map((c) => [c.id, c.user_id])) };
 }
 
-type Facts = { badges: Set<string>; tiers: Map<string, number>; sixties: number; raid: number; parse: number; luck: number; mvps: number; weeks: number };
+type Facts = { badges: Set<string>; tiers: Map<string, number>; sixties: number; raid: number; parse: number; luck: number; mvps: number; weeks: number; whole: boolean };
 
 async function facts(user: string, chars: { id: string; name: string; level: number }[]): Promise<Facts> {
-  const quiet = <T,>(what: string, p: Promise<T>, none: T) => p.catch((e) => (console.error(`looks ${what}:`, e), none));
+  let whole = true;
+  const quiet = <T,>(what: string, p: Promise<T>, none: T) =>
+    p.catch((e) => {
+      console.error(`looks ${what}:`, e);
+      whole = false;
+      return none;
+    });
   const [{ data, error }, week, parses, drops, comp, mvps] = await Promise.all([
     supabaseAdmin.from("achievements").select("kind, tier").in("character_id", chars.map((c) => c.id)).limit(1000),
     quiet("runs", competitionData(), null),
@@ -84,6 +91,7 @@ async function facts(user: string, chars: { id: string; name: string; level: num
     luck: Math.min(Infinity, ...drops.filter((d) => d.chance && mine.has(low(d.who.name))).map((d) => d.chance!)),
     mvps: mvps.filter((m) => m.who.includes(user)).length,
     weeks: (comp?.weeks ?? []).filter((w) => w.over && w.standings.some((s) => s.player === user && s.place === 1 && s.points > 0)).length,
+    whole,
   };
 }
 
@@ -114,8 +122,9 @@ function check(n: Need, f: Facts): [boolean, string] {
   }
 }
 
-const known = new Map<string, { at: number; f: Promise<Omit<MyLooks, "look">> }>();
-function unlocked(user: string): Promise<Omit<MyLooks, "look">> {
+type Unlocked = Omit<MyLooks, "look"> & { whole: boolean };
+const known = new Map<string, { at: number; f: Promise<Unlocked> }>();
+function unlocked(user: string): Promise<Unlocked> {
   const had = known.get(user);
   if (had && Date.now() - had.at < 5 * KEEP_MS) return had.f;
   const f = (async () => {
@@ -134,7 +143,7 @@ function unlocked(user: string): Promise<Omit<MyLooks, "look">> {
         if (ok) open[p].push(o.key);
         how[p][o.key] = text;
       }
-    return { me: user, name: profile?.display_name ?? "Unknown", main: list[0] ? { id: list[0].id, cls: list[0].class } : null, open, how };
+    return { me: user, name: profile?.display_name ?? "Unknown", main: list[0] ? { id: list[0].id, cls: list[0].class } : null, open, how, at: Date.now(), whole: got.whole };
   })();
   const entry = { at: Date.now(), f };
   known.set(user, entry);
@@ -142,17 +151,32 @@ function unlocked(user: string): Promise<Omit<MyLooks, "look">> {
   return f;
 }
 
-export async function myLooks(user: string): Promise<MyLooks> {
-  const [u, look] = await Promise.all([unlocked(user), read(user)]);
+// Working it out takes seconds, so the last answer is kept for every server
+// copy and shown at once; `at` tells the page when to ask for a fresh one.
+// The second argument is the list itself, so a new cosmetic isn't missed.
+const savedUnlocks = stableCache(
+  "unlocks-1",
+  async (user: string, list: string) => {
+    const u = await unlocked(user);
+    if (!u.whole || !list) throw new Error("some of the unlocks couldn't be checked"); // not saved
+    return u;
+  },
+  10 * 60
+);
+
+export async function myLooks(user: string, fresh = false): Promise<MyLooks> {
+  const [u, look] = await Promise.all([fresh ? unlocked(user) : savedUnlocks(user, JSON.stringify(LOOKS)).catch(() => unlocked(user)), read(user)]);
   // Something they already wear stays theirs
   const open = { ...u.open };
   for (const p of PARTS) if (look[p] && !open[p].includes(look[p]!)) open[p] = [...open[p], look[p]!];
-  return { ...u, open, look };
+  return { me: u.me, name: u.name, main: u.main, how: u.how, at: u.at, open, look };
 }
 
 export async function saveLook(user: string, look: Look): Promise<string | null> {
-  const m = await myLooks(user);
-  for (const p of PARTS) if (look[p] && !m.open[p].includes(look[p]!)) return `You haven't unlocked that ${p === "color" ? "name colour" : p} yet.`;
+  const locked = (m: MyLooks) => PARTS.find((p) => look[p] && !m.open[p].includes(look[p]!));
+  // The kept answer can be behind on something just unlocked
+  const p = locked(await myLooks(user)) && locked(await myLooks(user, true));
+  if (p) return `You haven't unlocked that ${p === "color" ? "name colour" : p} yet.`;
   await putJson(file(user), { v: 1, look });
   all = null;
   return null;
