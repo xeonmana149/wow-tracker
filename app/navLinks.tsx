@@ -269,6 +269,7 @@ export const SEARCH_PAGES: { href: string; label: string; words?: string }[] = [
   { href: "/encyclopedia/armory", label: "Gear sets", words: "armory" },
   { href: "/encyclopedia/reputations", label: "Reputations", words: "factions" },
   { href: "/encyclopedia/trainers", label: "Trainers" },
+  { href: "/compact", label: "Compact view", words: "second monitor small window" },
   { href: "/radio", label: "Azeroth Radio", words: "music" },
   { href: "/download", label: "Downloads", words: "tracker app addon install" },
 ];

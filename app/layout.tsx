@@ -7,6 +7,7 @@ import SiteNav from "./SiteNav";
 import SiteSidebar from "./SiteSidebar";
 import LaunchCountdown from "./LaunchCountdown";
 import ActivitySidebar from "./ActivitySidebar";
+import OffCompact from "./OffCompact";
 
 const heading = Cinzel({
   subsets: ["latin"],
@@ -49,13 +50,15 @@ export default function RootLayout({
             each page still centers itself with its own mx-auto max-w-...
             wrapper, just now within the remaining width next to the rail. */}
         <div className="flex min-h-screen">
-          <SiteSidebar />
+          <OffCompact><SiteSidebar /></OffCompact>
 
           <div className="min-w-0 flex-1">
-            <div className="mx-auto max-w-[1500px] px-4 pt-4 md:px-6 md:pt-6">
-              <SiteNav />
-              <LaunchCountdown />
-            </div>
+            <OffCompact>
+              <div className="mx-auto max-w-[1500px] px-4 pt-4 md:px-6 md:pt-6">
+                <SiteNav />
+                <LaunchCountdown />
+              </div>
+            </OffCompact>
             {children}
           </div>
         </div>
@@ -64,7 +67,7 @@ export default function RootLayout({
             lives here (not inside any one page) so it's the same on every
             tab, and it's `fixed` positioned so it never affects the width
             or centering of the content above. */}
-        <ActivitySidebar />
+        <OffCompact><ActivitySidebar /></OffCompact>
       </body>
     </html>
   );

@@ -1,48 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { FarmView } from "../lib/farming";
-import type { PlannerData } from "../lib/goalTypes";
-import type { PrepView } from "../lib/raidPrep";
-import type { VoteView } from "../lib/runVotes";
-import { loadPlanner } from "./dashboard/plannerData";
-import { TIMES, tonight, WANTS, type Want } from "./dashboard/tonightPlan";
+import { useState, type ReactNode } from "react";
+import { TIMES, WANTS, type Want } from "./dashboard/tonightPlan";
 import type { DashboardData, DashboardParse } from "./dashboard/types";
-import { loadFarm } from "./farming/api";
+import { useTonight } from "./dashboard/useTonight";
 import { mins } from "./planner/planning";
-import { callVotes } from "./planner/useVotes";
-import { callRaids } from "./raids/api";
 
 const tab = (on: boolean) => `tab-btn ${on ? "tab-btn-active" : ""}`;
-
-type Mine = { farm: FarmView | null; votes: VoteView | null; raids: PrepView | null; now: number };
 
 // The dashboard's first question answered: what's most worth doing with the
 // time you've got (2026-12-23; goals and ranking 2026-12-24). `characterId`
 // is the one picked there. Shows nothing until that character is level 60,
 // since every goal it works from is an endgame one.
 export default function Tonight({ characterId, market, parse }: { characterId: string; market: DashboardData["market"]; parse: DashboardParse | null }) {
-  const [data, setData] = useState<PlannerData | null>(null);
-  const [mine, setMine] = useState<Mine | null>(null);
-  const [failed, setFailed] = useState(false);
   const [minutes, setMinutes] = useState<number>(60);
   const [want, setWant] = useState<Want>("any");
 
-  useEffect(() => {
-    let alive = true;
-    loadPlanner().then((d) => alive && setData(d), () => alive && setFailed(true));
-    // Each is left out if it can't be had; the rest still stands
-    Promise.all([loadFarm(), callVotes(), callRaids("GET", undefined, true)]).then(
-      ([f, v, r]) => alive && setMine({ farm: f.ok ? f.data : null, votes: v.ok ? v.data : null, raids: r.ok ? r.data : null, now: Date.now() / 1000 })
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const me = data?.people.find((p) => p.id === characterId) ?? null;
-  const ideas = useMemo(() => (data && me && mine ? tonight({ me, data, minutes, market, parse, ...mine }, want) : null), [data, me, mine, minutes, market, parse, want]);
+  const { data, me, mine, ideas, failed } = useTonight({ characterId, market, parse, minutes, want });
 
   if (failed) return <p className="text-sm text-gray-400">Couldn&apos;t load tonight&apos;s suggestions.</p>;
   if (data && !me) return null;

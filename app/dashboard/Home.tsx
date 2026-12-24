@@ -20,6 +20,7 @@ import type { NextListItem } from "../NextList";
 import Tonight from "../Tonight";
 import { Money } from "../auction/ui";
 import { loadGoldLight } from "../goals/api";
+import OpenCompact from "../compact/OpenCompact";
 import Account from "./Account";
 import { hide, move, reset, useLayout, WIDGETS, type WidgetId } from "./layoutStore";
 import NoticeList from "./NoticeList";
@@ -113,6 +114,7 @@ export default function Home({ userId }: { userId: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-3xl font-bold">Dashboard</h1>
         {sync}
+        <OpenCompact />
         <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)} className={`tab-btn ${editing ? "tab-btn-active" : ""}`}>
           {editing ? "Done" : "Customise"}
         </button>

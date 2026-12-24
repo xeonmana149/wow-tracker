@@ -1227,7 +1227,7 @@ html {
   }
 
   /* room for the bar under the last thing on the page */
-  body {
+  body:has(.phone-bar) {
     padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
   }
 }
