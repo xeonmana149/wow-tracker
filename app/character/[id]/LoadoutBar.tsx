@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   KIND_LABEL,
@@ -30,6 +31,7 @@ export default function LoadoutBar({
   onLoaded: () => void | Promise<void>;
   refreshKey?: number;
 }) {
+  const router = useRouter();
   const [list, setList] = useState<Loadout[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState("");
@@ -53,6 +55,7 @@ export default function LoadoutBar({
 
   const chosen = list.find((l) => l.id === pick) ?? null;
   const active = list.find((l) => l.active) ?? null;
+  const inUse: LoadoutKind = active?.kind ?? "prebis"; // what the list below counts as
 
   if (!isOwner) {
     return active ? (
@@ -74,46 +77,50 @@ export default function LoadoutBar({
       setMessage(e instanceof Error ? e.message : String(e));
     }
     await reload();
+    // The page around the card says which list is which
+    router.refresh();
     setBusy(false);
   }
 
   const load = () =>
     run(async () => {
       if (!chosen) return;
-      if (!window.confirm(`Load "${chosen.name}"? It replaces the Pre-BiS list below (save it as a loadout first to keep it).`)) return;
+      if (!window.confirm(chosen.active ? `Put the list below back to how "${chosen.name}" was saved?` : `Load "${chosen.name}"? The list below is kept under Loadouts.`)) return;
       const r = await loadIntoPrebis(characterId, chosen);
       if (r.error) return r.error;
       await onLoaded();
-      setMessage(`Loaded ${r.put} item${r.put === 1 ? "" : "s"}${r.skipped ? `; ${r.skipped} not on the site yet were skipped` : ""}.`);
+      setMessage(`Loaded ${r.put} item${r.put === 1 ? "" : "s"}${r.skipped ? `; ${r.skipped} not on the site yet were skipped` : ""}.${r.kept ? ` The list you had is saved as "${r.kept}".` : ""}`);
     });
 
   const saveNew = () =>
     run(async () => {
       const cur = await currentItems(characterId);
       if (cur.error) return cur.error;
-      if (!cur.items.length) return "The Pre-BiS list is empty - pick some items first.";
+      if (!cur.items.length) return "The list is empty - pick some items first.";
       const r = await saveLoadout({ characterId, name, kind, items: cur.items, source: "Saved from the Pre-BiS list" });
       if (r.error) return r.error;
       if (r.loadout) {
-        await updateActive(r.loadout.id);
+        // A BiS copy of your Pre-BiS list doesn't turn that list into BiS
+        const err = kind === inUse ? await setActive(characterId, r.loadout.id) : null;
+        if (err) return err;
         setPick(r.loadout.id);
       }
       setMode("idle");
-      setMessage(`Saved "${r.loadout?.name}".`);
+      setMessage(`Saved "${r.loadout?.name}".${kind === inUse ? "" : ` Load it to change its items; the list below is still your ${KIND_LABEL[inUse]} list.`}`);
     });
-
-  // the list below now matches this loadout
-  const updateActive = (id: string) => setActive(characterId, id);
 
   const overwrite = () =>
     run(async () => {
       if (!chosen) return;
       const cur = await currentItems(characterId);
       if (cur.error) return cur.error;
-      if (!window.confirm(`Overwrite "${chosen.name}" with the ${cur.items.length} items in the Pre-BiS list now?`)) return;
+      if (!window.confirm(`Overwrite "${chosen.name}" with the ${cur.items.length} items in the list below?`)) return;
       const err = await updateLoadout(chosen.id, { items: cur.items });
       if (err) return err;
-      await updateActive(chosen.id);
+      if (chosen.kind === inUse) {
+        const err = await setActive(characterId, chosen.id);
+        if (err) return err;
+      }
       setMessage(`Updated "${chosen.name}".`);
     });
 
@@ -128,7 +135,8 @@ export default function LoadoutBar({
   const remove = () =>
     run(async () => {
       if (!chosen) return;
-      if (!window.confirm(`Delete the "${chosen.name}" loadout? The Pre-BiS list itself stays as it is.`)) return;
+      if (chosen.active && chosen.kind === "bis") return "That's the list in use. Load another one first, then delete it.";
+      if (!window.confirm(`Delete the "${chosen.name}" loadout? The list below stays as it is.`)) return;
       const err = await deleteLoadout(chosen.id);
       if (err) return err;
       setPick("");
@@ -180,7 +188,7 @@ export default function LoadoutBar({
           onClick={() => {
             setMode(mode === "new" ? "idle" : "new");
             setName("");
-            setKind("prebis");
+            setKind(inUse);
           }}
           className={`${btn} bg-green-700`}
         >

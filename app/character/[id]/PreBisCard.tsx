@@ -85,6 +85,12 @@ export default function PreBisCard({
   const [userId, setUserId] = useState<string | null>(null);
   const isOwner = !guide && userId === ownerId;
   const [own, setOwn] = useState<PreBisEntry[]>(items);
+  // The page was drawn again (another list loaded): take what it has now
+  const [drawn, setDrawn] = useState(items);
+  if (drawn !== items) {
+    setDrawn(items);
+    setOwn(items);
+  }
   const [setId, setSetId] = useState(suggestedSetId ?? sets[0]?.id ?? null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,14 +144,14 @@ export default function PreBisCard({
 
   // Puts items in slots: clears those slots first (and the same items
   // anywhere else, since an item can be on the list only once)
-  async function put(rows: { slot: string; itemId: number }[]) {
+  async function put(rows: { slot: string; itemId: number }[], clear: PreBisEntry[] = []) {
     if (!userId || rows.length === 0) return;
     setBusy(true);
     setMessage("");
     try {
       const slots = rows.map((r) => r.slot);
       const ids = rows.map((r) => r.itemId);
-      const replaced = own.filter((e) => [...bySlot.entries()].some(([s, x]) => x.id === e.id && slots.includes(s)) || ids.includes(e.item_id));
+      const replaced = own.filter((e) => [...bySlot.entries()].some(([s, x]) => x.id === e.id && slots.includes(s)) || ids.includes(e.item_id) || clear.some((c) => c.id === e.id));
       if (replaced.length) {
         const { error } = await supabase.from("character_prebis").delete().in("id", replaced.map((e) => e.id));
         if (error) throw new Error(error.message);
@@ -156,7 +162,11 @@ export default function PreBisCard({
         .filter((r) => !seen.has(r.itemId) && seen.add(r.itemId))
         .map((r) => ({ character_id: characterId, user_id: userId, item_id: r.itemId, slot: r.slot }));
       const { error } = await supabase.from("character_prebis").insert(insert);
-      if (error) throw new Error(error.message);
+      if (error) {
+        // Put back what was cleared for it
+        if (replaced.length) await supabase.from("character_prebis").insert(replaced.map((e) => ({ character_id: characterId, user_id: userId, item_id: e.item_id, slot: e.slot })));
+        throw new Error(error.message);
+      }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
     }
@@ -176,12 +186,9 @@ export default function PreBisCard({
     if (!set) return;
     if (mode === "replace" && picked.length && !window.confirm(`Replace all ${picked.length} of your picks with the ${set.name} set?`)) return;
     const rows = set.slots.filter((s) => mode === "replace" || !bySlot.has(s.slot)).map((s) => ({ slot: s.slot, itemId: s.pick.id }));
-    if (mode === "replace") {
-      // Slots the set leaves empty (an off hand for a two-hander) are cleared too
-      const others = own.filter((e) => e.slot && !set.slots.some((s) => s.slot === e.slot) && (GEAR_SLOTS as readonly string[]).includes(e.slot));
-      if (others.length) await supabase.from("character_prebis").delete().in("id", others.map((e) => e.id));
-    }
-    await put(rows);
+    // Slots the set leaves empty (an off hand for a two-hander) are cleared too
+    const others = mode !== "replace" ? [] : own.filter((e) => e.slot && !set.slots.some((s) => s.slot === e.slot) && (GEAR_SLOTS as readonly string[]).includes(e.slot));
+    await put(rows, others);
   }
 
   const shownSlots = isOwner ? [...GEAR_SLOTS] : GEAR_SLOTS.filter((s) => bySlot.has(s));

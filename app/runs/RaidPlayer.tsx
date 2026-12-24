@@ -93,7 +93,7 @@ function CopyToPrebis({ gear, raiderClass, label }: { gear: GearItem[]; raiderCl
   async function save(use: boolean) {
     const char = chars.find((c) => c.id === charId);
     if (!char) return;
-    if (use && !window.confirm(`Save "${name}" and put it in use? It replaces ${char.name}'s Pre-BiS list (save that as a loadout first to keep it).`)) return;
+    if (use && !window.confirm(`Save "${name}" and put it in use? It replaces the list ${char.name} has in use, which is kept under Loadouts.`)) return;
     setBusy(true);
     setMessage(null);
     try {

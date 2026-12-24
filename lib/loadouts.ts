@@ -87,44 +87,94 @@ export async function currentItems(characterId: string): Promise<{ items: Loadou
   if (error) return { items: [], error: error.message };
   return {
     items: (data ?? [])
-      .filter((r) => r.slot)
       .map((r) => {
-        const it = (Array.isArray(r.items) ? r.items[0] : r.items) as { name?: string; icon_name?: string | null } | null;
-        return { slot: r.slot as string, id: r.item_id as number, name: it?.name, icon: it?.icon_name ?? null };
+        const it = (Array.isArray(r.items) ? r.items[0] : r.items) as { name?: string; icon_name?: string | null; quality_color?: string | null } | null;
+        return { slot: (r.slot as string | null) ?? "", id: r.item_id as number, name: it?.name, icon: it?.icon_name ?? null, quality: it?.quality_color ?? null };
       }),
   };
 }
 
+const sameItems = (a: LoadoutItem[], b: LoadoutItem[]) => {
+  const key = (l: LoadoutItem[]) => l.map((i) => `${i.slot}:${i.id}`).sort().join();
+  return key(a) === key(b);
+};
+
+// Makes sure the list in use is saved somewhere before another replaces it.
+// "update" writes its edits to the loadout it came from (switching between
+// your own two lists); "copy" leaves that loadout alone and saves a new one.
+async function keepCurrent(characterId: string, edited: "copy" | "update"): Promise<{ kept?: string; error?: string }> {
+  const [cur, saved] = await Promise.all([currentItems(characterId), listLoadouts(characterId)]);
+  if (cur.error || saved.error) return { error: cur.error ?? saved.error };
+  if (!cur.items.length) return {};
+  const active = saved.list.find((l) => l.active);
+  const kind = active?.kind ?? "prebis";
+  if (saved.list.some((l) => l.kind === kind && sameItems(l.items, cur.items))) return {};
+  if (active && edited === "update") {
+    const error = await updateLoadout(active.id, { items: cur.items });
+    return error ? { error } : { kept: active.name };
+  }
+  const name = active ? `${active.name.slice(0, 50)} (edited)` : `My ${KIND_LABEL[kind]}`;
+  const r = await saveLoadout({ characterId, name, kind, items: cur.items, source: "Kept when another list was loaded" });
+  return r.error ? { error: r.error } : { kept: name };
+}
+
 // Puts a loadout's items into the character's Pre-BiS list, replacing it,
-// and marks the loadout as the one in use. Items the site doesn't have
+// and marks the loadout as the one in use. The list it replaces is saved
+// first, unless it's the same loadout going back to how it was saved, and
+// put back if the new one can't be written. Items the site doesn't have
 // (character_prebis needs them in `items`) are skipped and counted.
-export async function loadIntoPrebis(characterId: string, loadout: Pick<Loadout, "id" | "items">): Promise<{ put: number; skipped: number; error?: string }> {
+export async function loadIntoPrebis(
+  characterId: string,
+  loadout: Pick<Loadout, "id" | "items" | "active">,
+  edited: "copy" | "update" = "copy"
+): Promise<{ put: number; skipped: number; kept?: string; error?: string }> {
+  const fail = (error: string) => ({ put: 0, skipped: 0, error });
   const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return { put: 0, skipped: 0, error: "You need to be logged in." };
-  const wanted = loadout.items.filter((i) => (GEAR_SLOTS as readonly string[]).includes(i.slot));
-  const { data: known, error: kErr } = await supabase.from("items").select("id").in("id", wanted.map((w) => w.id));
-  if (kErr) return { put: 0, skipped: 0, error: kErr.message };
+  if (!u.user) return fail("You need to be logged in.");
+  const userId = u.user.id;
+  const wanted = loadout.items.filter((i) => !i.slot || (GEAR_SLOTS as readonly string[]).includes(i.slot));
+  const [{ data: known, error: kErr }, { data: before, error: bErr }] = await Promise.all([
+    supabase.from("items").select("id").in("id", wanted.map((w) => w.id)),
+    supabase.from("character_prebis").select("item_id, slot").eq("character_id", characterId).order("created_at"),
+  ]);
+  if (kErr || bErr) return fail((kErr ?? bErr)!.message);
   const have = new Set((known ?? []).map((k) => k.id as number));
   const seen = new Set<number>();
   const put = wanted.filter((w) => have.has(w.id) && !seen.has(w.id) && seen.add(w.id));
+  if (!put.length) return fail("None of that list's items are on the site yet, so nothing was changed.");
+  let kept: string | undefined;
+  if (!loadout.active) {
+    const k = await keepCurrent(characterId, edited);
+    if (k.error) return fail(`Nothing was changed, because the list in use couldn't be saved first: ${k.error}`);
+    kept = k.kept;
+  }
+  const rows = (l: { item_id: number; slot: string | null }[]) => l.map((r) => ({ character_id: characterId, user_id: userId, item_id: r.item_id, slot: r.slot }));
   // Clear every gear slot (and any loose picks) first
   const { error: dErr } = await supabase.from("character_prebis").delete().eq("character_id", characterId);
-  if (dErr) return { put: 0, skipped: 0, error: dErr.message };
-  if (put.length) {
-    const { error } = await supabase
-      .from("character_prebis")
-      .insert(put.map((p) => ({ character_id: characterId, user_id: u.user!.id, item_id: p.id, slot: p.slot })));
-    if (error) return { put: 0, skipped: 0, error: error.message };
+  if (dErr) return fail(dErr.message);
+  const { error } = await supabase.from("character_prebis").insert(rows(put.map((p) => ({ item_id: p.id, slot: p.slot || null }))));
+  // Which kind of list is in use comes from the loadout marked active
+  const wrong = error?.message ?? (await setActive(characterId, loadout.id));
+  if (wrong) {
+    await supabase.from("character_prebis").delete().eq("character_id", characterId);
+    const { error: back } = before?.length ? await supabase.from("character_prebis").insert(rows(before)) : { error: null };
+    return fail(back ? `${wrong}. Your list couldn't be put back either (${back.message}); it's saved under Loadouts.` : `${wrong}. Your list is as it was.`);
   }
-  await setActive(characterId, loadout.id);
-  return { put: put.length, skipped: wanted.filter((w) => !have.has(w.id)).length };
+  return { put: put.length, skipped: wanted.filter((w) => !have.has(w.id)).length, kept };
 }
 
-// Marks one loadout as the one in the Pre-BiS list (null: none)
-export async function setActive(characterId: string, id: string | null) {
+// Marks one loadout as the one in the Pre-BiS list (null: none). The new
+// one is marked first, so a failure in between never leaves none marked.
+export async function setActive(characterId: string, id: string | null): Promise<string | null> {
+  if (id) {
+    const { error } = await supabase.from("gear_loadouts").update({ active: true }).eq("id", id);
+    if (error) return error.message;
+  }
   const off = supabase.from("gear_loadouts").update({ active: false }).eq("character_id", characterId);
-  await (id ? off.neq("id", id) : off);
-  if (id) await supabase.from("gear_loadouts").update({ active: true }).eq("id", id);
+  const { error } = await (id ? off.neq("id", id) : off);
+  if (!error) return null;
+  if (id) await supabase.from("gear_loadouts").update({ active: false }).eq("id", id);
+  return error.message;
 }
 
 // Two rings or trinkets on one slot name go to both slots of that kind

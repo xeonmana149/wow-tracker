@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GEAR_SLOTS, LIST_NAME, sameKindSlots, type ListKind } from "../../../lib/bisSlots";
 import type { Purse } from "../../../lib/currencies";
+import { listLoadouts, loadIntoPrebis, saveLoadout } from "../../../lib/loadouts";
 import { supabase } from "../../../lib/supabase";
 import type { TrackedItem, TrackedList } from "../../../lib/trackedLists";
 import { itemHref } from "../../auction/ui";
@@ -31,13 +32,42 @@ export default function GearLists({ characterId, characterName, ownerId, faction
   const [both, setBoth] = useState(false);
   const [editing, setEditing] = useState(false);
   const [mine, setMine] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [said, setSaid] = useState<ListKind | null>(null); // the list the message is about
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setMine(data.session?.user.id === ownerId));
   }, [ownerId]);
 
   const list = lists[kind];
   const own = list?.editable ?? false;
-  const other = kind === "bis" ? lists.prebis : lists.bis;
+
+  // Opens the list shown for editing: a guide's is copied to one of their
+  // own first. The list that was in use is saved, so both are kept.
+  async function editThis() {
+    if (!list) return;
+    setBusy(true);
+    setMessage("");
+    setSaid(kind);
+    try {
+      const saved = await listLoadouts(characterId);
+      if (saved.error) throw new Error(saved.error);
+      let target = list.suggested ? undefined : saved.list.find((l) => `l-${l.id}` === list.key);
+      if (!target) {
+        const r = await saveLoadout({ characterId, name: `My ${LIST_NAME[kind]}`, kind, items: list.items.map((i) => ({ slot: i.slot, id: i.id, name: i.name, icon: i.iconName, quality: i.color })), source: list.name });
+        if (!r.loadout) throw new Error(r.error ?? "Couldn't save the list.");
+        target = r.loadout;
+      }
+      const r = await loadIntoPrebis(characterId, target, "update");
+      if (r.error) throw new Error(r.error);
+      setEditing(false);
+      setMessage(`You're now editing your ${LIST_NAME[kind]} list.${r.skipped ? ` ${r.skipped} item${r.skipped === 1 ? " isn't" : "s aren't"} on the site yet and ${r.skipped === 1 ? "was" : "were"} left out.` : ""} Your other list is saved; use the switch to go back to it.`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    }
+    router.refresh();
+    setBusy(false);
+  }
   return (
     <section id="lists" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded bg-neutral-800 p-3">
@@ -56,17 +86,20 @@ export default function GearLists({ characterId, characterName, ownerId, faction
           Side by side
         </button>
       </div>
+      {message && said === kind && <p role="status" className="rounded bg-neutral-800 p-3 text-sm text-gray-200">{message}</p>}
       {both ? (
         <SideBySide characterId={characterId} name={characterName} worn={worn} lists={lists} open={(k) => { setListKind(k); setBoth(false); }} />
       ) : own ? null : list ? (
         <>
-          <PreBisCard key={list.key} guide={list} characterId={characterId} ownerId={ownerId} characterName={characterName} items={list.items.map(entry)} equipped={worn} faction={faction} purse={purse} />
           {mine && (
-            <p className="text-sm text-gray-400">
-              <button type="button" aria-expanded={editing} onClick={() => setEditing(!editing)} className="text-amber-300 hover:underline">{editing ? "Hide my own list" : "Edit my own list"}</button>
-              {other?.editable && <> · To keep a {LIST_NAME[kind]} list of your own as well, save it as a {LIST_NAME[kind]} loadout there.</>}
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <button type="button" disabled={busy} onClick={editThis} className="rounded bg-blue-600 px-3 py-1.5 text-white disabled:opacity-50">
+                {busy ? "Saving…" : list.suggested ? `Make this my own ${LIST_NAME[kind]} list` : `Edit my ${LIST_NAME[kind]} list`}
+              </button>
+              <button type="button" aria-expanded={editing} onClick={() => setEditing(!editing)} className="text-amber-300 hover:underline">{editing ? "Hide loadouts" : "Loadouts and the list in use"}</button>
             </p>
           )}
+          <PreBisCard key={list.key} guide={list} characterId={characterId} ownerId={ownerId} characterName={characterName} items={list.items.map(entry)} equipped={worn} faction={faction} purse={purse} />
         </>
       ) : (
         <p className="rounded bg-neutral-800 p-4 text-sm text-gray-400">There&apos;s no {LIST_NAME[kind]} list for {characterName} yet, and no guide to suggest one.</p>

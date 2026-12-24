@@ -180,12 +180,21 @@ if (addBis) {
   // and lib/data/wcl-bis.json's (the top raiders' sets, 2026-12-10)
   type BisFile = { sets: Record<string, { slots: { pick: { id: number }; alts: { id: number }[] }[] }> };
   const read = (f: string) => JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "data", f), "utf8")) as BisFile;
+  // and lib/data/guide-lists.json's (Wowhead's Pre-BiS and BiS lists, 2026-12-24)
+  const guides = JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "data", "guide-lists.json"), "utf8")) as unknown;
+  const guideIds: number[] = [];
+  JSON.stringify(guides, (key, v) => {
+    if (key === "pick" && v) guideIds.push(v.id);
+    if (key === "alts") guideIds.push(...(v as { id: number }[]).map((a) => a.id));
+    return v;
+  });
   const ids = [
-    ...new Set(
-      [read("wowhead-bis.json"), read("wcl-bis.json")].flatMap((bis) =>
+    ...new Set([
+      ...guideIds,
+      ...[read("wowhead-bis.json"), read("wcl-bis.json")].flatMap((bis) =>
         Object.values(bis.sets).flatMap((s) => s.slots.flatMap((sl) => [sl.pick.id, ...sl.alts.map((a) => a.id)]))
-      )
-    ),
+      ),
+    ]),
   ];
   const have = new Set<number>();
   for (let i = 0; i < ids.length; i += 200) {
@@ -205,7 +214,7 @@ if (addBis) {
     const empty = { id, name: wh.name!, quality: null, level: null, required_level: null, armor: null, stats: null, spell_lines: null, binding: null, inventory_type: null, icon_name: null, icon: null, damage_min: null, damage_max: null } as Row;
     const row: Record<string, unknown> = { id, ...updateFor(empty, wh), source: "wowhead", verified: false };
     if (dryRun) {
-      console.log(`would add ${id} ${wh.name} (${row.inventory_type ?? "?"}, ilvl ${row.level ?? "?"})`);
+      console.log(`would add ${id} ${wh.name} (${row.inventory_type ?? "?"}, ilvl ${row.level ?? "?"}, ${row.quality}, ${((row.stats as unknown[]) ?? []).length} stats, ${((row.spell_lines as unknown[]) ?? []).length} effects, armor ${row.armor}, dmg ${row.damage_min ?? "-"}, icon ${row.icon_name})`);
       continue;
     }
     const { error } = await db.from("items").insert(row);
