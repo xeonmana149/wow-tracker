@@ -74,5 +74,14 @@ export async function enchantView(id: string, spec: string | null, kind: ListKin
   const wants = new Map((list.get(id)?.items ?? []).filter((i) => i.slot).map((i) => [i.slot, { id: i.id, name: i.name }]));
   // The best enchants need level 60 materials and items
   const rows = c.level >= 60 ? enchantRows(key, (gear.data ?? []) as EnchantGear[], wants, m, who) : [];
-  return { spec: specName(key), specs: specs.map(specName), fetched: ENCHANTS_FETCHED, priced: !!m, rows };
+  // Each item on the list with its own best enchant (a two-hander's isn't a
+  // sword's). One they have on already keeps the enchant it has.
+  const { data: tips } = rows.length && wants.size ? await supabase.from("items").select("id, tooltip").in("id", [...wants.values()].map((w) => w.id)) : { data: null };
+  const tip = new Map((tips ?? []).map((t) => [t.id as number, t.tooltip as unknown]));
+  const planned = [...wants].flatMap(([slot, w]) => (tip.has(w.id) ? [{ slot, item_id: w.id, item_name: w.name, item_link: null, tooltip: tip.get(w.id) }] : []));
+  const wanted = rows.length ? enchantRows(key, planned, wants, m, who).map((r) => {
+    const on = rows.find((x) => x.slot === r.slot && x.item.id === r.item.id) ?? rows.find((x) => x.item.id === r.item.id);
+    return on ? { ...on, slot: r.slot } : r;
+  }) : [];
+  return { spec: specName(key), specs: specs.map(specName), fetched: ENCHANTS_FETCHED, priced: !!m, rows, wanted };
 }

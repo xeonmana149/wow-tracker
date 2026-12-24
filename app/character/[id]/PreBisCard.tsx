@@ -8,6 +8,7 @@ import { iconUrlForFileId, wowIconUrl } from "../../../lib/icons";
 import Link from "next/link";
 import type { GearItem } from "../../../lib/gearItem";
 import { PREBIS_SELECT, gearTotals, type Total } from "../../../lib/gearTotals";
+import { EnchantLine, useEnchants } from "./enchantData";
 import LoadoutBar from "./LoadoutBar";
 import ShareGoals from "./ShareGoals";
 import GoalNext from "../../GoalNext";
@@ -84,6 +85,7 @@ export default function PreBisCard({
 }) {
   const [userId, setUserId] = useState<string | null>(null);
   const isOwner = !guide && userId === ownerId;
+  const enchants = useEnchants();
   const [own, setOwn] = useState<PreBisEntry[]>(items);
   // The page was drawn again (another list loaded): take what it has now
   const [drawn, setDrawn] = useState(items);
@@ -140,6 +142,7 @@ export default function PreBisCard({
     const { data, error } = await supabase.from("character_prebis").select(SELECT).eq("character_id", characterId).order("created_at", { ascending: true });
     if (error) setMessage(error.message);
     else setOwn((data ?? []).map(toEntry));
+    enchants?.refresh();
   }
 
   // Puts items in slots: clears those slots first (and the same items
@@ -326,6 +329,7 @@ export default function PreBisCard({
                     <GoalNext action={actions[entry.item_id]} />
                   </div>
                 ) : null}
+                {entry ? <EnchantLine slot={slot} itemId={entry.item_id} have={have} /> : null}
                 {isOpen ? (
                   <SlotPicker
                     slot={slot}

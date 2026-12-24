@@ -28,6 +28,7 @@ import { CharacterCrest, CharacterTitle, GearScoreText } from "../../Look";
 import CurrencyCard from "./CurrencyCard";
 import { toPurse } from "../../../lib/currencies";
 import EnchantsCard from "./EnchantsCard";
+import { EnchantProvider } from "./enchantData";
 import NextUpgrades from "../../upgrades/NextUpgrades";
 import PreBisCard from "./PreBisCard";
 import { PREBIS_SELECT } from "../../../lib/gearTotals";
@@ -430,7 +431,9 @@ export default async function CharacterPage({
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
           {character.level >= 60 && <NextUpgrades characterId={character.id} characterName={character.name} ownerId={character.user_id} />}
+          <EnchantProvider characterId={character.id} on={character.level >= 60}>
           <GearLists
+            enchants={<EnchantsCard brief characterName={character.name} />}
             characterId={character.id}
             characterName={character.name}
             ownerId={character.user_id}
@@ -452,7 +455,7 @@ export default async function CharacterPage({
             purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
           />
           </GearLists>
-          {character.level >= 60 && <EnchantsCard characterId={character.id} characterName={character.name} />}
+          </EnchantProvider>
           </div>
           <div className="min-w-0 space-y-4">
           <CurrencyCard name={character.name} raw={(character.pvp as { purse?: unknown } | null)?.purse} />

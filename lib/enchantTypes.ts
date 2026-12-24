@@ -30,7 +30,7 @@ export type EnchantRow = {
   best: EnchantOption;
   others: EnchantOption[];
 };
-export type EnchantView = { spec: string; specs: string[]; fetched: string; priced: boolean; rows: EnchantRow[] };
+export type EnchantView = { spec: string; specs: string[]; fetched: string; priced: boolean; rows: EnchantRow[]; wanted: EnchantRow[] }; // rows: what they wear; wanted: the items on the list
 export const enchantScore = (rows: EnchantRow[]) => {
   const counted = rows.filter((r) => !r.optional);
   return { done: counted.filter((r) => r.status === "best" || r.status === "good").length, of: counted.length };

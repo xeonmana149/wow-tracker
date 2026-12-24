@@ -9,6 +9,7 @@ import { RAID_PULLS, raidReady } from "../../../../lib/raidReady";
 import { supabase } from "../../../../lib/supabase";
 import { Empty, Panel, ago } from "../../../auction/ui";
 import EnchantsCard from "../EnchantsCard";
+import { EnchantProvider } from "../enchantData";
 import ReadyList from "./ReadyList";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function ReadyPage({ params }: { params: Promise<{ id: stri
           <p className="mt-1 text-gray-400">What top {ROLES[role]} have on when they pull a Hyjal Summit boss, for {c.name} ({specName(key)}).</p>
           <div className="mt-4 space-y-4">
             <ReadyList id={id} name={c.name} groups={groups} />
-            <EnchantsCard characterId={id} characterName={c.name} />
+            <EnchantProvider characterId={id}><EnchantsCard characterName={c.name} /></EnchantProvider>
             <Panel>
               <h2 className="text-lg font-bold">World buffs</h2>
               <p className="mt-1 text-sm text-gray-300">

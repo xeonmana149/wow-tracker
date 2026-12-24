@@ -10,6 +10,7 @@ import { supabase } from "../../../lib/supabase";
 import type { TrackedItem, TrackedList } from "../../../lib/trackedLists";
 import { itemHref } from "../../auction/ui";
 import ListToggle, { setListKind, useListKind } from "../../ListToggle";
+import { useEnchants } from "./enchantData";
 import PreBisCard, { type PreBisEntry } from "./PreBisCard";
 
 export type WornItem = { slot: string; item_id: number | null; name: string | null; color: string | null };
@@ -23,9 +24,9 @@ const entry = (i: TrackedItem): PreBisEntry => ({
 // A character's Pre-BiS and BiS lists: one at a time, or both next to what
 // they're wearing. `children` is the card the owner edits, which holds one
 // list at a time; without a list of their own a guide's shows instead.
-export default function GearLists({ characterId, characterName, ownerId, faction, purse, worn, lists, children }: {
+export default function GearLists({ characterId, characterName, ownerId, faction, purse, worn, lists, enchants, children }: {
   characterId: string; characterName: string; ownerId: string; faction: string | null; purse: Purse | null;
-  worn: WornItem[]; lists: Lists; children: React.ReactNode;
+  worn: WornItem[]; lists: Lists; enchants?: React.ReactNode; children: React.ReactNode;
 }) {
   const kind = useListKind();
   const router = useRouter();
@@ -86,6 +87,7 @@ export default function GearLists({ characterId, characterName, ownerId, faction
           Side by side
         </button>
       </div>
+      {enchants}
       {message && said === kind && <p role="status" className="rounded bg-neutral-800 p-3 text-sm text-gray-200">{message}</p>}
       {both ? (
         <SideBySide characterId={characterId} name={characterName} worn={worn} lists={lists} open={(k) => { setListKind(k); setBoth(false); }} />
@@ -112,6 +114,14 @@ export default function GearLists({ characterId, characterName, ownerId, faction
 
 function SideBySide({ characterId, name, worn, lists, open }: { characterId: string; name: string; worn: WornItem[]; lists: Lists; open: (k: ListKind) => void }) {
   const kinds = (["prebis", "bis"] as const).filter((k) => lists[k]);
+  const view = useEnchants()?.view;
+  // The enchant on what they wear, or the one it should have
+  const enchant = (slot: string) => {
+    const r = view?.rows.find((x) => x.slot === slot);
+    if (!r || (r.optional && !r.now)) return null;
+    const done = r.status === "best" || r.status === "good";
+    return <span className={`block text-xs ${done ? "text-[#1eff00]" : "text-red-200"}`}>{done ? r.now?.label : `${r.now ? r.now.label : "No enchant"} → ${r.best.label}`}</span>;
+  };
   const on = (id: number) => worn.some((g) => g.item_id === id);
   const at = (l: TrackedList | null, slot: string) => l?.items.find((i) => i.slot === slot);
   const rows = GEAR_SLOTS.map((slot) => ({ slot, worn: worn.find((g) => g.slot === slot && g.item_id), prebis: at(lists.prebis, slot), bis: at(lists.bis, slot) })).filter((r) => r.worn || r.prebis || r.bis);
@@ -150,7 +160,7 @@ function SideBySide({ characterId, name, worn, lists, open }: { characterId: str
           {rows.map((r) => (
             <tr key={r.slot} className="block border-t border-neutral-700 py-2 @xl:table-row @xl:py-0">
               <th scope="row" className="block text-left text-xs font-bold uppercase tracking-wide text-gray-400 @xl:table-cell @xl:w-28 @xl:p-2">{r.slot}</th>
-              {([["Wearing", r.worn ? <span key="w" style={{ color: r.worn.color ?? undefined }}>{r.worn.name}</span> : <span key="w" className="text-gray-500">Nothing</span>], ["Pre-BiS", cell(r.prebis, "prebis")], ["BiS", cell(r.bis, "bis")]] as const).map(([label, x]) => (
+              {([["Wearing", r.worn ? <span key="w" ><span style={{ color: r.worn.color ?? undefined }}>{r.worn.name}</span>{enchant(r.slot)}</span> : <span key="w" className="text-gray-500">Nothing</span>], ["Pre-BiS", cell(r.prebis, "prebis")], ["BiS", cell(r.bis, "bis")]] as const).map(([label, x]) => (
                 <td key={label} className="grid grid-cols-[5rem_minmax(0,1fr)] py-0.5 align-top @xl:table-cell @xl:p-2">
                   <span className="text-xs text-gray-400 @xl:hidden">{label}</span>
                   <span className="min-w-0 break-words">{x}</span>
