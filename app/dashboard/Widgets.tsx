@@ -18,6 +18,7 @@ import LocalTime from "../LocalTime";
 import NextList, { type NextListItem } from "../NextList";
 import { ago, ItemLink, Money } from "../auction/ui";
 import type { DashboardData, DashboardRun } from "./types";
+import SourceMark from "../SourceMark";
 
 export function Card({ title, link, children }: { title: string; link?: { href: string; text: string }; children: ReactNode }) {
   return (
@@ -207,9 +208,9 @@ export function MarketTips({ data, failed, person, name }: { data: DashboardData
   const rows = useMemo(() => {
     if (!m) return [];
     return [
-      ...m.vendor.map((d) => ({ ...d, how: `Buy ${d.qty.toLocaleString("en-US")} and sell to a vendor`, sure: true })),
-      ...(person?.crafts ?? []).slice(0, 2).map((c) => ({ item: { id: c.itemId, name: c.name, color: c.color, icon: c.icon }, qty: 1, cost: c.cost, profit: c.profit, how: `Craft with ${c.prof}`, sure: false })),
-      ...m.flips.map((d) => ({ ...d, how: `Buy ${d.qty.toLocaleString("en-US")} and resell`, sure: false })),
+      ...m.vendor.map((d) => ({ ...d, how: `Buy ${d.qty.toLocaleString("en-US")} and sell to a vendor`, k: d.old ? ("old" as const) : null })),
+      ...(person?.crafts ?? []).slice(0, 2).map((c) => ({ item: { id: c.itemId, name: c.name, color: c.color, icon: c.icon }, qty: 1, cost: c.cost, profit: c.profit, how: `Craft with ${c.prof}`, k: "estimate" as const })),
+      ...m.flips.map((d) => ({ ...d, how: `Buy ${d.qty.toLocaleString("en-US")} and resell`, k: "estimate" as const })),
     ].slice(0, 5);
   }, [m, person]);
   return (
@@ -228,7 +229,7 @@ export function MarketTips({ data, failed, person, name }: { data: DashboardData
                 <ItemLink row={r.item} size={24} />
                 <span className="block text-xs text-gray-400">{r.how} · costs <Money c={r.cost} /></span>
               </span>
-              <span className="shrink-0 text-right font-semibold text-emerald-300"><Money c={r.profit} sign />{!r.sure && <span className="block text-xs font-normal text-gray-400">estimate</span>}</span>
+              <span className="shrink-0 text-right font-semibold text-emerald-300"><Money c={r.profit} sign />{r.k && <span className="block"><SourceMark k={r.k} about={r.k === "old" ? "The vendor price may have changed, so check it in game first" : undefined} /></span>}</span>
             </li>
           ))}
         </ul>

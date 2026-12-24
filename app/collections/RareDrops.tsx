@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { RareDrop } from "../../lib/rareDrops";
 import { ItemIcon, Money } from "../auction/ui";
 import LocalTime from "../LocalTime";
+import { Chance, MarkKey } from "../SourceMark";
 
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 const oneIn = (chance: number) => `1 in ${Math.max(1, Math.round(100 / chance)).toLocaleString("en-US")}`;
@@ -35,7 +36,7 @@ export default function RareDrops({ drops, more }: { drops: RareDrop[]; more?: s
                 {d.run ? <Link href={`/runs?run=${d.run}`} className="hover:underline">{d.place}</Link> : d.place ?? (d.from ? "" : "Out in the world")}
               </p>
               <p className="mt-1 text-xs text-gray-400">
-                {d.chance !== null && `${oneIn(d.chance)}${d.classic ? "*" : ""}`}
+                {d.chance !== null && <Chance text={oneIn(d.chance)} forever={!d.classic} />}
                 {d.kills !== null && `${d.chance !== null ? " · " : ""}${d.kills === 1 ? "first recorded kill" : `on recorded kill ${d.kills}`}`}
                 {d.worth !== null && <>{d.chance !== null || d.kills !== null ? " · " : ""}sells from <Money c={d.worth} /></>}
               </p>
@@ -43,7 +44,7 @@ export default function RareDrops({ drops, more }: { drops: RareDrop[]; more?: s
           </li>
         ))}
       </ul>
-      {drops.some((d) => d.classic) && <p className="mt-2 text-xs text-gray-500">Drop chances marked * are Classic&apos;s and may differ in Forever.</p>}
+      {drops.some((d) => d.chance !== null) && <MarkKey show={["forever", "classic"]} className="mt-2" />}
     </section>
   );
 }

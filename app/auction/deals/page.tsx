@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { flipDeals, getMarket, vendorDeals } from "../../../lib/marketView";
+import { evidence, flipDeals, getMarket, vendorDeals } from "../../../lib/marketView";
 import MarketStatus, { NoMarket } from "../MarketStatus";
 import { SpendFree } from "../../goals/FreeGold";
-import { ago, Empty, ItemLink, Money, perDayText, SpeedBadge, TD, TH, TR } from "../ui";
+import SourceMark from "../../SourceMark";
+import { VENDOR_READ } from "../../../lib/marketItems";
+import { ago, Empty, ItemLink, Money, perDayText, SalesSeen, SpeedBadge, TD, TH, TR } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +63,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                   <th className={`${TH} text-right`}>Buy</th>
                   <th className={`${TH} text-right`}>Up to</th>
                   <th className={`${TH} text-right`}>Costs</th>
-                  <th className={`${TH} text-right`}>Usually sells for</th>
+                  <th className={`${TH} text-right`}>Usually sells for <SourceMark k="estimate" /></th>
                   <th className={`${TH} text-right`}>Sold / day</th>
                   <th className={`${TH} text-right`}>Profit</th>
                   <th className={TH}>Speed</th>
@@ -83,7 +85,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                     <td className={`${TD} text-right`}>
                       <Money c={f.resellEach} />
                     </td>
-                    <td className={`${TD} text-right tabular-nums`}>{perDayText(f.row.perDay)}</td>
+                    <td className={`${TD} text-right tabular-nums`}>{perDayText(f.row.perDay)}<SalesSeen e={evidence(m, f.row.id)} /></td>
                     <td className={`${TD} text-right font-semibold text-emerald-300`}>
                       <Money c={f.profit} sign />
                     </td>
@@ -101,8 +103,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
       <section>
         <h2 className="text-lg font-semibold text-gray-100">Cheaper than a vendor pays</h2>
         <p className="mb-2 max-w-3xl text-sm text-gray-400">
-          Buy these and sell them straight to any vendor. Vendor prices come from the game itself, and only listings at least
-          10% under them are counted. Someone may beat you to it, so check the price in game before you buy.
+          Buy these and sell them straight to any vendor. Only listings at least 10% under the vendor price are counted. Prices marked{" "}
+          <SourceMark k="old" /> were read from the game in {VENDOR_READ} and can&apos;t be rechecked, so ask a vendor before buying those. Someone may beat you to it, so check the price in game before you buy.
         </p>
         {vendor.length === 0 ? (
           <Empty>Nothing listed below vendor price right now.</Empty>
@@ -132,7 +134,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                       <Money c={v.vendorTotal} />{" "}
                       <span className="text-xs text-gray-500">
                         (<Money c={v.row.vendor} /> each)
-                      </span>
+                      </span>{" "}
+                      <SourceMark k={v.row.vendorFrom} />
                     </td>
                     <td className={`${TD} text-right font-semibold text-emerald-300`}>
                       <Money c={v.profit} sign />

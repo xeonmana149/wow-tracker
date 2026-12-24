@@ -11,6 +11,7 @@ import "server-only";
 import { bossKills, competitionData, during, weekResult, type Char, type WeekData } from "./competitions";
 import type { Player, WeekResult } from "./competitionTypes";
 import { dryStreaks, fromWhom, type Streak } from "./dryStreaks";
+import { mvpOf, type Mvp } from "./mvp";
 import { summarizeBosses } from "./runBosses";
 import { clearsByPlace } from "./runRecords";
 import { lootOf, type ReviewRun } from "./runReview";
@@ -26,6 +27,8 @@ export type Recap = {
   over: boolean;
   moment: Line | null;
   stats: { label: string; value: string }[];
+  mvp: Mvp;
+  who: Player[];
   players: PlayerRecap[];
   luck: { label: string; text: string; href: string | null }[];
   oops: string[];
@@ -245,7 +248,9 @@ function build(d: WeekData, w: WeekResult, log: Post[], streaks: Streak[]): Reca
     .map((x) => x.text);
   const oops = [...weak.slice(0, 2), ...falls.slice(0, 3)].slice(0, 4);
 
-  return { week: w.week, start: w.start, end: w.end, over: w.over, moment: moment && { text: moment.text, href: moment.href }, stats, players, luck, oops };
+  const mvp = mvpOf(d, w, (u) => ({ levels: levels(u), deeds: deeds(u) }));
+
+  return { mvp, who: d.players, week: w.week, start: w.start, end: w.end, over: w.over, moment: moment && { text: moment.text, href: moment.href }, stats, players, luck, oops };
 }
 
 const KEEP_MS = 5 * 60 * 1000;

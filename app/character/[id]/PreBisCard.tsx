@@ -13,6 +13,7 @@ import ShareGoals from "./ShareGoals";
 import GoalNext from "../../GoalNext";
 import type { GoalAction } from "../../../lib/goalTypes";
 import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
+import { Chance } from "../../SourceMark";
 
 export type PreBisEntry = {
   id: string;
@@ -329,7 +330,7 @@ export default function PreBisCard({
       {message && <p className="mt-2 text-xs text-red-400">{message}</p>}
       {picked.length ? <ListTotals entries={picked.map((s) => bySlot.get(s)!)} /> : null}
       <p className="mt-3 text-[10px] text-gray-500">
-        Hover an item for its Wowhead tooltip. Drop chances are Wowhead&apos;s for Forever; ones marked * are from Classic&apos;s loot tables and may differ.
+        Hover an item for its Wowhead tooltip. Labels show whether a drop chance is Forever&apos;s or Classic&apos;s, which may differ.
         {house ? ` Prices are from the ${house}.` : ""}
       </p>
     </section>
@@ -733,10 +734,7 @@ function SourceText({ s, onClick }: { s: PrebisSource; onClick: (e: React.MouseE
       )}
       {s.zone ? <span> · {s.zone}</span> : null}
       {s.chance != null ? (
-        <span className={s.forever ? "font-semibold text-amber-300" : "text-amber-200/70"} title={s.forever ? "Drop chance on Forever (Wowhead)" : "Drop chance in Classic; may differ on Forever"}>
-          {" "}· {chanceText(s.chance)}
-          {s.forever ? "" : "*"}
-        </span>
+        <span className="text-amber-200"> · <Chance text={chanceText(s.chance)} forever={s.forever} /></span>
       ) : null}
     </>
   );

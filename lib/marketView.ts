@@ -16,7 +16,7 @@ import {
   type Ladder,
 } from "./market";
 import { houseName, marketHouses, readLadder, readSite } from "./marketCollector";
-import { iconUrl, loadItemInfo, QUALITY_COLOR, vendorTrusted, type ItemInfo } from "./marketItems";
+import { iconUrl, loadItemInfo, QUALITY_COLOR, vendorFrom, vendorTrusted, type ItemInfo } from "./marketItems";
 import { VENDOR_SUPPLIES } from "./marketVendor";
 import { supabase } from "./supabase";
 
@@ -41,6 +41,7 @@ export type Row = {
   sub: string;
   vendor: number; // what a vendor pays for one (0 = nothing)
   vendorSure: boolean; // vendor price is from Forever's own data or the game client
+  vendorFrom: "forever" | "old" | "classic";
   perDay: number; // sold per day (an upper estimate)
   through: number; // % of listings that sell, -1 = not enough data
   avgSold: number; // average price it actually sold for, each
@@ -107,6 +108,7 @@ export function itemBasics(m: Market, id: number) {
     sub: inf?.[3] ?? "",
     vendor: inf?.[4] ?? 0,
     vendorSure: vendorTrusted(inf),
+    vendorFrom: vendorFrom(inf),
   };
 }
 

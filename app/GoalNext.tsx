@@ -2,6 +2,7 @@ import Link from "next/link";
 import AddToList from "./auction/AddToList";
 import { Money } from "./auction/ui";
 import type { GoalAction } from "../lib/goalTypes";
+import { Chance } from "./SourceMark";
 
 const pct = (c: number) => `${c >= 10 ? Math.round(c) : +c.toFixed(1)}%`;
 
@@ -37,10 +38,7 @@ export default function GoalNext({ action, buy = false }: { action: GoalAction; 
           <span className="text-gray-400">
             {at.boss ?? `quest: ${at.quest}`}
             {at.chance ? (
-              <span title={at.forever ? "Drop chance on Forever (Wowhead)" : "Drop chance in Classic; may differ on Forever"}>
-                {" "}· {pct(at.chance)}
-                {at.forever ? "" : "*"}
-              </span>
+              <> · <Chance text={pct(at.chance)} forever={at.forever} /></>
             ) : null}
             {at.kills !== null ? ` · ${at.kills} ${at.kills === 1 ? "kill" : "kills"} logged` : ""}
           </span>

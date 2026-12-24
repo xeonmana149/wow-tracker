@@ -6,16 +6,17 @@ import { AH_CUT, evidence, getMarket, itemBasics, itemDetail, SPEED_TEXT, suspic
 import { gameUpdates } from "../../../../lib/gameUpdates";
 import { mark, naming } from "../../../../lib/patchNotes";
 import AddToList from "../../AddToList";
-import MarketStatus, { NoMarket } from "../../MarketStatus";
-import { dayNumber, Empty, ItemIcon, ItemLink, Money, Panel, perDayText, SpeedBadge, TD, TH, TR } from "../../ui";
+import MarketStatus, { isOld, NoMarket } from "../../MarketStatus";
+import { dayNumber, Empty, ItemIcon, ItemLink, Money, Panel, perDayText, SpeedBadge, SURE, TD, TH, TR, VendorPrice } from "../../ui";
+import SourceMark, { type Mark } from "../../../SourceMark";
 import HistoryCharts from "./HistoryCharts";
 
 export const dynamic = "force-dynamic";
 
-function Stat({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+function Stat({ label, children, note, k }: { label: string; children: React.ReactNode; note?: string; k?: Mark }) {
   return (
     <div className="rounded-lg border border-neutral-700 bg-neutral-900/40 px-3 py-2">
-      <div className="text-xs text-gray-500">{label}</div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-gray-400">{label}{k && <SourceMark k={k} />}</div>
       <div className="mt-0.5 text-lg font-semibold text-gray-100">{children}</div>
       {note && <div className="text-xs text-gray-500">{note}</div>}
     </div>
@@ -101,24 +102,25 @@ export default async function AuctionItemPage({ params, searchParams }: { params
   const net = sellEach ? Math.round(sellEach * (1 - AH_CUT)) : 0;
 
   const ev = evidence(m, id);
+  const now: Mark = isOld(m.snapT) ? "old" : "forever";
   let verdict: React.ReactNode = null;
   if (ev.level === "thin" && m.site.items[id]) {
     verdict = (
       <>
         Not enough sales to say what this is worth: about {ev.sales} estimated over {ev.days} {ev.days === 1 ? "day" : "days"}
         {ev.sales >= 5 && ev.days > 1 ? ", at wildly different prices" : ""}. Treat any price here as a guess.
-        {r.vendor > 0 ? <> A vendor pays <Money c={r.vendor} />.</> : null}
+        {r.vendor > 0 ? <> A vendor pays <VendorPrice row={r} />.</> : null}
       </>
     );
-  } else if (r.vendor > 0 && (!net || net <= r.vendor)) {
-    verdict = <>Sell it to a vendor: they pay <Money c={r.vendor} />{net ? <> and the auction house would only net you <Money c={net} /></> : null}.</>;
+  } else if (r.vendorSure && r.vendor > 0 && (!net || net <= r.vendor)) {
+    verdict = <>Sell it to a vendor: they pay <VendorPrice row={r} />{net ? <> and the auction house would only net you <Money c={net} /></> : null}.</>;
   } else if (net && r.speed === "rarely") {
-    verdict = <>It&apos;s listed at <Money c={sellEach} />, but it rarely sells. {r.vendor > 0 ? <>A vendor pays <Money c={r.vendor} />.</> : null}</>;
+    verdict = <>It&apos;s listed at <Money c={sellEach} />, but it rarely sells. {r.vendor > 0 ? <>A vendor pays <VendorPrice row={r} />.</> : null}</>;
   } else if (net) {
     verdict = (
       <>
         Auction it: you&apos;d get about <Money c={net} /> each after the 5% cut
-        {r.vendor > 0 ? <> (a vendor pays <Money c={r.vendor} />)</> : null}.
+        {r.vendor > 0 ? <> (a vendor pays <VendorPrice row={r} />)</> : null}.
         {r.speed ? ` ${SPEED_TEXT[r.speed]}.` : ""}
       </>
     );
@@ -167,12 +169,12 @@ export default async function AuctionItemPage({ params, searchParams }: { params
       {!m.site.items[id] && <Empty>Nobody has listed this item since the data started. Nothing to show yet.</Empty>}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Cheapest now">{r.min ? <Money c={r.min} /> : "none"}</Stat>
-        <Stat label="Market price" note="cheapest 15% listed">{r.mkt ? <Money c={r.mkt} /> : "-"}</Stat>
-        <Stat label="Est. sale price" note="from auctions that went early">{r.avgSold ? <Money c={r.avgSold} /> : "-"}</Stat>
-        <Stat label="Est. sold per day" note="upper estimate">{perDayText(r.perDay)}</Stat>
-        <Stat label="Sell-through" note="share of listings that sell">{r.through >= 0 ? `${r.through}%` : "-"}</Stat>
-        <Stat label="Listed now" note={`${perDayText(r.posts)} new auctions a day`}>{r.listed.toLocaleString()}</Stat>
+        <Stat label="Cheapest now" k={now}>{r.min ? <Money c={r.min} /> : "none"}</Stat>
+        <Stat label="Market price" k={now} note="cheapest 15% listed">{r.mkt ? <Money c={r.mkt} /> : "-"}</Stat>
+        <Stat label="Sale price" k="estimate" note={ev.sales ? `${SURE[ev.level]}: about ${ev.sales.toLocaleString()} sold over ${ev.days} ${ev.days === 1 ? "day" : "days"}` : "no sales seen"}>{r.avgSold ? <Money c={r.avgSold} /> : "-"}</Stat>
+        <Stat label="Sold per day" k="estimate" note="likely a bit high">{perDayText(r.perDay)}</Stat>
+        <Stat label="Sell-through" k="estimate" note="share of listings that sell">{r.through >= 0 ? `${r.through}%` : "-"}</Stat>
+        <Stat label="Listed now" k={now} note={`${perDayText(r.posts)} new auctions a day`}>{r.listed.toLocaleString()}</Stat>
       </div>
 
       {verdict && <Panel className="text-sm text-gray-200">{verdict}</Panel>}

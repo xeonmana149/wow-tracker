@@ -31,7 +31,9 @@ const SKILLS: Record<number, string> = {
   1524: "Cooking", 281: "First Aid", 1519: "Fishing", 1527: "Alchemy", 1532: "Blacksmithing", 1535: "Enchanting", 1544: "Engineering",
   1538: "Herbalism", 1539: "Inscription", 1536: "Leatherworking", 1537: "Mining", 1541: "Skinning", 1542: "Tailoring",
 };
-const STATS = [...Object.keys(GOLD), String(FISH), ...Object.keys(SKILLS)].map(Number);
+// The game's statistics the MVP score adds to those (lib/mvp.ts)
+export const STAT = { gold: Object.keys(GOLD).map(Number), honor: [588], epics: [342], quests: [98] };
+const STATS = [...Object.keys(GOLD), String(FISH), ...Object.keys(SKILLS), ...STAT.honor, ...STAT.epics, ...STAT.quests].map(Number);
 
 // Improvement needs something to compare with
 const MIN_KILL_S = 10;
@@ -87,7 +89,7 @@ function addGains(rows: Row[], was: Gains): Gains {
 
 // Weeks already over barely change (a late sync at most), so they're kept
 const pastGains = stableCache(
-  "competition-gains-1",
+  "competition-gains-2",
   async (week: string) => addGains(await statRows(null, new Date(weekStart(week) * 1000).toISOString()), { top: {}, weeks: {} }),
   6 * 3600
 );

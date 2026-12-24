@@ -28,6 +28,11 @@ const RETRY_MISSING = 7 * 86400;
 export type ItemInfo = [string, string, string, string, number, number, number?];
 export const vendorTrusted = (i: ItemInfo | undefined) => !!i && (i[6] === 1 || i[6] === 2);
 
+// Which label a vendor price gets (app/SourceMark). Only Blizzard's can be
+// checked again; a patch may have changed the ones read from the game since.
+export const VENDOR_READ = "November 2026";
+export const vendorFrom = (i: ItemInfo | undefined): "forever" | "old" | "classic" => (i?.[6] === 1 ? "forever" : i?.[6] === 2 ? "old" : "classic");
+
 // miss: ids Blizzard has no data for at all, and when we last asked.
 // chk: ids we only have second-hand (classic table) or icon-less data for,
 // and when we last asked Blizzard again.

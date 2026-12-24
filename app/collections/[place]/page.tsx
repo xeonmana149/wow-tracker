@@ -7,6 +7,7 @@ import { ItemTooltips } from "../../ActivityText";
 import GameIcon from "../../GameIcon";
 import LocalTime from "../../LocalTime";
 import WhoPicker from "../WhoPicker";
+import { MarkKey } from "../../SourceMark";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,10 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
   const bosses = placeLog(log, place, who)
     .map((b) => ({ ...b, total: b.items.length, have: b.items.filter(got).length, items: missing ? b.items.filter((r) => !got(r)) : b.items }))
     .filter((b) => b.items.length);
+  // A count of kills only fits an item one boss drops
+  const once = new Set<number>();
+  const shared = new Set<number>();
+  for (const i of place.bosses.flatMap((b) => b.loot)) (once.has(i.id) ? shared : once).add(i.id);
   const icons = await itemIconUrls(items.filter((i) => !iconOf(i)).map((i) => i.id), 300).catch(() => new Map<number, string>());
 
   return (
@@ -101,6 +106,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
                           <Link href={`/runs?run=${r.last.run}`} className="text-amber-300 hover:underline">
                             <LocalTime iso={new Date(r.last.at * 1000).toISOString()} opts={DAY} />
                           </Link>
+                          {b.name !== "Other drops" && !shared.has(r.item.id) && b.watched > r.seen && `, out of ${b.watched} recorded kills`}
                           {r.dry > 0 && ` · ${plural(r.dry, "kill")} since`}
                         </>
                       ) : r.owners.length ? (
@@ -137,6 +143,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
         )}
         Kills only count when someone&apos;s addon recorded the loot. How long it&apos;s been doesn&apos;t change the chance next time.
       </p>
+      <MarkKey show={["recorded"]} className="mt-2" />
       <ItemTooltips />
     </main>
   );

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { bestSellers, categories, getMarket, suspiciousPrice, type BestSort } from "../../../lib/marketView";
+import { evidence, bestSellers, categories, getMarket, suspiciousPrice, type BestSort } from "../../../lib/marketView";
 import MarketStatus, { NoMarket } from "../MarketStatus";
-import { Empty, ItemLink, Money, perDayText, SpeedBadge, TD, TH, TR } from "../ui";
+import { Empty, ItemLink, Money, perDayText, SalesSeen, SpeedBadge, TD, TH, TR } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +93,7 @@ export default async function BestSellersPage({ searchParams }: { searchParams: 
                   <td className={`${TD} text-right`}>
                     <Money c={r.goldPerDay} />
                   </td>
-                  <td className={`${TD} text-right tabular-nums`}>{perDayText(r.perDay)}</td>
+                  <td className={`${TD} text-right tabular-nums`}>{perDayText(r.perDay)}<SalesSeen e={evidence(m, r.id)} /></td>
                   <td className={`${TD} text-right`}>
                     <Money c={r.avgSold} />
                   </td>

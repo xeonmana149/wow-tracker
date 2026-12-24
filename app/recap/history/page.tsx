@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AWARDS } from "../../../lib/awards";
 import { groupHistory } from "../../../lib/groupHistory";
 import { addWeeks, weekStart } from "../../../lib/weeks";
 import RecapTabs from "../RecapTabs";
@@ -53,11 +52,11 @@ export default async function HistoryPage() {
               <p className="mt-3 text-xs text-gray-400">Fastest clears and boss records for every place are on the <Link href="/leaderboards" className="text-amber-300 hover:underline">Leaderboards</Link>.</p>
             </section>
             <section className={card}>
-              <h2 className="text-lg font-bold">Player awards</h2>
-              {h.awards.length === 0 ? <p className="mt-2 text-sm text-gray-300">None won yet. Vote on last week&apos;s in the <Link href="/recap#awards" className="text-amber-300 hover:underline">Weekly Recap</Link>. It takes two votes to win one.</p> : (
+              <h2 className="text-lg font-bold">MVPs</h2>
+              {h.mvps.length === 0 ? <p className="mt-2 text-sm text-gray-300">None yet. Each week&apos;s is picked from what everyone did.</p> : (
                 <ul className="mt-3 flex flex-col gap-2 text-sm">
-                  {h.awards.map((a) => (
-                    <li key={`${a.week}${a.key}${a.text}`}><b className="text-amber-200">{who(a.who)}</b>: {AWARDS[a.key]}{a.text ? ` (${a.text})` : ""}<span className="text-xs text-gray-400"> · week to {day(weekStart(addWeeks(a.week, 1)) - 3600)}</span></li>
+                  {h.mvps.map((m) => (
+                    <li key={m.week}><Link href={`/recap?week=${m.week}#mvp`} className="hover:underline"><b className="text-amber-200">{who(m.who)}</b>, {m.points} points</Link><span className="text-xs text-gray-400"> · week to {day(weekStart(addWeeks(m.week, 1)) - 3600)}</span></li>
                   ))}
                 </ul>
               )}

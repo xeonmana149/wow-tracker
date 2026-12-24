@@ -1743,3 +1743,15 @@ html {
 @media (pointer: coarse) {
   .item-menu :is(a, button) { min-height: 42px; }
 }
+
+/* Where a number comes from: app/SourceMark.tsx */
+.src-mark { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.6875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; vertical-align: baseline; margin-left: 0.15rem; color: var(--src); }
+.src-mark::before { content: ""; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: currentColor; }
+.src-forever { --src: #6ee7a0; }
+.src-recorded { --src: #7cc4ff; }
+.src-estimate { --src: #f5d565; }
+.src-classic { --src: #ffab5e; }
+.src-old { --src: #ff9a94; }
+.src-estimate::before { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+.src-classic::before { border-radius: 1px; }
+.src-old::before { border-radius: 1px; transform: rotate(45deg); }

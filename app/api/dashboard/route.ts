@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
       return {
         snapT: m.snapT,
         // Only what this character could pay for
-        vendor: vendorDeals(m, 200).filter((d) => d.cost <= gold).slice(0, 2).map((d) => ({ item: look(d.row), qty: d.qty, cost: d.cost, profit: d.profit })),
+        vendor: vendorDeals(m, 200).filter((d) => d.cost <= gold).slice(0, 2).map((d) => ({ item: look(d.row), qty: d.qty, cost: d.cost, profit: d.profit, old: d.row.vendorFrom === "old" })),
         flips: gold ? flipDeals(m, 3, gold).map((d) => ({ item: look(d.row), qty: d.qty, cost: d.cost, profit: d.profit })) : [],
       };
     })()),

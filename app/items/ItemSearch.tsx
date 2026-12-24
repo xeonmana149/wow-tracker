@@ -25,6 +25,7 @@ import {
   extractProfessionRequirement,
   type CharacterSummary,
 } from "../../lib/classRequirements";
+import SourceMark from "../SourceMark";
 
 type ItemResult = {
   id: number;
@@ -396,29 +397,11 @@ function Pagination({
 }
 
 function Badge({ verified, source }: { verified: boolean; source?: string | null }) {
-  if (!verified && source === "wowhead")
-    return (
-      <span
-        title="From Wowhead's Forever database - not yet seen on a character here"
-        className="shrink-0 rounded bg-blue-500/10 px-1 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-blue-300"
-      >
-        Forever data
-      </span>
-    );
-  return verified ? (
-    <span
-      title="Confirmed in Forever - seen on a real character"
-      className="shrink-0 rounded bg-[#1eff00]/10 px-1 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-[#1eff00]"
-    >
-      Confirmed
-    </span>
+  if (verified) return <SourceMark k="recorded" about="Seen on a real Forever character" />;
+  return source === "wowhead" ? (
+    <SourceMark k="forever" about="From Wowhead's Forever data; not yet seen on a character here" />
   ) : (
-    <span
-      title="Unconfirmed - based on Blizzard's classic database, which Forever may have changed"
-      className="shrink-0 rounded bg-neutral-700/60 px-1 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-gray-400"
-    >
-      Unconfirmed
-    </span>
+    <SourceMark k="classic" about="Blizzard's Classic data, which Forever may have changed" />
   );
 }
 
@@ -1097,9 +1080,9 @@ export default function ItemSearch() {
       {active && !loading && !error && results.length > 0 && (
         <>
           <p ref={resultsTopRef} className="mt-3 scroll-mt-4 text-[11px] text-gray-500">
-            <span className="text-[#1eff00]">Confirmed</span> items have been seen live on a real
-            Forever character. <span className="text-gray-400">Unconfirmed</span> ones are
-            Blizzard&apos;s original classic data, which Forever may have changed - click any item
+            <SourceMark k="recorded" /> items have been seen on a real Forever character.{" "}
+            <SourceMark k="forever" /> ones come from Wowhead&apos;s Forever data. <SourceMark k="classic" /> ones are
+            Blizzard&apos;s original Classic data, which Forever may have changed. Click any item
             for details, or hover for the full tooltip.
           </p>
           <div className="mt-1 flex flex-col gap-3 lg:flex-row lg:items-start">

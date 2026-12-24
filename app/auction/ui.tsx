@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CopperCoin, GoldCoin, SilverCoin } from "../MoneyIcons";
-import type { Row, Speed } from "../../lib/marketView";
+import type { Evidence, Row, Speed } from "../../lib/marketView";
+import SourceMark from "../SourceMark";
 
 // Compact money: "12g 40s", "3s 5c", "80c". Copper is dropped once there's
 // gold - nobody prices in copper at that point.
@@ -71,6 +72,20 @@ const SPEED_LABEL: Record<Speed, string> = { fast: "Fast", steady: "Steady", slo
 export function SpeedBadge({ speed }: { speed: Speed | null }) {
   if (!speed) return <span className="text-xs text-gray-500">-</span>;
   return <span className={`rounded border px-1.5 py-0.5 text-xs ${SPEED_STYLE[speed]}`}>{SPEED_LABEL[speed]}</span>;
+}
+
+// What an estimated sale price rests on
+export const SURE: Record<Evidence["level"], string> = { good: "High confidence", some: "Medium confidence", thin: "Low confidence" };
+export function SalesSeen({ e }: { e: Evidence }) {
+  return (
+    <span className={`block whitespace-nowrap text-xs font-normal ${e.level === "thin" ? "text-amber-300/90" : "text-gray-400"}`} title={`${SURE[e.level]}: about ${e.sales} sold over ${e.days} ${e.days === 1 ? "day" : "days"}`}>
+      {e.sales.toLocaleString()} sold, {e.days} {e.days === 1 ? "day" : "days"}
+    </span>
+  );
+}
+
+export function VendorPrice({ row }: { row: Pick<Row, "vendor" | "vendorFrom"> }) {
+  return <><Money c={row.vendor} /> <SourceMark k={row.vendorFrom} /></>;
 }
 
 export function perDayText(d: number): string {

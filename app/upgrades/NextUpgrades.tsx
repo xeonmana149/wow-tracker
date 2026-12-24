@@ -8,6 +8,7 @@ import type { Wallet } from "../../lib/goldGoals";
 import { supabase } from "../../lib/supabase";
 import { ago, itemHref, ItemIcon, Money } from "../auction/ui";
 import { loadGoldLight } from "../goals/api";
+import SourceMark, { Chance, MarkKey } from "../SourceMark";
 
 // What to get next, one target per slot (/api/upgrades, lib/upgrades.ts).
 // The character page shows every slot; the compact view shows three at a time.
@@ -177,7 +178,7 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
           <div aria-live="polite" className="mt-2 border-y border-neutral-700/70 py-1.5 text-xs text-gray-400">
             <p className="flex justify-between gap-3">
               <span>{missing} missing{enchants > 0 && <> · <button type="button" onClick={() => change({ enchants: !s.enchants })} className="text-amber-300 hover:underline">{s.enchants ? "back to gear" : `${enchants} ${enchants === 1 ? "enchant" : "enchants"} to add`}</button></>}</span>
-              {!view.noGain && <span className="shrink-0">Est. damage gain</span>}
+              {!view.noGain && <span className="shrink-0">Damage gain <SourceMark k="estimate" about="A rough estimate against a raid boss" /></span>}
             </p>
             <p className="break-words">{view.suggested ? <>Suggested: {view.listName}. {characterName} has no {list === "bis" ? "BiS" : "Pre-BiS"} list saved.</> : <>From: {view.listName}</>}</p>
           </div>
@@ -204,6 +205,7 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
                 <p>Effort goes by {characterName}&apos;s own gold and reputation, who here can craft it, and how many runs give even odds of the drop. A dash means the site can&apos;t tell. It can&apos;t see how many vendor tokens {characterName} has.</p>
                 {view.noGain ? <p>{view.noGain}</p> : <p>The gain is a rough estimate against a raid boss from weapon damage, attack power, crit and hit. It leaves out procs, Use effects, spell damage, mana and survival, so a target can be better than its number.</p>}
                 {view.hit && <p>Hit: {view.hit.now}% now from gear, talents and race. {view.hit.need}% stops abilities missing a raid boss.</p>}
+                <MarkKey show={["forever", "classic", "estimate"]} />
                 {view.snapT && <p>Prices from {ago(view.snapT)}.</p>}
               </div>
             </details>
@@ -227,7 +229,7 @@ function How({ w, rep }: { w: Way; rep?: Pick["rep"] }) {
   return (
     <>
       {w.quest ? `Quest: ${w.quest}` : w.boss}, <Link href={w.guide} className="text-amber-200 hover:underline">{w.place}</Link>
-      {w.chance ? ` · ${Math.round(w.chance * 10) / 10}% drop${w.forever ? "" : " (Classic)"}` : ""}
+      {w.chance ? <> · <Chance text={`${Math.round(w.chance * 10) / 10}% drop`} forever={w.forever} /></> : null}
       {n && ` · even odds after ${n} ${n === 1 ? "run" : "runs"}${w.median && !w.raid ? `, about ${mins(w.median * n)}` : ""}`}
     </>
   );

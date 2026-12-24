@@ -4,6 +4,7 @@ import { groupWishlist, type GroupWish } from "../../lib/groupWishlist";
 import { RUN_CLASS_COLORS } from "../../lib/runs";
 import { PRIORITY_STYLE } from "../../lib/wishlistShare";
 import GoalNext, { plannerHref } from "../GoalNext";
+import { Chance, MarkKey } from "../SourceMark";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Group Wishlist · WoW Forever Tracker" };
@@ -73,7 +74,7 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
                       {g.place ? (
                         <p className="text-xs text-gray-400">
                           {w.action!.at!.boss ?? `Quest: ${w.action!.at!.quest}`}
-                          {w.action!.at!.chance ? ` · ${+w.action!.at!.chance.toFixed(1)}%${w.action!.at!.forever ? "" : "*"}` : ""}
+                          {w.action!.at!.chance ? <> · <Chance text={`${+w.action!.at!.chance.toFixed(1)}%`} forever={w.action!.at!.forever} /></> : null}
                         </p>
                       ) : (
                         w.action && <div className="mt-1"><GoalNext action={w.action} buy /></div>
@@ -85,7 +86,7 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
               </section>
             ))}
           </div>
-          <p className="mt-4 text-xs text-gray-500">Drop chances marked * are Classic&apos;s and may differ on Forever.</p>
+          <MarkKey show={["forever", "classic"]} className="mt-4" />
         </>
       )}
     </main>

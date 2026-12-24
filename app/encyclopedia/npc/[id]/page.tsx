@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { encyclopedia, placeText } from "../../../../lib/encyclopedia";
 import { EncHeader, Ext, Facts, Note, RefLink, RefList, Section, SOURCES_NOTE, wowhead } from "../../ui";
+import SourceMark from "../../../SourceMark";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -77,7 +78,7 @@ export default async function NpcPage({ params }: { params: Promise<{ id: string
                 <li key={`${d.item.id}:${i}`}>
                   <RefLink r={d.item} />
                   {d.chance != null && <span className="ml-2 text-xs tabular-nums text-gray-400">{d.chance}%</span>}
-                  {d.classic && <span className="ml-2 rounded bg-neutral-700 px-1 text-[10px] text-gray-300">Classic reference</span>}
+                  {d.classic && <span className="ml-2"><SourceMark k="classic" /></span>}
                 </li>
               ))}
               {n.drops.length > 300 && <li className="text-xs text-gray-500">and {n.drops.length - 300} more</li>}

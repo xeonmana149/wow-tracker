@@ -12,6 +12,7 @@ import type { Person, PlannerData } from "../../lib/goalTypes";
 import VoteBox, { VoteButtons } from "./VoteBox";
 import { useVotes, type Votes } from "./useVotes";
 import { options, stillNeed, timeNote, type Kind, type Minutes, type Option } from "./planning";
+import { Chance, MarkKey } from "../SourceMark";
 
 export type PlannerStart = { time?: string; who?: string; kind?: string; place?: string; roles?: string };
 
@@ -212,8 +213,9 @@ export default function Planner({ data, start, places }: { data: PlannerData; st
 
       {here.length ? <Meanwhile here={here} /> : null}
 
+      <MarkKey show={["forever", "classic"]} />
       <p className="text-xs text-gray-500">
-        Drop chances marked * are Classic&apos;s and may differ. Kills count logged runs only. The site doesn&apos;t know about raid lockouts.
+        Kills count logged runs only. The site doesn&apos;t know about raid lockouts.
         {data.house ? ` Prices are from the ${data.house}.` : ""}
       </p>
     </div>
@@ -272,7 +274,7 @@ function Plan({ o, here, roles, minutes, onCopy, copied, votes }: { o: Option; h
                   </Link>
                   <span className="text-xs text-gray-400">
                     {g.at?.boss ?? `quest: ${g.at?.quest}`}
-                    {g.at?.chance ? ` · ${g.at.chance >= 10 ? Math.round(g.at.chance) : +g.at.chance.toFixed(1)}%${g.at.forever ? "" : "*"}` : ""}
+                    {g.at?.chance ? <> · <Chance text={`${g.at.chance >= 10 ? Math.round(g.at.chance) : +g.at.chance.toFixed(1)}%`} forever={g.at.forever} /></> : null}
                     {g.at?.kills != null ? ` · ${g.at.kills} ${g.at.kills === 1 ? "kill" : "kills"}` : ""}
                   </span>
                 </li>

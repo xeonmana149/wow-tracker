@@ -4,8 +4,7 @@
 // so is gold.
 
 import "server-only";
-import { pastAwards } from "./awardStore";
-import { bossKills, competitionData, competitions, type Char } from "./competitions";
+import { bossKills, competitionData, competitions, weekList, type Char } from "./competitions";
 import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
 import { summarizeBosses } from "./runBosses";
@@ -13,6 +12,7 @@ import { clearsByPlace } from "./runRecords";
 import type { ReviewRun } from "./runReview";
 import { formatDuration, isRaid } from "./runs";
 import { supabase } from "./supabase";
+import { weeklyRecap } from "./weeklyRecap";
 import type { FameEntry, GroupHistory, HistoryEvent, HistoryKind, SharedMilestone } from "./groupHistoryTypes";
 
 type Post = { kind: string; label: string; user_id: string | null; character_name: string | null; created_at: string };
@@ -34,15 +34,21 @@ async function posts(): Promise<Post[]> {
   return [...(a.data as Post[]), ...(b.data as Post[])].sort((x, y) => x.created_at.localeCompare(y.created_at));
 }
 
+// Finished weeks someone was MVP of, newest first
+async function pastMvps(): Promise<GroupHistory["mvps"]> {
+  const recaps = await Promise.all(weekList().slice(1).map(weeklyRecap));
+  return recaps.filter((r) => r.mvp.who.length).map((r) => ({ week: r.week, who: r.mvp.who, points: r.mvp.points }));
+}
+
 async function build(): Promise<GroupHistory> {
   const quiet = <T,>(what: string, p: Promise<T>, none: T) => p.catch((e) => (console.error(`history ${what}:`, e), none));
-  const [d, log, drops, parses, comp, awards] = await Promise.all([
+  const [d, log, drops, parses, comp, mvps] = await Promise.all([
     competitionData(),
     posts(),
     quiet("drops", rareDrops(), []),
     quiet("parses", loadBestParses().then((x) => x.best), []),
     competitions(),
-    quiet("awards", pastAwards(), []),
+    quiet("mvps", pastMvps(), []),
   ]);
   const names = new Map(d.players.map((p) => [p.id, p.name]));
   const byName = new Map(d.chars.map((c) => [low(c.name), c]));
@@ -203,7 +209,12 @@ async function build(): Promise<GroupHistory> {
   const wk = leaders(won);
   put("Most weeks won", wk.who, `${plural(wk.most, "week")} of Weekly Competitions`, null, "/competitions");
 
-  return { players: d.players, events, fame, milestones, awards, since: runs[0] ? at(runs[0]) : null };
+  const crowns = new Map<string, number>();
+  for (const m of mvps) for (const u of m.who) crowns.set(u, (crowns.get(u) ?? 0) + 1);
+  const mv = leaders(crowns);
+  put("Most MVP weeks", mv.who, `MVP of ${plural(mv.most, "week")}`, null, "/recap");
+
+  return { players: d.players, events, fame, milestones, mvps, since: runs[0] ? at(runs[0]) : null };
 }
 
 const KEEP_MS = 10 * 60 * 1000;

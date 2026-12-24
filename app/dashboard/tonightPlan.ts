@@ -139,7 +139,7 @@ function money(i: TonightInput, rates: Rate[]): Scored[] {
     return { key: `farm|${r.place}`, title: `Farm ${r.place}`, why: `About ${gold(r.rate)} an hour, from ${r.from}.`, secs: i.minutes * 60, quick: false, long: false, gain: `About ${gold(copper)}`, copper, estimate: true, href: "/farming", link: "Farming", score: copper };
   });
   for (const d of (i.market?.vendor ?? []).filter((x) => x.profit >= WORTH))
-    out.push({ ...town, key: `vendor|${d.item.id}`, title: `Buy ${d.qty.toLocaleString("en-US")} ${d.item.name} and vendor them`, why: `Listed for ${gold(d.cost)} in all, less than a vendor pays.`, gain: gold(d.profit), copper: d.profit, estimate: false, href: `/auction/item/${d.item.id}`, link: "See prices", score: d.profit });
+    out.push({ ...town, key: `vendor|${d.item.id}`, title: `Buy ${d.qty.toLocaleString("en-US")} ${d.item.name} and vendor them`, why: `Listed for ${gold(d.cost)} in all, less than a vendor pays.${d.old ? " That vendor price is old, so check it in game first." : ""}`, gain: d.old ? `About ${gold(d.profit)}` : gold(d.profit), copper: d.profit, estimate: !!d.old, href: `/auction/item/${d.item.id}`, link: "See prices", score: d.old ? d.profit / 2 : d.profit });
   // A sale isn't certain, so something you make counts for half. Buying low
   // and hoping always comes last, however good it looks: it risks the gold
   // you have on a guess at what sells.

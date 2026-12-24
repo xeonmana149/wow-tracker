@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { encyclopedia } from "../../../../lib/encyclopedia";
 import { recipeViews } from "../../../../lib/encyclopediaWho";
 import { EncHeader, Facts, Note, RefLink, Section, SOURCES_NOTE } from "../../ui";
+import SourceMark from "../../../SourceMark";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -64,7 +65,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                   {s.chance != null && <span className="ml-2 text-xs text-gray-400">{s.chance}%</span>}
                   {s.cost && <span className="ml-2 text-xs text-gray-400">{s.cost}</span>}
                   {s.standing && <span className="ml-2 text-xs text-gray-400">{s.standing}</span>}
-                  {s.classic && <span className="ml-2 rounded bg-neutral-700 px-1 text-[10px] text-gray-300">Classic reference</span>}
+                  {s.classic && <span className="ml-2"><SourceMark k="classic" /></span>}
                 </li>
               ))}
             </ul>

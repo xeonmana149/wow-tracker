@@ -6,7 +6,7 @@ import { weeklyRecap, type Line } from "../../lib/weeklyRecap";
 import { addWeeks, weekStart } from "../../lib/weeks";
 import CopyResults from "../competitions/CopyResults";
 import GameIcon from "../GameIcon";
-import Awards from "./Awards";
+import MvpCard from "./MvpCard";
 import RecapTabs from "./RecapTabs";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,7 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
   const text = r && [
     `**Weekly recap, ${span(week)}**${r.over ? "" : " (so far)"}`,
     ...(r.moment ? [`🏆 ${r.moment.text}`] : []),
+    ...(r.mvp.who.length ? [`👑 ${r.over ? "MVP" : "MVP so far"}: ${r.mvp.who.map((id) => r.who.find((p) => p.id === id)!.name).join(" and ")} (${r.mvp.points} points)`] : []),
     "",
     ...r.players.map((p) => `**${p.player.name}**: ${p.highlight.text}${p.stats.length ? ` (${p.stats.join(", ")})` : ""}`),
     ...(r.luck.length ? ["", ...r.luck.map((l) => `🎲 ${l.label}: ${l.text}`)] : []),
@@ -67,6 +68,8 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
             </dl>
           </section>
 
+          <MvpCard mvp={r.mvp} players={r.who} over={r.over} />
+
           <div className="mt-4 grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
             {r.players.map(({ player: p, highlight, more, stats }) => (
               <section key={p.id} className="rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">
@@ -98,8 +101,6 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
               </dl>
             </section>
           )}
-
-          {week === weeks[1] && <Awards week={week} />}
 
           {r.oops.length > 0 && (
             <details className="mt-4 rounded-lg border border-neutral-700 bg-neutral-900/80 p-4">

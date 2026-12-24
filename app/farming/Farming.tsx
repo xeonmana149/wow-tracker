@@ -6,6 +6,7 @@ import { FARM_GOALS, farmSecs, inHand, MAX_ROUTE, MIN_SECS, perHour, routeOf, st
 import { ItemIcon, Money } from "../auction/ui";
 import { changeFarm, loadFarm } from "./api";
 import { time, UnsavedLine } from "./Unsaved";
+import SourceMark, { trust } from "../SourceMark";
 
 const box = "rounded-lg border border-neutral-700 bg-neutral-900/80 p-4";
 const field = "rounded border border-neutral-600 bg-neutral-950 px-2 py-1.5 text-sm";
@@ -102,11 +103,11 @@ function Places({ list }: { list: PlaceRate[] }) {
           <li key={`${p.place}|${p.route}`} className={box}>
             <b>{p.place}</b>
             {p.route && <span className="text-gray-400">, {p.route}</span>}
-            <p className="mt-2 text-lg font-bold">{p.rate === null ? <span className="text-sm font-normal text-gray-400">Too short to compare</span> : <><Money c={p.rate} /> <span className="text-sm font-normal text-gray-400">an hour, estimated</span></>}</p>
-            {p.real !== null && <p className="text-sm text-gray-300"><Money c={p.real} /> an hour really made{p.sold! < 0.995 ? <>, with {percent(p.sold!)} of the loot sold</> : ""}</p>}
+            <p className="mt-2 text-lg font-bold">{p.rate === null ? <span className="text-sm font-normal text-gray-400">Too short to compare</span> : <><Money c={p.rate} /> <span className="text-sm font-normal text-gray-400">an hour <SourceMark k="estimate" about="What the loot is worth at auction prices" /></span></>}</p>
+            {p.real !== null && <p className="text-sm text-gray-300"><Money c={p.real} /> an hour really made <SourceMark k="recorded" about="Coin and sales your addon recorded" />{p.sold! < 0.995 ? <>, with {percent(p.sold!)} of the loot sold</> : ""}</p>}
             {p.unsold > 0 && <p className="text-sm text-gray-400">About <Money c={p.unsold} /> still unsold</p>}
             <p className="mt-2 text-xs text-gray-400">
-              {p.trips} {p.trips === 1 ? "trip" : "trips"}, {time(p.secs)} of farming
+              {p.counted > 0 && <>{trust(p.counted, 2, 5)} confidence: </>}{p.trips} {p.trips === 1 ? "trip" : "trips"}, {time(p.secs)} of farming
               {p.counted === 1 ? ". One more trip to rank it." : ""}
               {p.counted > 1 && p.low !== p.high ? <>. From <Money c={p.low!} /> to <Money c={p.high!} />.</> : ""}
             </p>

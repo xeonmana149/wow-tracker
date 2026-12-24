@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { encyclopedia, QUALITY_CLASS } from "../../../../lib/encyclopedia";
 import { EncHeader, Ext, Facts, Note, RefLink, RefList, Section, SOURCES_NOTE, wowhead } from "../../ui";
+import SourceMark from "../../../SourceMark";
 
 const QUALITIES = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact"];
 
@@ -53,7 +54,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                       {s.chance != null && <span className="ml-2 text-xs tabular-nums text-gray-400">{s.chance}%</span>}
                       {s.standing && <span className="ml-2 text-xs text-gray-400">{s.standing}</span>}
                       {s.cost && <span className="ml-2 text-xs text-gray-400">{s.cost}</span>}
-                      {s.classic && <span className="ml-2 rounded bg-neutral-700 px-1 text-[10px] text-gray-300">Classic reference</span>}
+                      {s.classic && <span className="ml-2"><SourceMark k="classic" /></span>}
                       {s.ref && s.note && !s.classic && <span className="ml-2 text-xs text-gray-500">{s.note}</span>}
                     </li>
                   ))}

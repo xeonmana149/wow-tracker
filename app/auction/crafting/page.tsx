@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { craftProfits, getMarket, PROFESSIONS, type CraftSort } from "../../../lib/marketView";
+import { craftProfits, evidence, getMarket, PROFESSIONS, type CraftSort } from "../../../lib/marketView";
+import SourceMark from "../../SourceMark";
 import AddToList from "../AddToList";
 import MarketStatus, { NoMarket } from "../MarketStatus";
-import { Empty, ItemLink, Money, perDayText, SpeedBadge, TD, TH, TR } from "../ui";
+import { Empty, ItemLink, Money, perDayText, SalesSeen, SpeedBadge, TD, TH, TR } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,7 @@ export default async function CraftingProfitsPage({
                 <th className={TH}>Profession</th>
                 <th className={`${TH} text-right`}>Materials</th>
                 <th className={`${TH} text-right`}>Sells for</th>
-                <th className={`${TH} text-right`}>Profit each</th>
+                <th className={`${TH} text-right`}>Profit each <SourceMark k="estimate" /></th>
                 <th className={`${TH} text-right`}>Est. sold / day</th>
                 <th className={TH}>Speed</th>
                 <th className={TH}>Known by</th>
@@ -117,7 +118,7 @@ export default async function CraftingProfitsPage({
                   <td className={`${TD} text-right font-semibold text-emerald-300`}>
                     <Money c={l.profit ?? 0} sign />
                   </td>
-                  <td className={`${TD} text-right tabular-nums`}>{perDayText(l.made.perDay)}</td>
+                  <td className={`${TD} text-right tabular-nums`}>{perDayText(l.made.perDay)}<SalesSeen e={evidence(m, l.made.id)} /></td>
                   <td className={TD}>
                     <SpeedBadge speed={l.made.speed} />
                   </td>
