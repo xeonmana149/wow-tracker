@@ -4,6 +4,7 @@
 // different pages).
 
 import "server-only";
+import { cleanAttune, dungeonStep } from "./attunements";
 import { prebuiltSetsForClass, suggestedSetId } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import { toPurse } from "./currencies";
@@ -61,6 +62,13 @@ function whereabouts() {
   }
   bossIndex = { bosses, quests };
   return bossIndex;
+}
+
+function stepFor(raw: unknown, faction: string | null): Person["step"] {
+  const s = dungeonStep(cleanAttune(raw), faction);
+  if (!s) return null;
+  const guide = [...encyclopedia().dungeons.values()].find((d) => (RUN_NAMES[d.key] ?? d.name) === s.place);
+  return { ...s, guide: guide ? `/encyclopedia/dungeon/${encodeURIComponent(guide.key)}` : "/encyclopedia/dungeons" };
 }
 
 async function whereFrom(itemId: number, faction: string | null): Promise<Pick<GoalAction, "at" | "vendor">> {
@@ -201,7 +209,7 @@ async function build(): Promise<PlannerData> {
     supabase
       .from("characters")
       .select(
-        "id, name, class, level, user_id, faction, character_type, main_spec, main_role, off_role, money_copper, purse:pvp->purse, profiles!user_id(display_name), character_professions(profession, skill), character_talents(slot, tree, rank), equipped_gear(slot, item_id), character_prebis(slot, item_id, items(name, quality_color))"
+        "id, name, class, level, user_id, faction, character_type, main_spec, main_role, off_role, money_copper, purse:pvp->purse, attune:pvp->attune, profiles!user_id(display_name), character_professions(profession, skill), character_talents(slot, tree, rank), equipped_gear(slot, item_id), character_prebis(slot, item_id, items(name, quality_color))"
       )
       .eq("hidden", false)
       .eq("level", MAX_LEVEL)
@@ -266,6 +274,7 @@ async function build(): Promise<PlannerData> {
         worn: list.length - missing.length,
         total: list.length,
         goals,
+        step: stepFor((c as { attune?: unknown }).attune, c.faction),
         skills: (c.character_professions ?? []).filter((p) => p.skill < MAX_SKILL).map((p) => ({ name: p.profession, skill: p.skill })).sort((a, b) => b.skill - a.skill),
         crafts,
       };

@@ -12,7 +12,7 @@ import { ROLE_LABEL, type Role } from "../../lib/runRole";
 import type { Person, PlannerData } from "../../lib/goalTypes";
 import VoteBox, { VoteButtons } from "./VoteBox";
 import { useVotes, type Votes } from "./useVotes";
-import { options, stillNeed, timeNote, type Kind, type Minutes, type Option } from "./planning";
+import { helpCount, options, stillNeed, timeNote, type Kind, type Minutes, type Option } from "./planning";
 import { Chance, MarkKey } from "../SourceMark";
 
 export type PlannerStart = { time?: string; who?: string; kind?: string; place?: string; roles?: string };
@@ -22,8 +22,6 @@ const TIMES: { v: Minutes; label: string }[] = [
   { v: 60, label: "60 min" },
   { v: 90, label: "90+ min" },
 ];
-
-const count = (o: Option) => o.helps.reduce((n, h) => n + h.goals.length, 0);
 
 const tab = (on: boolean) => `tab-btn ${on ? "tab-btn-active" : ""}`;
 
@@ -199,7 +197,7 @@ export default function Planner({ data, start, places }: { data: PlannerData; st
                     >
                       <span className="block font-semibold text-gray-100">{o.place}</span>
                       <span className="block text-xs text-gray-400">
-                        Helps {o.helps.map((h) => h.person.owner).join(", ")} · {count(o)} {count(o) === 1 ? "item" : "items"}
+                        Helps {o.helps.map((h) => h.person.owner).join(", ")} · {helpCount(o)}
                         {o.fit === "long" ? <span className="text-amber-300"> · too long for {minutes} min</span> : null}
                         {o.fit === "unknown" ? " · time unknown" : null}
                       </span>
@@ -232,7 +230,7 @@ function Plan({ o, here, roles, minutes, onCopy, copied, votes }: { o: Option; h
     ...here.map((p) => `${p.name} (${ROLE_LABEL[roles[p.id]].toLowerCase()})`),
     need ? `Still need: ${need}` : "",
     "",
-    ...o.helps.map((h) => `${h.person.name} wants: ${h.goals.map((g) => `${g.name}${g.at?.boss ? ` from ${g.at.boss}` : ""}`).join(", ")}`),
+    ...o.helps.map((h) => `${h.person.name} wants: ${[...h.goals.map((g) => `${g.name}${g.at?.boss ? ` from ${g.at.boss}` : ""}`), ...(h.step ? [`${h.step.name} (Onyxia attunement)`] : [])].join(", ")}`),
     o.contested.length ? `Sort out first: more than one of us needs ${o.contested.join(", ")}` : "",
     timeNote(o, minutes),
   ]
@@ -264,11 +262,21 @@ function Plan({ o, here, roles, minutes, onCopy, copied, votes }: { o: Option; h
         )}
       </p>
       <ul className="mt-3 flex flex-col gap-3">
-        {o.helps.map(({ person, goals }) => (
+        {o.helps.map(({ person, goals, step }) => (
           <li key={person.id}>
             <h3 className="text-sm font-bold">{person.name}</h3>
-            {person.from === "set" ? <p className="text-xs text-gray-500">No list of their own, so from a suggested set: {person.setName}</p> : null}
+            {person.from === "set" && goals.length ? <p className="text-xs text-gray-500">No list of their own, so from a suggested set: {person.setName}</p> : null}
             <ul className="mt-1 flex flex-col gap-1">
+              {step ? (
+                <li className="rounded bg-neutral-800/70 px-2 py-1 text-sm">
+                  <Link href={`/character/${person.id}`} className="font-semibold text-amber-200 hover:underline">
+                    {step.name}
+                  </Link>
+                  <span className="block text-xs text-gray-400">
+                    {step.last ? "Last step of the Onyxia attunement" : "Onyxia attunement"}. {step.todo}
+                  </span>
+                </li>
+              ) : null}
               {goals.map((g) => (
                 <li key={`${g.slot}-${g.itemId}`} className="flex flex-wrap items-baseline justify-between gap-x-3 rounded bg-neutral-800/70 px-2 py-1 text-sm">
                   <Link href={`/auction/item/${g.itemId}`} style={{ color: g.color ?? undefined }} className="hover:underline">

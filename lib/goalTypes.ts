@@ -33,6 +33,9 @@ export type GoalAction = {
 
 export type Goal = GoalAction & { itemId: number; name: string; color: string | null; slot: string };
 
+// An Onyxia attunement step a dungeon run would do (lib/attunements.ts)
+export type RaidStep = { place: string; guide: string; name: string; todo: string; last: boolean };
+
 export type Person = {
   id: string;
   name: string;
@@ -52,6 +55,7 @@ export type Person = {
   worn: number;
   total: number;
   goals: Goal[];
+  step: RaidStep | null;
   skills: { name: string; skill: number }[];
   crafts: { recipeId: number; itemId: number; name: string; color: string; icon: string | null; prof: string; cost: number; profit: number; perDay: number }[];
 };

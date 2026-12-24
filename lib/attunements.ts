@@ -5,34 +5,35 @@
 // Onyxia's Lair asks for one: guides list none for Hyjal Summit or Barrow
 // Deeps. A new raid's quests go in QUESTS in the addon as well as here.
 
-export type Step = { ids: number[]; name: string; todo: string };
+// place: the dungeon it's done in, as runs name it
+export type Step = { ids: number[]; name: string; todo: string; place?: string };
 // The Horde's three skulls can be done in any order, so they're one step
 const HORDE: Step[] = [
-  { ids: [4903], name: "Warlord's Command", todo: "Get it from Warlord Goretooth in Kargath, Badlands. Beat Omokk, Voone and Wyrmthalak in Lower Blackrock Spire, and find the documents there." },
+  { ids: [4903], name: "Warlord's Command", todo: "Get it from Warlord Goretooth in Kargath, Badlands. Beat Omokk, Voone and Wyrmthalak in Lower Blackrock Spire, and find the documents there.", place: "Lower Blackrock Spire" },
   { ids: [4941], name: "Eitrigg's Wisdom", todo: "Talk to Eitrigg in Orgrimmar, then Thrall." },
-  { ids: [4974], name: "For The Horde!", todo: "Bring Rend Blackhand's head from Upper Blackrock Spire to Thrall." },
+  { ids: [4974], name: "For The Horde!", todo: "Bring Rend Blackhand's head from Upper Blackrock Spire to Thrall.", place: "Upper Blackrock Spire" },
   { ids: [6566], name: "What the Wind Carries", todo: "Listen to Thrall in Orgrimmar." },
   { ids: [6567], name: "The Champion of the Horde", todo: "Find Rexxar, who walks the road through Desolace." },
   { ids: [6568], name: "The Testament of Rexxar", todo: "Take Rexxar's testament to Myranda the Hag in the Western Plaguelands." },
-  { ids: [6569], name: "Oculus Illusions", todo: "Collect 20 Black Dragonspawn Eyes in Upper Blackrock Spire for Myranda." },
+  { ids: [6569], name: "Oculus Illusions", todo: "Collect 20 Black Dragonspawn Eyes in Upper Blackrock Spire for Myranda.", place: "Upper Blackrock Spire" },
   { ids: [6570], name: "Emberstrife", todo: "Wear Myranda's amulet and talk to Emberstrife in his cave in Dustwallow Marsh." },
   { ids: [6582, 6583, 6584], name: "The Test of Skulls: Scryer, Somnus and Chronalis", todo: "Kill Scryer in Winterspring, Somnus in the Swamp of Sorrows and Chronalis in Tanaris, in any order." },
   { ids: [6585], name: "The Test of Skulls, Axtroz", todo: "Kill Axtroz in the Wetlands, near Grim Batol." },
   { ids: [6601], name: "Ascension...", todo: "Take the drained amulet to Rexxar in Desolace." },
-  { ids: [6602], name: "Blood of the Black Dragon Champion", todo: "Loot General Drakkisath's blood in Upper Blackrock Spire and bring it to Rexxar." },
+  { ids: [6602], name: "Blood of the Black Dragon Champion", todo: "Loot General Drakkisath's blood in Upper Blackrock Spire and bring it to Rexxar.", place: "Upper Blackrock Spire" },
 ];
 const ALLIANCE: Step[] = [
   { ids: [4182], name: "Dragonkin Menace", todo: "Get it from Helendis Riverhorn at Morgan's Vigil, Burning Steppes, and kill the dragonkin nearby." },
   { ids: [4183, 4184, 4185, 4186, 4223, 4224], name: "The True Masters", todo: "Follow the letters between Lakeshire, Stormwind and the Burning Steppes, then see Marshal Maxwell." },
-  { ids: [4241], name: "Marshal Windsor", todo: "Find Marshal Windsor in the Blackrock Depths prison." },
+  { ids: [4241], name: "Marshal Windsor", todo: "Find Marshal Windsor in the Blackrock Depths prison.", place: "Blackrock Depths" },
   { ids: [4242], name: "Abandoned Hope", todo: "Report back to Marshal Maxwell." },
-  { ids: [4264], name: "A Crumpled Up Note", todo: "Loot the note from enemies in Blackrock Depths and take it to Windsor." },
-  { ids: [4282], name: "A Shred of Hope", todo: "Beat General Angerforge and Golem Lord Argelmach in Blackrock Depths for Windsor's papers." },
-  { ids: [4322], name: "Jail Break!", todo: "Escort Windsor out of Blackrock Depths." },
+  { ids: [4264], name: "A Crumpled Up Note", todo: "Loot the note from enemies in Blackrock Depths and take it to Windsor.", place: "Blackrock Depths" },
+  { ids: [4282], name: "A Shred of Hope", todo: "Beat General Angerforge and Golem Lord Argelmach in Blackrock Depths for Windsor's papers.", place: "Blackrock Depths" },
+  { ids: [4322], name: "Jail Break!", todo: "Escort Windsor out of Blackrock Depths.", place: "Blackrock Depths" },
   { ids: [6402], name: "Stormwind Rendezvous", todo: "Meet Squire Rowe at Stormwind's gates." },
   { ids: [6403], name: "The Great Masquerade", todo: "Follow Windsor to Stormwind Keep." },
   { ids: [6501], name: "The Dragon's Eye", todo: "See Haleh in her cave in Winterspring." },
-  { ids: [6502], name: "Drakefire Amulet", todo: "Loot General Drakkisath's blood in Upper Blackrock Spire and take it to Haleh." },
+  { ids: [6502], name: "Drakefire Amulet", todo: "Loot General Drakkisath's blood in Upper Blackrock Spire and take it to Haleh.", place: "Upper Blackrock Spire" },
 ];
 
 export const NO_ATTUNEMENT = ["Hyjal Summit", "Barrow Deeps"];
@@ -86,4 +87,13 @@ export function onyxia(data: AttuneData, faction: string | null | undefined): At
   });
   const done = steps.filter((s) => s.state === "done").length;
   return { attuned, started: reached >= 0, steps, done, next: steps.find((s) => s.state !== "done") ?? null, amulet };
+}
+
+// The step a dungeon run would do now: in the quest log, with something left
+// to get there. null when there isn't one, or the addon hasn't said.
+export function dungeonStep(data: AttuneData | null, faction: string | null | undefined): { place: string; name: string; todo: string; last: boolean } | null {
+  if (!data) return null;
+  const a = onyxia(data, faction);
+  const s = a.attuned ? undefined : a.steps.find((x) => x.place && x.state === "active" && x.left.length);
+  return s ? { place: s.place!, name: s.name, todo: s.todo, last: s === a.steps[a.steps.length - 1] } : null;
 }

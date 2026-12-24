@@ -70,19 +70,23 @@ function run(o: Option, i: TonightInput, wants: string[]): { idea: Omit<Scored, 
   const one = o.stats?.median ?? null;
   // A raid locks for the week, so only a dungeon can be run again
   const n = !one || o.raid ? 1 : Math.min(MAX_RUNS, 1 + Math.max(0, Math.floor((have - one) / (one + BETWEEN))));
-  const mine = o.helps.find((h) => h.person.id === i.me.id)?.goals ?? [];
+  const me = o.helps.find((h) => h.person.id === i.me.id);
+  const mine = me?.goals ?? [];
+  const step = me?.step ?? null;
   const others = o.helps.filter((h) => h.person.id !== i.me.id);
   const drops = mine.filter((g) => g.at?.chance);
   const atLeastOne = 100 * (1 - drops.reduce((p, g) => p * (1 - g.at!.chance! / 100) ** n, 1));
   const quests = mine.filter((g) => g.at?.quest);
   const unknown = mine.filter((g) => !g.at?.chance && !g.at?.quest);
   const gain = [
+    step ? (step.last ? "The last step of your Onyxia attunement" : `Your next Onyxia attunement step, ${step.name}`) : "",
     drops.length === 1 ? `${pct(atLeastOne)} chance ${drops[0].name} drops` : drops.length ? `${pct(atLeastOne)} chance at least one of your ${drops.length} items drops` : "",
     quests.length ? `${list(quests.map((g) => g.name))} from a quest` : "",
     !drops.length && !quests.length && unknown.length ? `${list(unknown.map((g) => g.name))} can drop` : "",
   ].filter(Boolean);
   const why = [
-    others.map((h) => `${h.person.owner} needs ${list(h.goals.map((g) => g.name))}.`).join(" "),
+    step?.todo ?? "",
+    others.map((h) => `${h.person.owner} needs ${list([...h.goals.map((g) => g.name), ...(h.step ? ["an Onyxia attunement step"] : [])])}.`).join(" "),
     wants.length ? `${list(wants)} voted for it tonight.` : "",
     one ? `Usually ${o.stats!.timed === 1 ? "this long, from 1 logged run" : `this long, from ${o.stats!.timed} logged runs`}.` : "No full run logged yet, so no idea how long it takes.",
   ].filter(Boolean);
@@ -92,7 +96,7 @@ function run(o: Option, i: TonightInput, wants: string[]): { idea: Omit<Scored, 
       secs: one ? one * n : null, quick: false, long: !!one && one > have, copper: null, estimate: false,
       href: plannerHref(o.place), link: "Plan it",
     },
-    expected: drops.reduce((s, g) => s + (g.at!.chance! / 100) * n, 0) + quests.length + unknown.length * 0.05,
+    expected: drops.reduce((s, g) => s + (g.at!.chance! / 100) * n, 0) + quests.length + (step ? 1 : 0) + unknown.length * 0.05,
     gain: gain.join(", "),
     others: others.length,
   };
@@ -110,8 +114,9 @@ function runs(i: TonightInput): { gear: Scored[]; friends: Scored[] } {
   for (const o of all) {
     const v = said.find((s) => s.place === o.place);
     const r = run(o, i, v?.want ?? []);
-    if (r.gain) gear.push({ ...r.idea, gain: r.gain, score: r.expected });
-    if (r.others || v?.want.length)
+    const mine = o.helps.find((h) => h.person.id === i.me.id);
+    if (mine?.goals.length) gear.push({ ...r.idea, gain: r.gain, score: r.expected });
+    if (r.others || v?.want.length || mine?.step)
       friends.push({ ...r.idea, gain: r.gain || (r.others ? `Helps ${list(o.helps.map((h) => h.person.owner))}` : "What the group wants"), score: (v?.want.length ?? 0) * 10 + (v?.help.length ?? 0) * 4 + o.helps.length * 3 + Math.min(1, r.expected) });
   }
   return { gear, friends };
