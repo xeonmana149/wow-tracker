@@ -8,12 +8,11 @@ import { TIER_RANK, tierDescription, tierLabel, tierThresholds, type Achievement
 import { competitionData, competitions } from "./competitions";
 import { lastMvp, pastMvps } from "./groupHistory";
 import { cleanLook, LOOKS, optionsFor, PARTS, partsFor, PLAIN, wears, type AllLooks, type Look, type LookPart, type MyLooks, type Need, type Wearer } from "./looks";
-import { getJsonOrThrow, listFiles, putJson } from "./marketStore";
+import { getGzJson, getJsonOrThrow, listFiles, putGzJson, putJson } from "./marketStore";
 import { loadBestParses } from "./parseBoard";
 import { rareDrops } from "./rareDrops";
 import { summarizeBosses } from "./runBosses";
 import { isRaid } from "./runs";
-import { stableCache } from "./stableCache";
 import { supabaseAdmin } from "./supabaseAdmin";
 
 const low = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -223,21 +222,42 @@ function unlocked(user: string): Promise<Unlocked> {
   return f;
 }
 
-// Working it out takes seconds, so the last answer is kept for every server
-// copy and shown at once; `at` tells the page when to ask for a fresh one.
-// The second argument is the list itself, so a new cosmetic isn't missed.
-const savedUnlocks = stableCache(
-  "unlocks-3",
-  async (user: string, list: string) => {
-    const u = await unlocked(user);
-    if (!u.whole || !list) throw new Error("some of the unlocks couldn't be checked"); // not saved
+// Working it out takes seconds, or much longer when Warcraft Logs won't
+// answer, so each account's last complete answer is a small file, shown at
+// once. `at` tells the page when to ask for a fresh one. An incomplete check
+// is never saved, and only adds to what was known. `list` is the cosmetics
+// themselves, so a new one isn't missed.
+const LIST = JSON.stringify(LOOKS);
+type Kept = { list: string; u: Unlocked };
+const keptFile = (user: string) => `unlocks/${user}.json.gz`;
+
+async function unlocks(user: string, fresh: boolean): Promise<Unlocked> {
+  const kept = await getGzJson<Kept>(keptFile(user));
+  const last = kept?.list === LIST ? kept.u : null;
+  if (last && !fresh) return last;
+  const u = await unlocked(user);
+  if (u.whole) {
+    if (!last || last.at < u.at) await putGzJson(keptFile(user), { list: LIST, u } satisfies Kept).catch((e) => console.error(`unlocks: ${e}`));
     return u;
-  },
-  10 * 60
-);
+  }
+  if (!last) return u;
+  const wearers = u.wearers.map((w) => {
+    const was = last.wearers.find((x) => x.id === w.id);
+    if (!was) return w;
+    const open = { ...w.open };
+    const how = { ...w.how };
+    for (const p of PARTS) {
+      const more = was.open[p].filter((k) => !open[p].includes(k));
+      open[p] = [...open[p], ...more];
+      how[p] = { ...how[p], ...Object.fromEntries(more.map((k) => [k, was.how[p][k]])) };
+    }
+    return { ...w, open, how };
+  });
+  return { ...u, wearers };
+}
 
 export async function myLooks(user: string, fresh = false): Promise<MyLooks> {
-  const [u, saved] = await Promise.all([fresh ? unlocked(user) : savedUnlocks(user, JSON.stringify(LOOKS)).catch(() => unlocked(user)), read(user)]);
+  const [u, saved] = await Promise.all([unlocks(user, fresh), read(user)]);
   return {
     me: u.me,
     at: u.at,

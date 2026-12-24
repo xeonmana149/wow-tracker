@@ -21,7 +21,8 @@
 // that is.
 
 import { stableCache } from "./stableCache";
-import { BOARDS_MOST, checkRest, keptCache, noteAnswer, noteSpent, withSpent } from "./wclLast";
+import { BOARDS_MOST, checkRest, keptCache, noteAnswer, noteSpent, storedCache, withSpent } from "./wclLast";
+import { inBatches } from "./inBatches";
 import { RAID_ZONES, WCL_API, WCL_TOKEN, WCL_URL } from "./warcraftLogs";
 import { userAccess, userGql } from "./wclUser";
 
@@ -220,8 +221,9 @@ const encounters = kept(
 type Lists = { dps: Omit<Ranking, "rank">[]; healers: Omit<Ranking, "rank">[]; tanks: Omit<Ranking, "rank">[] };
 
 // One boss's three lists (5 rankings, ~9 points), cached a day: all 23
-// bosses cost most of an hour's points, which left none for our own parses
-const bossLists = cached("boss", async (encounterId: number, cls: string | null): Promise<Lists> => {
+// bosses cost most of an hour's points, which left none for our own parses.
+// When they can't be asked for, the last lists are shown.
+const bossLists = kept("boss", 2, async (encounterId: number, cls: string | null): Promise<Lists> => {
   const clsArg = cls ? `, className: ${quote(cls)}` : "";
   const tanks = TANK_SPECS.filter(([c]) => !cls || c === cls);
   const parts = [`d: characterRankings(metric: dps${clsArg})`, `h: characterRankings(metric: hps${clsArg})`];
@@ -244,7 +246,8 @@ const bossLists = cached("boss", async (encounterId: number, cls: string | null)
 async function rawBoard(zoneId: number, cls: string | null): Promise<BossBoard[] | null> {
   const enc = await safe(encounters(zoneId));
   if (!enc?.length) return null;
-  const lists = await Promise.all(enc.map((e) => safe(bossLists(e.id, cls))));
+  // Two at a time: asked all at once, none of them saw what the others spent
+  const lists = await inBatches(enc, 2, (e) => safe(bossLists(e.id, cls)));
   if (lists.every((l) => !l)) return null;
   return enc.map((e, i) => ({
     id: e.id,
@@ -452,13 +455,10 @@ export const reportInfo = cached(
 // Raid kills from the reports a run's group shows up in, in a window (ms)
 // (2026-12-22: searching every raid's reports was refused as too big, and
 // only ever saw the newest 50). `who` is "name|server" per member, joined
-// by commas; a report has to list two of them. `slot` is only part of the
-// cache key, so a report uploaded later is found.
-const groupKills = kept(
-  "group-kills",
-  3,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async (who: string, fromMs: number, toMs: number, slot: number): Promise<ReportKill[]> => {
+// by commas; a report has to list two of them.
+const groupKills = storedCache(
+  "wcl-raids-group-kills",
+  async (who: string, fromMs: number, toMs: number): Promise<ReportKill[]> => {
     const parts = who.split(",").map((w, i) => {
       const [name, server] = w.split("|");
       return `c${i}: character(name: ${quote(name)}, serverSlug: ${quote(server)}, serverRegion: "us") { recentReports(limit: 40) { data { code startTime endTime } } }`;
@@ -475,10 +475,7 @@ const groupKills = kept(
       `{ reportData { ${codes.map((c, i) => `r${i}: report(code: ${quote(c)}) { ${REPORT_FIELDS} }`).join(" ")} } }`
     );
     return Object.values(reps.reportData ?? {}).flatMap((r) => (r ? killsOf(r) : []));
-  },
-  // The slot says when to ask again (3 hours here had old raids searched
-  // for eight times a day)
-  8 * 86400
+  }
 );
 
 // Kills in reports a Warcraft Logs account uploaded, in a window (ms)
@@ -503,10 +500,9 @@ const signedInKills = cached("signed-in-kills-2", async (siteUserId: string, fro
 });
 
 type RawFightRank = { name: string; class: string; spec: string; amount: number; rankPercent: number; totalParses: number };
-// One fight's parses, cached 3 days (~2 points each)
-const fightParses = kept(
-  "fight",
-  2,
+// One fight's parses (~2 points each)
+const fightParses = storedCache(
+  "wcl-raids-fight",
   async (code: string, fightId: number): Promise<{ healers: RawFightRank[]; other: RawFightRank[] }> => {
     const d = await gql<{ reportData: { report: { rankings: { data?: { roles?: Record<string, { characters?: RawFightRank[] }> }[] } } | null } }>(
       `{ reportData { report(code: ${quote(code)}) { rankings(fightIDs: [${fightId}]) } } }`
@@ -518,8 +514,7 @@ const fightParses = kept(
       healers: roles.healers?.characters ?? [],
       other: [...(roles.tanks?.characters ?? []), ...(roles.dps?.characters ?? [])],
     };
-  },
-  3 * 86400
+  }
 );
 
 // The same with a member's sign-in, for their private reports
@@ -589,26 +584,28 @@ export async function runWclParses(
   const same = (f: ReportKill, b: (typeof kills)[number]) =>
     ((!!b.id && f.enc === b.id) || nameKey(f.name) === nameKey(b.name)) && Math.abs(f.start - b.start * 1000) < 120_000;
   // The group's reports only when nothing better covers every kill. Asked
-  // again every 15 minutes for the first two days, then once a day, and
-  // once a week after that.
+  // again every 15 minutes for the first six hours, hourly for two days,
+  // then once a day, once a week, and once a month for old raids.
+  const age = Date.now() - to;
   if (!kills.every((b) => candidates.some((f) => same(f, b)))) {
     const who = [...(run.data.group ?? [])]
       .filter((p) => /^[^\s,|]+ [^,|]+$/.test(p.name ?? ""))
       .sort((a, b) => b.damage + b.healing - (a.damage + a.healing))
       .slice(0, 5)
       .map((p) => `${p.name}|${/-pve-/i.test(p.rawName ?? "") ? "pve" : "pvp"}`);
-    const age = Date.now() - to;
-    const every = age < 48 * hour ? hour / 4 : age < 7 * 24 * hour ? 24 * hour : 7 * 24 * hour;
-    if (who.length > 1) candidates.push(...((await ask(groupKills(who.join(","), from, to, Math.floor(Date.now() / every)))) ?? []));
+    const every = age < 6 * hour ? hour / 4 : age < 48 * hour ? hour : age < 7 * 24 * hour ? 24 * hour : age < 30 * 24 * hour ? 7 * 24 * hour : 30 * 24 * hour;
+    if (who.length > 1) candidates.push(...((await ask(groupKills(every, who.join(","), from, to))) ?? []));
   }
 
+  // A kill's percentiles settle, so an old one is hardly ever asked for again
+  const goodFor = (age < 14 * 24 * hour ? 3 : 30) * 24 * hour;
   const out: WclKillParses[] = [];
   for (const b of kills) {
     const fight = candidates
       .filter((f) => same(f, b))
       .sort((x, y) => Math.abs(x.start - b.start * 1000) - Math.abs(y.start - b.start * 1000))[0];
     if (!fight) continue;
-    const ranks = (await ask(fightParses(fight.code, fight.fightId))) ?? (fight.via ? await ask(fightParsesAs(fight.via, fight.code, fight.fightId)) : null);
+    const ranks = (await ask(fightParses(goodFor, fight.code, fight.fightId))) ?? (fight.via ? await ask(fightParsesAs(fight.via, fight.code, fight.fightId)) : null);
     if (!ranks) continue;
     const parses: WclParse[] = [
       ...ranks.other.map((r) => ({ r, metric: "dps" as const })),
