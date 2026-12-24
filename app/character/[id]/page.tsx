@@ -394,6 +394,7 @@ export default async function CharacterPage({
           narrow columns, which squeezed the stats, professions and loot
           tables and ended at very different heights. The character sheet
           (gear beside stats) comes first, then runs, then the planners. */}
+      <EnchantProvider characterId={character.id} on={character.level >= 60}>
       <CharacterTabs
         tabs={[
           { key: "gear", label: "Gear & stats", content: (
@@ -431,7 +432,6 @@ export default async function CharacterPage({
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
           {character.level >= 60 && <NextUpgrades characterId={character.id} characterName={character.name} ownerId={character.user_id} />}
-          <EnchantProvider characterId={character.id} on={character.level >= 60}>
           <GearLists
             enchants={<EnchantsCard brief characterName={character.name} />}
             characterId={character.id}
@@ -455,7 +455,6 @@ export default async function CharacterPage({
             purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
           />
           </GearLists>
-          </EnchantProvider>
           </div>
           <div className="min-w-0 space-y-4">
           <CurrencyCard name={character.name} raw={(character.pvp as { purse?: unknown } | null)?.purse} />
@@ -572,6 +571,7 @@ export default async function CharacterPage({
           ) },
         ]}
       />
+      </EnchantProvider>
     </main>
   );
 }

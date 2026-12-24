@@ -17,6 +17,8 @@ import { addToPreBis, addToWishlist } from "../../../lib/itemLists";
 import CharacterRender from "./CharacterRender";
 import { isCraftedByLine, isEquipLine, isUseLine, renderTooltipLine } from "../../../lib/tooltip";
 import { TitleLine } from "../../TitledName";
+import type { EnchantRow } from "../../../lib/enchantTypes";
+import { useEnchants } from "./enchantData";
 
 type Item = {
   slot: string;
@@ -307,22 +309,31 @@ function GearExtras({
   isOwner,
   characterId,
   weak,
+  enchant,
 }: {
   entry: Item;
   isOwner: boolean;
   characterId: string;
   weak?: { requiredLevel: number; characterLevel: number };
+  enchant: Enchanted | null;
 }) {
   const actions = isOwner && entry.item_id != null && entry.item_name;
-  if (!weak && !actions) return null;
-  // On a phone the outer columns open inwards, so nothing leaves the screen
-  const side = LEFT.includes(entry.slot) ? "left-0" : RIGHT.includes(entry.slot) ? "right-0 sm:right-auto" : "left-1/2 -translate-x-1/2";
+  if (!weak && !actions && !enchant) return null;
+  // The outer columns open inwards, so nothing leaves the screen
+  const side = LEFT.includes(entry.slot) ? "left-0" : RIGHT.includes(entry.slot) ? "right-0" : "left-1/2 -translate-x-1/2";
   return (
-    <div className={`absolute top-full z-50 w-max max-w-[13rem] pt-1 sm:left-1/2 sm:max-w-xs sm:-translate-x-1/2 ${side}`}>
+    <div className={`absolute top-full z-50 w-max max-w-[13rem] pt-1 sm:max-w-xs ${side}`}>
       <div
         className="rounded-md px-3 py-2 text-left text-sm shadow-lg"
         style={{ background: "linear-gradient(180deg, #0c0c14, #000005)", border: "1px solid #c8aa6e" }}
       >
+        {enchant && (
+          <div className="text-xs">
+            <span className="text-gray-400">Enchant: </span>
+            <b className={enchant.mark === "missing" ? "text-red-300" : "text-[#1eff00]"}>{enchant.text}</b>
+            {enchant.better && <span className="block text-amber-200">Best for the spec: {enchant.better}</span>}
+          </div>
+        )}
         {weak && (
           <div className="text-xs text-red-400">
             ⚠ Requires level {weak.requiredLevel} - well behind your character level ({weak.characterLevel}). Recommended to
@@ -335,6 +346,27 @@ function GearExtras({
       </div>
     </div>
   );
+}
+
+// The mark on a slot's corner for its enchant, and what to say about it on
+// hover. Whether it has one comes from the item itself; how good it is comes
+// with /api/enchants (level 60 only). Slots most raiders leave bare, and
+// ones that take no enchant, get no mark.
+const ENCHANT_MARK = {
+  on: ["\u2726", "border-green-300 bg-green-800 text-green-50"],
+  weaker: ["\u2191", "border-amber-300 bg-amber-800 text-amber-50"],
+  missing: ["!", "border-red-300 bg-red-800 text-red-50"],
+} as const;
+type Enchanted = { mark: keyof typeof ENCHANT_MARK; text: string; better: string | null };
+
+function slotEnchant(rows: EnchantRow[] | undefined, slot: string, entry: Item | undefined): Enchanted | null {
+  if (!entry?.item_name) return null;
+  const row = rows?.find((r) => r.slot === slot && r.item.id === entry.item_id);
+  const has = /item:\d+:[1-9]\d*:/.test(entry.item_link ?? "");
+  if (!has) return row && row.status === "missing" && !row.optional ? { mark: "missing", text: "No enchant", better: row.best.label } : null;
+  const line = entry.tooltip?.find((l) => /^Enchanted: /.test(l))?.replace(/^Enchanted: /, "");
+  const text = row?.now?.label ?? line ?? "Enchanted";
+  return row?.status === "weaker" ? { mark: "weaker", text, better: row.best.label } : { mark: "on", text, better: null };
 }
 
 function EmptySlotTooltip({ slot }: { slot: string }) {
@@ -363,7 +395,9 @@ function Tile({
   isOwner,
   characterId,
   weak,
+  enchant,
 }: {
+  enchant: Enchanted | null;
   slot: string;
   entry: Item | undefined;
   isOwner: boolean;
@@ -381,7 +415,8 @@ function Tile({
         data-filled={hasItem || undefined}
       >
         {hasItem ? (
-          entry?.item_icon ? (
+          // "unknown_": art too new for Wowhead to have a picture of
+          entry?.item_icon && !entry.item_icon.includes("/unknown_") ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={entry.item_icon}
@@ -424,6 +459,16 @@ function Tile({
         </a>
       ) : (
         box
+      )}
+
+      {enchant && (
+        <span
+          role="img"
+          aria-label={`${slot}: ${enchant.text}${enchant.better ? `, best is ${enchant.better}` : ""}`}
+          className={`pointer-events-none absolute -left-1.5 -top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-xs font-bold leading-none shadow ${ENCHANT_MARK[enchant.mark][1]}`}
+        >
+          {ENCHANT_MARK[enchant.mark][0]}
+        </span>
       )}
 
       {flagged && (
@@ -475,7 +520,7 @@ function Tile({
         }`}
       >
         {wowhead ? (
-          <GearExtras entry={entry as Item} isOwner={isOwner} characterId={characterId} weak={weak} />
+          <GearExtras entry={entry as Item} isOwner={isOwner} characterId={characterId} weak={weak} enchant={enchant} />
         ) : hasItem ? (
           <ItemTooltip entry={entry as Item} isOwner={isOwner} characterId={characterId} weak={weak} />
         ) : (
@@ -540,6 +585,9 @@ export default function GearCard({
   const faction = RACE_FACTION[race];
   const emblem = classIcon(charClass);
 
+  const rows = useEnchants()?.view?.rows;
+  const enchants = new Map([...LEFT, ...RIGHT, ...BOTTOM].flatMap((slot) => { const e = slotEnchant(rows, slot, bySlot[slot]); return e ? [[slot, e] as const] : []; }));
+
   function renderTile(slot: string) {
     return (
       <Tile
@@ -549,6 +597,7 @@ export default function GearCard({
         isOwner={isOwner}
         characterId={characterId}
         weak={weakSlots?.[slot]}
+        enchant={enchants.get(slot) ?? null}
       />
     );
   }
@@ -644,8 +693,27 @@ export default function GearCard({
           Recommended Upgrade banner (2026-10-02). */}
       <div className="mt-3 flex justify-center gap-6">{BOTTOM.map(renderTile)}</div>
 
+      {/* In words too: a phone has no hover */}
+      {enchants.size > 0 && (
+        <ul className="mt-4 grid gap-x-6 gap-y-1 rounded bg-neutral-900/60 p-3 text-xs sm:grid-cols-2" aria-label="Enchants">
+          {[...enchants].map(([slot, e]) => (
+            <li key={slot} className="flex gap-2">
+              <span className="w-20 shrink-0 text-gray-400">{slot}</span>
+              <span className="min-w-0">
+                <span className={e.mark === "missing" ? "text-red-300" : "text-[#1eff00]"}>{e.text}</span>
+                {e.better && <span className="text-gray-400"> → {e.better}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <p className="mt-4 text-center text-xs text-gray-500">
         Filled in by importing your addon export. Hover a slot to see the item.
+        <span className="mt-1 block">
+          <b className="text-green-400">{ENCHANT_MARK.on[0]}</b> enchanted
+          {level >= 60 && <> · <b className="text-amber-300">{ENCHANT_MARK.weaker[0]}</b> a better enchant exists · <b className="text-red-400">{ENCHANT_MARK.missing[0]}</b> no enchant</>}
+        </span>
         {weakSlots && Object.keys(weakSlots).length > 0 && (
           <>
             {" "}
