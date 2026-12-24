@@ -14,6 +14,7 @@ import { loadNotices } from "../dashboard/notices";
 import { TIMES, WANTS, type Want } from "../dashboard/tonightPlan";
 import type { DashboardData, DashboardParse } from "../dashboard/types";
 import { useTonight } from "../dashboard/useTonight";
+import ListToggle from "../ListToggle";
 import { mins } from "../planner/planning";
 import NextUpgrades from "../upgrades/NextUpgrades";
 import PriceCheck from "./PriceCheck";
@@ -132,10 +133,11 @@ export default function Compact() {
                 {Math.round((100 * (c.xp ?? 0)) / c.xp_max)}% to {c.level + 1}
               </div>
             )}
-            <p className="mt-2 flex justify-between text-xs text-gray-400">
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-gray-400">
+              <ListToggle />
               <span>{at && <>Checked at <LocalTime iso={at} opts={{ hour: "numeric", minute: "2-digit" }} /></>}</span>
               <button type="button" onClick={() => setRound(round + 1)} className="text-amber-300 hover:underline">Refresh</button>
-            </p>
+            </div>
           </header>
           <PriceCheck faction={c.faction} />
           <NoticeList />

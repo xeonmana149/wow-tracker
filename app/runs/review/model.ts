@@ -1,3 +1,4 @@
+import type { ListKind } from "../../../lib/bisSlots";
 import type { Role } from "../../../lib/runRole";
 
 // What the Performance page's run view gets (built by lib/runReview.ts).
@@ -101,6 +102,7 @@ export type Member = {
 export type Visit = { id: string; start: string; duration: number; rate: number; killed: number; total: number | null; wipes: number; deaths: number; status: StatusKind };
 
 export type PreBis = {
+  suggested: boolean; // a guide's list, not their own
   total: number;
   worn: number;
   dropped: { id: number; item: string; who: string | null }[]; // on the list and dropped this run
@@ -166,6 +168,7 @@ export type Detail = Summary & {
   kicks: { by: string; kind: "interrupt" | "dispel"; spell: string; n: number }[];
   loot: Loot[] | null; // null: nobody's addon recorded this run
   rewards: { runs: number; money: number; xp: number; rep: { name: string; n: number }[]; quests: string[] } | null; // null: not this player's addon
+  list: ListKind; // the gear list `prebis` and `wanted` go by
   prebis: PreBis | null; // null: no list, or not on this site
   history: { visits: Visit[]; runs: number; bossKills: number; bossWipes: number; best: Mark | null; fastest: Mark | null };
   wcl: { report: string | null; memberIds: string[] } | null; // raids only

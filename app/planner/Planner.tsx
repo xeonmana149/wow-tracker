@@ -265,7 +265,7 @@ function Plan({ o, here, roles, minutes, onCopy, copied, votes }: { o: Option; h
         {o.helps.map(({ person, goals, step }) => (
           <li key={person.id}>
             <h3 className="text-sm font-bold">{person.name}</h3>
-            {person.from === "set" && goals.length ? <p className="text-xs text-gray-500">No list of their own, so from a suggested set: {person.setName}</p> : null}
+            {person.from === "set" && goals.length ? <p className="text-xs text-gray-500">No list of their own, so from a guide: {person.setName}</p> : null}
             <ul className="mt-1 flex flex-col gap-1">
               {step ? (
                 <li className="rounded bg-neutral-800/70 px-2 py-1 text-sm">

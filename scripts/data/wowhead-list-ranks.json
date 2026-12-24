@@ -1,0 +1,68 @@
+{
+  "fury-warrior": { "cls": "Warrior", "name": "Fury", "updated": "2026-12-16", "url": "https://www.wowhead.com/forever/guide/classes/warrior/fury/bis-gear",
+    "raid": [278488,280904,278258,280903,18204,278412,278452,278977,278322,278549,278537,278308,278486,280900,279498,18404,280212,278311,17068,278224,278217,278666],
+    "bis": {
+      "Head": "BiS:278488;BiS:12640;Great:280904;Great:278258;Good:12587;Good:20521;Good:11735",
+      "Shoulders": "BiS:280903;BiS:22241;Great:12927;Good:14503;Option:20517",
+      "Back": "BiS:18204;BiS:278412;Great:272414;Great:13340;Good:11626;Option:22337",
+      "Chest": "BiS:278452;BiS:252484;Great:252483;Good:11726;Option:13944",
+      "Wrists": "BiS:278977;BiS:278322;BiS:278549;Great:12936;Great:19578;Good:13400;Option:18375",
+      "Hands": "BiS:278537;Great:272095;Great:15063;Good:226861;Option:19049",
+      "Waist": "BiS:278308;Great:272403;Good:272791;Good:13959",
+      "Legs": "BiS:278486;Great:15062;Great:22651,22672;Good:13498;Option:226859",
+      "Feet": "BiS:280900;Great:287033;Great:226857;Good:12555;Good:13967",
+      "Neck": "BiS:279498;Great:18404;Great:15411;Great:19491;Good:22150;Option:12929",
+      "Ring": "BiS:280212;BiS:278311;Great:272408;Good:19325;Good (Alliance only):12548;Good:13098;Good:17713",
+      "Trinket": "BiS:19289;BiS:13965;BiS:22321;Good:13209;Option:272437;Option:11815;Option:260205",
+      "Main Hand": "BiS:17068;BiS:278224;BiS:22384;BiS:11684;Great:12940;Good:19104,19103;Good:6622;Good:13361",
+      "Off Hand": "BiS:278224;Great:22384;Great:871;Good:19104,19103;Good:12939;Good:15806",
+      "Ranged / Relic": "BiS:278666;Great (Alliance quest):19107;Great:12651;Great:18323;Great:280020"
+    } },
+  "retribution-paladin": { "cls": "Paladin", "name": "Retribution", "updated": "2026-12-21", "url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/bis-gear",
+    "bis": {
+      "Head": "BiS:278488;Great:278432;Good:12640;Good:278280;Good:250599;Good:278972;Good:226976;Good:280930",
+      "Shoulders": "BiS - Set:280929;Good:278915;Good:278946;Good:278607;Good:278441;Good:278431;Okay:278959;Okay:278968;Okay:278526;Okay:278925",
+      "Back": "BiS:278446;Great:278917;Great:278539;Great:18204;Great:278412;Great:272411;Good:278962;Good:278270",
+      "Chest": "BiS - Set:280928;Great:278500;Good:278509;Good:278935;Good:280210;Good:279486;Good:278236;Good:278608;Good:278973;Good:278956",
+      "Wrists": "BiS:279494;Near BiS:280211;Great:278458;Great:278549;Great:278322;Great:278507;Great:278977;Great:19595;Great:278978;Great:278657",
+      "Hands": "BiS - Set:280925;Great:278941;Great:278988;Great:278537;Good:278971;Good:278239;Good:278277;Good:278496;Good:278923;Good:280209;Good:279485;Good:279503",
+      "Waist": "BiS:278308;Near BiS:278424;Near BiS:279497;Near BiS:278965;Great:278204;Great:278320;Good:278916;Good:278616;Good:278951;Okay:278986",
+      "Legs": "BiS - Set:280927;Great:278932;Good:278414;Good:252606;Good:22753;Good:278486;Okay:278970",
+      "Feet": "BiS - Set:280926;Good:278459;Okay:278501;Okay:278966;Okay:278301;Okay:278930;Okay:278937;Okay:279263;Okay:278976;Okay:278974",
+      "Neck": "BiS:279498;Near BiS:278475;Great:278495;Good:18404;Good:278298;Good:22403;Good:278980;Good:22150",
+      "Ring": "BiS:278921;BiS:280212;Great:278981;Good:278433;Good:278945;Good:278311;Good:278395;Good:19325;Good:278506;Good:278547;Good:275982;Good:279512",
+      "Trinket": "BiS:11815;BiS:22321;BiS:19289;Near BiS:13965;Near BiS - Type:260205;Near BiS - Hyjal:270276;Near BiS - Hyjal:270275;Great:20512;Great:12930;Great:278975;Great:278990;Great:272437;Great:280573",
+      "Main Hand": "BiS:278217;Near BiS:278678;Great:272858,272682;Great:280206;Good:278614;Good:278427;Good:278661;Okay:647;Okay:278478;Okay:278669",
+      "Ranged / Relic": "BiS:23203;BiS:272435"
+    },
+    "prebis": {
+      "Head": "BiS:12640;BiS:250599;Great - Set:226976;Great:252605;Great - Hit:13404;Great:252604;Great - Hit:284086;Great - Hit:22411;Good:12587;Good:279253;Good:22267",
+      "Shoulders": "BiS - Set:226969;Great:20184,20058;Great:271955,272106;Great - Hit:12927;Great:16729;Great - Hit:12082;Great - Hit:275737;Good:13374;Good:14503;Good:277117;Good:287022;Good:19050",
+      "Back": "BiS:272411;Near BiS:272414;Great:272415;Great:18496;Great:286994;Great:284866;Great:13340;Good:18734;Good:22337;Good:20068,20073",
+      "Chest": "BiS - Set:226973;BiS:252484;Near BiS:252483;Great - Hit:280057;Great - Hit:280084;Great:11726;Great:18530;Great:13944;Good:282027;Good:13168",
+      "Wrists": "BiS - Set:226970;Great:19578;Great:19587,19595;Great:13400;Great - Hit:280061;Good - Hit:280010;Good - Hit:12966;Good - Hit:12936;Good - Hit:13211",
+      "Hands": "BiS - Set:226975;Near BiS:271940;Near BiS:280028;Great:18367;Great - Hit:12632;Great:14615;Good:15063;Good - Hit:21278;Good - Hit:18722",
+      "Waist": "BiS - Set:226971;Near BiS:18405;Near BiS:272404;Great:20042,20177;Great:19044;Great:13959;Great:18393;Good:287032;Good - Hit:22232;Good:16723;Good - Hit:13142",
+      "Legs": "BiS:252606;Near BiS:252486;Near BiS:22753;Great:22651;Great:13498;Great:14554;Good:15065;Good - Set:15062;Okay:12963;Okay:18736",
+      "Feet": "BiS:226974;Near BiS:287033;Great - Hit:14616;Great:20049,20181;Great - Hit:13967;Good:18692;Good:260185;Good - Hit:22231",
+      "Neck": "BiS:22403;Near BiS:15411;Near BiS:19491;Great - Hit:22150;Great:14558;Great:12929;Good:18317;Good:23125;Good - Hit:12103",
+      "Ring": "BiS - Hit:19325;BiS - Hit:272406;Great:20682;Great - Hit:22339;Great:22433;Great - Hit:272408;Good - Hit:17713;Good - Hit:18500;Good (Alliance only):12548",
+      "Trinket": "BiS:22321;BiS:13965;BiS:272437;BiS:19289;BiS:11815;Great:260205;Good:13213;Okay:19120,270275;Okay:270225,270276;Optional - Engineering:10725",
+      "Main Hand": "BiS:647;BiS - Type:9418;Near BiS:12592;Great:13285;Great:12583;Great:13348;Great:13393;Great:2915;Great:19323;Great - Hit:280056;Good:1263;Good:12790;Good:12784;Good:12796;Good:250617;Optional:9449",
+      "Ranged / Relic": "BiS:23203;Great:272435"
+    } },
+  "enhancement-shaman": { "cls": "Shaman", "name": "Enhancement", "updated": "2026-12-16", "url": "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/bis-gear",
+    "bis": {
+      "Head": "BiS:278488;Good:280957", "Shoulders": "BiS:280956;Good:278431;Option:278441", "Back": "BiS:278539;Good:278412;Option:272414",
+      "Chest": "BiS:280955;Good:278314;Option:280210", "Wrists": "BiS:279494;BiS:278499;Good:278542;Option:278458", "Hands": "BiS:280952;Good:278941;Option:278496",
+      "Waist": "BiS:278308;Good:279497;Option:278616", "Legs": "BiS:280954;Good:278520;Option:279516", "Feet": "BiS:280953;Good:278444;Option:278274",
+      "Neck": "BiS:279498;Good:278495;Option:278475", "Ring": "BiS:278921;BiS:280212;Good:278981;Option:278433", "Trinket": "BiS:22321;BiS:278304;Good:19289;Option:272437",
+      "Main Hand": "BiS:278217;Good:280206;Good:278427;Good:278669;Option:279260", "Ranged / Relic": "BiS:272432;Great:23199;Great:22395;Against undead:278440"
+    },
+    "prebis": {
+      "Head": "Pre-BiS:252605;Option:227021", "Shoulders": "Pre-BiS:227019", "Back": "Pre-BiS:272411;Option:272414", "Chest": "Pre-BiS:227024", "Wrists": "Pre-BiS:227017", "Hands": "Pre-BiS:227006",
+      "Waist": "Pre-BiS:227018", "Legs": "Pre-BiS:252486", "Feet": "Pre-BiS:227023", "Neck": "Pre-BiS:22403",
+      "Ring": "Pre-BiS:19325;From Wowhead's 8 December list:272406", "Trinket": "Pre-BiS:13965;BiS, not from a raid:22321;Good:19289;Option:272437",
+      "Main Hand": "Pre-BiS:19323", "Ranged / Relic": "BiS:272432;Great:23199;Great:22395"
+    } }
+}

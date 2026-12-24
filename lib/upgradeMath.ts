@@ -142,7 +142,8 @@ export type SlotRow = {
   alts: Alt[];
   enchant: EnchantPick | null; // missing, or a better one exists
 };
-export type ListKind = "prebis" | "bis";
+import type { ListKind } from "./bisSlots";
+export type { ListKind };
 export type UpgradeView = {
   spec: string | null;
   list: ListKind;

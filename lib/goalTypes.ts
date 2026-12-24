@@ -49,7 +49,7 @@ export type Person = {
   canBe: Role[]; // every role the class can do
   gold: number;
   purse: Purse | null; // currencies held
-  // Their own Pre-BiS list, or the site's suggested set when they have none
+  // Their own list (Pre-BiS or BiS, whichever was asked for), or a guide's when they have none
   from: "list" | "set" | null;
   setName: string | null;
   worn: number;

@@ -14,7 +14,8 @@ import GoalNext from "../../GoalNext";
 import CurrencyCost from "../../CurrencyCost";
 import { priceText, type Price as Price_, type Purse } from "../../../lib/currencies";
 import type { GoalAction } from "../../../lib/goalTypes";
-import { GEAR_SLOTS, SLOT_INVENTORY, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
+import type { TrackedList } from "../../../lib/trackedLists";
+import { GEAR_SLOTS, LIST_NAME, SLOT_INVENTORY, type ListKind, sameKindSlots, type PrebisInfo, type PrebisSource, type PrebuiltItem, type PrebuiltSet } from "../../../lib/bisSlots";
 import { Chance } from "../../SourceMark";
 
 export type PreBisEntry = {
@@ -66,7 +67,11 @@ export default function PreBisCard({
   faction = null,
   characterName = null,
   purse = null,
+  guide = null,
+  kind = "prebis",
 }: {
+  guide?: TrackedList | null; // only shows this list, a guide's or a saved one
+  kind?: ListKind; // what the list being edited is
   characterId: string;
   characterName?: string | null;
   purse?: Purse | null; // currencies held
@@ -78,7 +83,7 @@ export default function PreBisCard({
   faction?: string | null;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
-  const isOwner = userId === ownerId;
+  const isOwner = !guide && userId === ownerId;
   const [own, setOwn] = useState<PreBisEntry[]>(items);
   const [setId, setSetId] = useState(suggestedSetId ?? sets[0]?.id ?? null);
   const [open, setOpen] = useState<string | null>(null);
@@ -188,8 +193,8 @@ export default function PreBisCard({
       </Script>
       <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Pre-BiS</h2>
-        <Link href={`/character/${characterId}/compare`} className="text-xs text-amber-300 hover:underline">
+        <h2 className="font-bold">{LIST_NAME[guide?.kind ?? kind]}</h2>
+        <Link href={`/character/${characterId}/compare?a=worn&b=${encodeURIComponent(guide?.key ?? "prebis")}`} className="text-xs text-amber-300 hover:underline">
           Compare with what&apos;s equipped
         </Link>
         <Link href={`/character/${characterId}/ready`} className="text-xs text-amber-300 hover:underline">Raid checklist</Link>
@@ -205,7 +210,14 @@ export default function PreBisCard({
         ) : null}
       </div>
 
-      <LoadoutBar characterId={characterId} isOwner={isOwner} onLoaded={reload} />
+      {guide && (
+        <p className="mt-2 text-xs text-gray-400">
+          {guide.suggested ? <>Suggested, since {characterName ?? "this character"} has no {LIST_NAME[guide.kind]} list saved: </> : "Saved list: "}
+          {guide.url ? <a href={guide.url} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">{guide.name}</a> : guide.name}
+          {guide.updated && `, updated ${new Date(`${guide.updated}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "long", timeZone: "UTC" })}`}. {guide.note}
+        </p>
+      )}
+      {!guide && <LoadoutBar characterId={characterId} isOwner={isOwner} onLoaded={reload} />}
       {isOwner && (
         <ShareGoals
           characterId={characterId}
@@ -245,7 +257,7 @@ export default function PreBisCard({
           <GuideLinks set={set} />
         </div>
       ) : null}
-      {!isOwner && set?.guides?.length ? (
+      {!guide && !isOwner && set?.guides?.length ? (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-400">
           {set.name} guides: <GuideLinks set={set} />
         </p>
@@ -265,7 +277,7 @@ export default function PreBisCard({
       )}
 
       {shownSlots.length === 0 && loose.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-400">No Pre-BiS chosen yet.</p>
+        <p className="mt-3 text-sm text-gray-400">Nothing chosen yet.</p>
       ) : (
         <ul className="mt-3 grid grid-cols-1 gap-1.5 @2xl:grid-cols-2">
           {shownSlots.map((slot) => {
@@ -284,7 +296,7 @@ export default function PreBisCard({
                 >
                   <span className="w-14 shrink-0 text-[11px] text-gray-500">{slot}</span>
                   {entry ? (
-                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} purse={purse} />
+                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} purse={purse} placed={!!actions[entry.item_id]?.at} />
                   ) : (
                     <span className="text-xs text-gray-600">{isOwner ? "Choose…" : "—"}</span>
                   )}
@@ -556,7 +568,9 @@ function ItemDetails({
   have,
   house,
   purse,
+  placed = false,
 }: {
+  placed?: boolean; // the row under it says where it drops
   entry: PreBisEntry;
   info: PrebisInfo | undefined;
   faction: string | null;
@@ -593,7 +607,7 @@ function ItemDetails({
               </span>
             ) : info.place ? (
               <span>From {info.place}</span>
-            ) : (
+            ) : placed ? null : (
               <span className="text-gray-600">Source unknown</span>
             )
           ) : (
@@ -675,7 +689,7 @@ function ListTotals({ entries }: { entries: PreBisEntry[] }) {
                   </span>
                   <ul className="mt-0.5 flex flex-col gap-0.5">
                     {s.bonuses.map((b) => (
-                      <li key={b.pieces} className={b.active ? "text-[#1eff00]" : "text-gray-500"}>
+                      <li key={`${b.pieces}${b.text}`} className={b.active ? "text-[#1eff00]" : "text-gray-500"}>
                         ({b.pieces}) {b.text}
                       </li>
                     ))}

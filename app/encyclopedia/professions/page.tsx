@@ -1,3 +1,4 @@
+import ListToggle from "../../ListToggle";
 import Link from "next/link";
 import { encyclopedia } from "../../../lib/encyclopedia";
 import { encPeople, RECIPE_FILTERS, recipeFits, recipeViews, wanted } from "../../../lib/encyclopediaWho";
@@ -51,7 +52,7 @@ export default async function ProfessionsPage({ searchParams }: { searchParams: 
       </form>
       {show && show !== "nobody" && !who && <p className="mb-3 text-sm text-amber-300">Pick a character to use that filter.</p>}
       {who && skill == null && <p className="mb-3 text-sm text-gray-400">{who.name} doesn&apos;t have {profession}.</p>}
-      {want && <p className="mb-3 text-sm text-gray-400">{want.suggested ? `${who!.name} has no Pre-BiS list, so this uses the site's suggested set.` : want.pieces.length ? `From ${who!.name}'s Pre-BiS list, leaving out what's already worn.` : `${who!.name} has no Pre-BiS list yet.`}</p>}
+      {want && <p className="mb-3 text-sm text-gray-400">{want.suggested ? `${who!.name} has no ${want.label} list of their own, so this uses a guide's.` : want.pieces.length ? `From ${who!.name}'s ${want.label} list, leaving out what's already worn.` : `${who!.name} has no ${want.label} list yet.`} <ListToggle server={want.label === "BiS" ? "bis" : "prebis"} refresh /></p>}
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs uppercase text-gray-400">

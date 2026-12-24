@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { asKind, LIST_COOKIE } from "../../../lib/listCookie";
 import { MAX_PLANS } from "../../../lib/raidPrep";
 import { addRaid, answerRaid, dropRaid, moveRaid, prepView, type Fail } from "../../../lib/raidPrepStore";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
@@ -31,7 +32,7 @@ async function handle(req: NextRequest, change?: (user: string, b: Record<string
       const r = await change(user, b);
       if (r !== "ok") return reply({ error: FAIL[r][0] }, FAIL[r][1]);
     }
-    return reply(await prepView(user, req.nextUrl.searchParams.get("brief") === "1"));
+    return reply(await prepView(user, req.nextUrl.searchParams.get("brief") === "1", asKind(req.cookies.get(LIST_COOKIE)?.value)));
   } catch (e) {
     console.error("raids:", e);
     return reply({ error: change ? "Couldn't save that. Try again in a minute." : "Couldn't load the raids. Try again in a minute." }, 500);

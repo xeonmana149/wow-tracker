@@ -10,6 +10,7 @@ import { advise, enchantAsItem, enchantId, kindOf, specKey, statusOf, ENCHANT_SL
 import { gearItem, type GearItem } from "../../../../lib/gearItem";
 import { goalActions } from "../../../../lib/goals";
 import { RACE_FACTION } from "../../../../lib/options";
+import { listKind, listsOf } from "../../../../lib/trackedLists";
 import { supabase } from "../../../../lib/supabase";
 import { heldText, priceText, toPurse } from "../../../../lib/currencies";
 import Compare, { type SwapCost } from "./Compare";
@@ -50,7 +51,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   for (const t of talents) if (t.slot !== 2) points[t.tree] = (points[t.tree] ?? 0) + t.rank;
   const lists: { key: string; label: string; picks: Pick[] }[] = [
     { key: "worn", label: "Wearing now", picks: worn.flatMap((g) => (g.item_id ? [{ slot: g.slot, id: g.item_id }] : [])) },
-    { key: "prebis", label: "Pre-BiS list", picks: (prebisQ.data ?? []).flatMap((r) => (r.slot ? [{ slot: r.slot as string, id: r.item_id as number }] : [])) },
+    { key: "prebis", label: "Own list", picks: (prebisQ.data ?? []).flatMap((r) => (r.slot ? [{ slot: r.slot as string, id: r.item_id as number }] : [])) },
     ...(loadoutQ.data ?? []).map((l) => ({ key: `l-${l.id}`, label: `Loadout: ${l.name}`, picks: (l.items ?? []) as Pick[] })),
     ...sets.map((s) => ({ key: `s-${s.id}`, label: `${s.name} set (${s.source})`, picks: s.slots.map((x) => ({ slot: x.slot, id: x.pick.id })) })),
   ].filter((l) => l.picks.length);
@@ -71,7 +72,9 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
 
   const first = (keys: string[], not?: string) => [...keys, ...lists.map((l) => l.key)].find((k) => k !== not && lists.some((l) => l.key === k));
   const a = first([one(sp.a), "worn", "prebis"]);
-  const b = first([one(sp.b), "prebis", `s-${suggestedSetId(sets, c.main_spec, points)}`], a);
+  // Without a choice, the list being tracked
+  const tracked = one(sp.b) ? null : (await listsOf([id], await listKind())).get(id);
+  const b = first([one(sp.b), tracked?.key ?? "", "prebis", `s-${suggestedSetId(sets, c.main_spec, points)}`], a);
   const back = <Link href={`/character/${id}`} className="text-sm text-amber-300 hover:underline">← {c.name}</Link>;
   if (!a || !b)
     return (

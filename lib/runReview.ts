@@ -5,6 +5,8 @@
 // Warcraft Logs parses are asked for afterwards by the page
 // (app/api/runs/parses), so a run opens without waiting for them.
 
+import type { ListKind } from "./bisSlots";
+import { listsOf, type TrackedList } from "./trackedLists";
 import type { Attempt, Boss, Detail, Kind, Loot, Mark, Member, Metric, PreBis, Scope, Spell, Summary, Visit } from "../app/runs/review/model";
 import { SLOT_INVENTORY } from "./bisSlots";
 import { bossEntry, bossName, bossUrl, dungeonHeaderUrl } from "./foreverDungeons";
@@ -210,14 +212,7 @@ export function lootOf(addon: Record<string, AddonSession>, group: RunPlayer[]) 
   return { rows: rows.sort((a, b) => b.q - a.q || a.t - b.t), players: merged.players };
 }
 
-type PrebisRow = {
-  character_id: string;
-  item_id: number;
-  slot: string | null;
-  items: { name: string; quality_color: string | null; icon: number | null; icon_name: string | null } | null;
-};
-
-export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: RunPlayer, tracked: Tracked[]): Promise<Detail> {
+export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: RunPlayer, tracked: Tracked[], kind: ListKind = "prebis"): Promise<Detail> {
   const ours = new Map(tracked.map((c) => [low(c.name), c]));
   const group = run.data.group.filter((p) => p.name);
   const mine = ours.get(low(player.name));
@@ -358,9 +353,10 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     .sort((a, b) => b.started_at.localeCompare(a.started_at));
   const lastHere = earlier.find((r) => r.instance === run.instance) ?? null;
   const [prebisAnswer, wornAnswer, itemAnswer, reportAnswer, gearAnswer] = await Promise.all([
-    memberIds.length
-      ? supabase.from("character_prebis").select("character_id, item_id, slot, items(name, quality_color, icon, icon_name)").in("character_id", memberIds)
-      : null,
+    listsOf(memberIds, kind).catch((e) => {
+      console.error("run lists:", e);
+      return new Map<string, TrackedList>();
+    }),
     mine ? supabase.from("equipped_gear").select("item_id").eq("character_id", mine.id) : null,
     lootIds.length ? supabase.from("items").select("id, inventory_type").in("id", lootIds) : null,
     raid ? supabase.from("instance_runs").select("wcl_report").in("id", [run.id, ...run.parts, ...run.alsoLoggedBy.map((r) => r.id)]) : null,
@@ -368,7 +364,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
       ? supabase.from("activity_log").select("label, created_at").eq("character_id", mine.id).eq("kind", "epic_gear").gt("created_at", earlier[earlier.length - 1].started_at).lt("created_at", run.started_at).order("created_at", { ascending: false }).limit(60)
       : null,
   ]);
-  const wantedRows = (prebisAnswer?.data ?? []) as unknown as PrebisRow[];
+  const wantedRows = [...prebisAnswer].flatMap(([character_id, l]) => l.items.map((i) => ({ ...i, character_id, item_id: i.id })));
   const slotOf = new Map(((itemAnswer?.data ?? []) as { id: number; inventory_type: string | null }[]).map((i) => [i.id, SLOT_OF.get(i.inventory_type ?? "") ?? null]));
   const nameOf = new Map(tracked.map((c) => [c.id, c.name]));
   const lootRows: Loot[] | null =
@@ -392,6 +388,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
     const place = low(wholePlace(run.instance)).replace(/^the /, "");
     const seen = new Set<number>();
     prebis = {
+      suggested: !!prebisAnswer.get(mine!.id)?.suggested,
       total: list.length,
       worn: list.filter((w) => worn.has(w.item_id)).length,
       dropped: (lootRows ?? []).filter((r) => r.id && list.some((w) => w.item_id === r.id)).map((r) => ({ id: r.id!, item: r.item, who: r.who })),
@@ -407,8 +404,8 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
         const placed = !from.length && low(src.place).replace(/^the /, "").startsWith(place);
         if (!at && !placed) return [];
         seen.add(w.item_id);
-        const icon = w.items?.icon_name ? wowIconUrl(w.items.icon_name) : iconUrlForFileId(w.items?.icon);
-        return [{ id: w.item_id, item: w.items?.name ?? `Item ${w.item_id}`, slot: w.slot, from: at ?? run.instance, color: w.items?.quality_color ? `#${w.items.quality_color.replace(/^#/, "")}` : null, icon }];
+        const icon = w.iconName ? wowIconUrl(w.iconName) : iconUrlForFileId(w.icon);
+        return [{ id: w.item_id, item: w.name, slot: w.slot, from: at ?? run.instance, color: w.color, icon }];
       }),
     };
   }
@@ -509,6 +506,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
           quests: session.quests.flatMap((q) => q.name ?? []),
         }
       : null,
+    list: kind,
     prebis,
     history: {
       visits: visits.slice(0, 20),

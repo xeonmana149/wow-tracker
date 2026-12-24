@@ -7,6 +7,8 @@ import { isCraft, MAX_SKILL, planPeople, professionPlan } from "../../lib/profes
 import { WHO_COOKIE } from "../../lib/whoCookie";
 import { raidSupplies } from "../../lib/raidSupplies";
 import { ago, Empty } from "../auction/ui";
+import { listKind } from "../../lib/trackedLists";
+import ListToggle from "../ListToggle";
 import Profession from "./Profession";
 import RaidPlan from "./RaidPlan";
 
@@ -48,6 +50,7 @@ async function Professions({ q }: { q: Awaited<Search> }) {
   const from = prof?.skill ?? 0;
   const asked = Math.floor(Number(one(q.to)));
   const to = Math.min(MAX_SKILL, asked > from ? asked : MAX_SKILL);
+  const kind = await listKind();
   const m = who ? await marketFor(who.faction) : null;
   return (
     <>
@@ -65,6 +68,7 @@ async function Professions({ q }: { q: Awaited<Search> }) {
         )}
         {who && prof && <input type="hidden" name="prof" value={prof.name} />}
         <button className="rounded border border-amber-600/70 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/10">Show</button>
+        {who && <ListToggle server={kind} refresh className="ml-auto" />}
       </form>
       {who && (
         <nav aria-label="Profession" className="mt-3 flex flex-wrap gap-2">
@@ -82,7 +86,7 @@ async function Professions({ q }: { q: Awaited<Search> }) {
       ) : !m ? (
         <div className="mt-4"><Empty>There are no auction prices right now. Try again in a few minutes.</Empty></div>
       ) : (
-        <><Profession p={await professionPlan(m, who, prof.name, from, to)} who={who} prof={prof.name} from={from} to={to} /><p className="mt-1 text-xs text-gray-500">Prices from {ago(m.snapT)}.</p></>
+        <><Profession p={await professionPlan(m, who, prof.name, from, to, kind)} kind={kind} who={who} prof={prof.name} from={from} to={to} /><p className="mt-1 text-xs text-gray-500">Prices from {ago(m.snapT)}.</p></>
       )}
     </>
   );

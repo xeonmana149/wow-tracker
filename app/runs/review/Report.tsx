@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Fragment, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { characterAvatarUrl, classIcon } from "../../../lib/icons";
 import { addToPreBis } from "../../../lib/itemLists";
+import { LIST_NAME } from "../../../lib/bisSlots";
+import ListToggle from "../../ListToggle";
 import { copperToParts } from "../../../lib/money";
 import { placeSlug } from "../../../lib/placeSlug";
 import { shortDate, usDate, type RunUpdate } from "../../../lib/patchNotes";
@@ -945,9 +947,12 @@ function LootTab({ d }: { d: Detail }) {
   const p = d.prebis;
   return (
     <>
+      {!p && d.focus.id ? <section className="wr-prebis"><p>No {LIST_NAME[d.list]} list for {me}.</p><ListToggle server={d.list} refresh /></section> : null}
       {p ? (
         <section className="wr-prebis">
-          <h3>{me}&apos;s Pre-BiS list</h3>
+          <h3>{me}&apos;s {LIST_NAME[d.list]} list</h3>
+          <ListToggle server={d.list} refresh />
+          {p.suggested ? <p>A guide&apos;s list for the spec, since {me} hasn&apos;t saved one.</p> : null}
           <p>
             Wearing {p.worn} of {p.total}.{" "}
             {p.dropped.length ? (
@@ -1016,7 +1021,7 @@ function LootTab({ d }: { d: Detail }) {
                       {l.from ? <small> · {l.from}</small> : null}
                     </span>
                   </div>
-                  {l.wanted.length ? <p className="wr-wanted">★ On {l.wanted.join(" and ")}&apos;s Pre-BiS list</p> : null}
+                  {l.wanted.length ? <p className="wr-wanted">★ On {l.wanted.join(" and ")}&apos;s {LIST_NAME[d.list]} list</p> : null}
                   {l.roll && (l.roll.rows.length || l.roll.unnamed.length) ? (
                     <ul className="wr-rolls" aria-label={`Rolls on ${l.item}`}>
                       {l.roll.rows.map((r) => (

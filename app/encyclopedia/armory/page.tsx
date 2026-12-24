@@ -1,3 +1,4 @@
+import ListToggle from "../../ListToggle";
 import { encyclopedia } from "../../../lib/encyclopedia";
 import { encPeople, SET_FILTERS, setView, wanted } from "../../../lib/encyclopediaWho";
 import { EncHeader, Note, Section, SOURCES_NOTE } from "../ui";
@@ -55,7 +56,7 @@ export default async function ArmoryPage({ searchParams }: { searchParams: Promi
         <button className="rounded bg-amber-700 px-3 py-1 text-sm text-white">Filter</button>
       </form>
       {show && !who && <p className="mb-3 text-sm text-amber-300">Pick a character to use that filter.</p>}
-      {who && show === "needed" && <p className="mb-3 text-sm text-gray-400">{want!.suggested ? `${who.name} has no Pre-BiS list, so this uses the site's suggested set.` : want!.pieces.length ? `From ${who.name}'s Pre-BiS list.` : `${who.name} has no Pre-BiS list yet.`}</p>}
+      {who && show === "needed" && <p className="mb-3 text-sm text-gray-400">{want!.suggested ? `${who.name} has no ${want!.label} list of their own, so this uses a guide's.` : want!.pieces.length ? `From ${who.name}'s ${want!.label} list.` : `${who.name} has no ${want!.label} list yet.`} <ListToggle server={want!.label === "BiS" ? "bis" : "prebis"} refresh /></p>}
       {list.length === 0 && <p className="text-sm text-gray-400">No sets match that.</p>}
       <div className="flex flex-col gap-3">
         {[...groups].map(([g, sections]) => (

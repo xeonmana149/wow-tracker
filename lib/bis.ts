@@ -1,7 +1,8 @@
 import cwf from "./bisLists.json";
 import wowhead from "./data/wowhead-bis.json";
 import wcl from "./data/wcl-bis.json";
-import type { PrebuiltItem, PrebuiltSet } from "./bisSlots";
+import guides from "./data/guide-lists.json";
+import type { ListKind, PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
 import { wowheadGuides } from "./wowheadGuides";
 export type { PrebuiltItem, PrebuiltSet, PrebuiltSlot } from "./bisSlots";
 
@@ -55,7 +56,8 @@ function cwfSets(): { cls: string; set: PrebuiltSet }[] {
 // Wowhead's Forever BiS guides' gear-planner sets (scripts/import-wowhead-bis.mjs)
 type WhData = { source: string; sets: Record<string, { cls: string; name: string; url: string; slots: { slot: string; pick: PrebuiltItem; alts: PrebuiltItem[] }[] }> };
 function wowheadSets(): { cls: string; set: PrebuiltSet }[] {
-  return Object.entries((wowhead as WhData).sets).map(([key, s]) => ({
+  // The two with a newer list below that covers the same thing
+  return Object.entries((wowhead as WhData).sets).filter(([key]) => key !== "fury-warrior-1" && key !== "enhancement-shaman-1").map(([key, s]) => ({
     cls: s.cls,
     set: { id: `wh:${key}`, name: s.name, source: "Wowhead", url: s.url, slots: s.slots },
   }));
@@ -79,7 +81,27 @@ function wclSets(): { cls: string; set: PrebuiltSet }[] {
   }));
 }
 
-const SOURCES = [cwfSets, wowheadSets, wclSets];
+// Wowhead's current Pre-BiS and BiS lists for the specs played here
+// (scripts/import-guide-lists.mjs)
+type GuideData = Record<string, { cls: string; name: string; url: string; updated: string; derived: boolean; prebis: PrebuiltSlot[]; bis: PrebuiltSlot[] }>;
+function guideSets(): { cls: string; set: PrebuiltSet }[] {
+  return Object.entries(guides as GuideData).flatMap(([key, g]) =>
+    (["prebis", "bis"] as const).map((kind) => ({
+      cls: g.cls,
+      set: {
+        id: `gl:${key}:${kind}`,
+        name: `${g.name} (${kind === "bis" ? "BiS" : "Pre-BiS"})`,
+        source: "Wowhead",
+        url: g.url,
+        slots: g[kind],
+        updated: g.updated,
+        ...(kind === "prebis" && g.derived ? { note: "Wowhead ranks everything together for this spec, so this is its best item for each slot that isn't from a raid." } : {}),
+      },
+    }))
+  );
+}
+
+const SOURCES = [cwfSets, guideSets, wowheadSets, wclSets];
 let all: { cls: string; set: PrebuiltSet }[] | null = null;
 
 export function prebuiltSetsForClass(cls: string | null | undefined): PrebuiltSet[] {
@@ -95,4 +117,30 @@ export function suggestedSetId(sets: PrebuiltSet[], mainSpec: string | null | un
   const byName = (name: string | null | undefined) => (name ? sets.find((s) => s.name.toLowerCase() === name.toLowerCase().trim()) : undefined);
   const top = Object.entries(talentPoints).sort((a, b) => b[1] - a[1])[0];
   return (byName(mainSpec) ?? (top && top[1] > 0 ? byName(top[0]) : undefined) ?? sets[0]).id;
+}
+
+// The guide list for someone with no list of their own of that kind.
+// Pre-BiS: Wowhead's for the spec, else the suggested set. BiS: Wowhead's,
+// else what the top raiders of the spec wear.
+export function guideList(cls: string | null | undefined, mainSpec: string | null | undefined, talentPoints: Record<string, number>, kind: ListKind): PrebuiltSet | null {
+  const sets = prebuiltSetsForClass(cls);
+  const base = sets.find((s) => s.id === suggestedSetId(sets, mainSpec, talentPoints));
+  if (!base) return null;
+  return sets.find((s) => s.id.startsWith("gl:") && s.id.endsWith(`:${kind}`) && s.name.startsWith(`${base.name} (`))
+    ?? (kind === "prebis" ? base : (sets.find((s) => s.id.startsWith("wcl:") && s.name.startsWith(`${base.name} (`)) ?? null));
+}
+
+type Entry = { slot: string; id: number };
+export type SavedList = { name: string; kind: ListKind; items: Entry[]; active: boolean }; // newest first
+export type ChosenList = { name: string; items: Entry[]; suggested: boolean; set: PrebuiltSet | null };
+
+// The list a character is tracked against: the one in use (character_prebis)
+// if it's this kind, else one they saved of this kind, else a guide's.
+// A saved loadout marked in use says which kind the one in use is.
+export const kindInUse = (saved: SavedList[]): ListKind => saved.find((l) => l.active)?.kind ?? "prebis";
+export function chooseList(kind: ListKind, inUse: Entry[], saved: SavedList[], guide: PrebuiltSet | null): ChosenList | null {
+  if (inUse.length && kindInUse(saved) === kind) return { name: saved.find((l) => l.active)?.name ?? "Your list", items: inUse, suggested: false, set: null };
+  const other = saved.find((l) => l.kind === kind && !l.active && l.items.length);
+  if (other) return { name: other.name, items: other.items, suggested: false, set: null };
+  return guide ? { name: `${guide.name} · ${guide.source}`, items: guide.slots.map((s) => ({ slot: s.slot, id: s.pick.id })), suggested: true, set: guide } : null;
 }

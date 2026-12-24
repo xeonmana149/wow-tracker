@@ -1,6 +1,8 @@
 // Server-only. Prices a profession plan for one character (lib/skillPlan.ts
 // has the rules): what to make, what it costs and what it opens up.
 
+import type { ListKind } from "./bisSlots";
+import { listsOf } from "./trackedLists";
 import rangeData from "./data/skill-ranges.json";
 import { AH_CUT, costToBuy, itemBasics, PROFESSIONS, rowFor, searchRecipes, type Market, type Recipe } from "./marketView";
 import { plan, type Known, type Option, type Range, type Step } from "./skillPlan";
@@ -80,10 +82,10 @@ const vendorOf = (m: Market, r: Recipe) => {
   return b?.vendorSure ? b.vendor * madeOf(r, 1) : 0;
 };
 
-export async function professionPlan(m: Market, who: PlanPerson, prof: string, from: number, to: number): Promise<ProfessionPlan> {
+export async function professionPlan(m: Market, who: PlanPerson, prof: string, from: number, to: number, kind: ListKind = "prebis"): Promise<ProfessionPlan> {
   const [knownRow, wanted] = await Promise.all([
     supabase.from("character_professions").select("recipes").eq("character_id", who.id).eq("profession", prof).limit(1),
-    supabase.from("character_prebis").select("item_id").eq("character_id", who.id),
+    listsOf([who.id], kind),
   ]);
   if (knownRow.error) throw new Error(knownRow.error.message);
   const known = new Set(((knownRow.data?.[0]?.recipes ?? []) as (string | { name?: string })[]).map((r) => (typeof r === "string" ? r : (r?.name ?? "")).toLowerCase()));
@@ -153,7 +155,7 @@ export async function professionPlan(m: Market, who: PlanPerson, prof: string, f
     resale.set(r.item, { item: itemBasics(m, r.item), made, each, perDay: row.perDay });
   }
 
-  const wants = new Set((wanted.data ?? []).map((w) => w.item_id as number));
+  const wants = new Set((wanted.get(who.id)?.items ?? []).map((w) => w.id));
   const goals = all
     .filter((r) => r.item && wants.has(r.item))
     .map((r) => ({ name: r.name, id: r.item!, needs: rangeOf(r)?.[0] ?? 0, known: known.has(r.name.toLowerCase()), from: rangeOf(r)?.[4] ?? 0 }));

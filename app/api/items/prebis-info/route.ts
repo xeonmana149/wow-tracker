@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { foreverLevels } from "../../../../lib/foreverGear";
 import { itemSourcesForever } from "../../../../lib/itemSources";
 import { houseName, marketHouses, readSite } from "../../../../lib/marketCollector";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
@@ -32,6 +33,9 @@ export async function GET(req: NextRequest) {
   for (let i = 0; i < ids.length; i += 12)
     await Promise.all(ids.slice(i, i + 12).map(async (id) => sources.set(id, await itemSourcesForever(id))));
 
+  // Items the table doesn't have yet: their level is on Wowhead's tooltip
+  const levels = await foreverLevels(ids.filter((id) => !row.has(id)));
+
   const items: Record<number, unknown> = {};
   for (const id of ids) {
     const r = row.get(id);
@@ -40,7 +44,7 @@ export async function GET(req: NextRequest) {
     const [, , avgSold, min, listed] = s?.r ?? [0, -1, 0, 0, 0];
     items[id] = {
       quality: r?.quality_color ? `#${r.quality_color}` : null,
-      ilvl: r?.level ?? null,
+      ilvl: r?.level ?? levels.get(id) ?? null,
       req: r?.required_level ?? null,
       binding: r?.binding ?? null,
       sources: src.sources,

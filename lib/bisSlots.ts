@@ -14,7 +14,12 @@ export type PrebuiltSet = {
   slots: PrebuiltSlot[];
   // Other guides for the same spec (Wowhead's BiS guide)
   guides?: { label: string; url: string }[];
+  updated?: string; // when the guide was last changed
+  note?: string; // how the list was made, when it isn't the guide's own
 };
+
+export type ListKind = "prebis" | "bis";
+export const LIST_NAME: Record<ListKind, string> = { prebis: "Pre-BiS", bis: "BiS" };
 
 // The gear card's slots (equipped_gear.slot and character_prebis.slot), in
 // the order the Pre-BiS card lists them

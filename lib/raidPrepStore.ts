@@ -3,6 +3,7 @@
 // accounts in the Group Planner.
 
 import "server-only";
+import type { ListKind } from "./bisSlots";
 import { randomUUID } from "node:crypto";
 import { cleanAttune, onyxia, ONYXIA } from "./attunements";
 import { logPlaces } from "./collectionLog";
@@ -22,9 +23,9 @@ const inGroup = (r: ReviewRun, name: string) => r.data.group.some((g) => g.name?
 export type Fail = "not-allowed" | "no-place" | "bad-time" | "too-many" | "gone" | "bad";
 
 // Every level 60 account and its characters
-async function accounts() {
+async function accounts(kind: ListKind = "prebis") {
   const by = new Map<string, { name: string; people: Person[] }>();
-  for (const p of (await plannerData()).people) {
+  for (const p of (await plannerData(kind)).people) {
     if (!p.userId) continue;
     const a = by.get(p.userId) ?? { name: p.owner, people: [] };
     a.people.push(p);
@@ -36,8 +37,8 @@ async function accounts() {
 const raids = () => logPlaces().filter((p) => p.raid).map((p) => p.name);
 
 // `brief` leaves out the gear and run checks, for the dashboard line
-export async function prepView(user: string, brief = false): Promise<PrepView> {
-  const who = await accounts();
+export async function prepView(user: string, brief = false, kind: ListKind = "prebis"): Promise<PrepView> {
+  const who = await accounts(kind);
   const mine = who.get(user);
   if (!mine) return { me: user, canPlan: false, characters: [], places: [], plans: [] };
   const ids = [...who.keys()];

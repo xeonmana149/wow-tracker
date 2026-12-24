@@ -3,9 +3,10 @@
 // group already knows it. Everything is from the characters' last syncs.
 
 import "server-only";
+import { LIST_NAME } from "./bisSlots";
+import { listKind, listsOf } from "./trackedLists";
 import type { Faction, GearSet, Quest, Recipe } from "./encyclopedia";
 import { encyclopedia } from "./encyclopedia";
-import { plannerData } from "./goals";
 import { crafters, type Crafter } from "./marketView";
 import { supabase } from "./supabase";
 
@@ -15,7 +16,6 @@ export type EncPerson = {
   skills: Map<string, number>;
   reps: Map<string, { standing: number; value: number; max: number }>;
   worn: Piece[];
-  list: Piece[]; // their own Pre-BiS list
 };
 
 type Row = {
@@ -24,7 +24,6 @@ type Row = {
   character_professions: { profession: string; skill: number }[] | null;
   character_reputations: { name: string; standing: number; value: number; max: number }[] | null;
   equipped_gear: { item_id: number | null; item_name: string | null }[] | null;
-  character_prebis: { item_id: number; items: { name: string } | { name: string }[] | null }[] | null;
 };
 
 const low = (s: string) => s.toLowerCase();
@@ -34,7 +33,7 @@ let kept: { at: number; data: Promise<EncPerson[]> } | null = null;
 async function read(): Promise<EncPerson[]> {
   const { data, error } = await supabase
     .from("characters")
-    .select("id, name, user_id, class, level, faction, profiles!user_id(display_name), character_professions(profession, skill), character_reputations(name, standing, value, max), equipped_gear(item_id, item_name), character_prebis(item_id, items(name))")
+    .select("id, name, user_id, class, level, faction, profiles!user_id(display_name), character_professions(profession, skill), character_reputations(name, standing, value, max), equipped_gear(item_id, item_name)")
     .eq("hidden", false)
     .order("level", { ascending: false })
     .order("name");
@@ -44,7 +43,6 @@ async function read(): Promise<EncPerson[]> {
     skills: new Map((c.character_professions ?? []).filter((p) => p.skill > 0).map((p) => [p.profession, p.skill])),
     reps: new Map((c.character_reputations ?? []).map((r) => [low(r.name), r])),
     worn: (c.equipped_gear ?? []).flatMap((g) => (g.item_id ? [{ id: g.item_id, name: g.item_name ?? "" }] : [])),
-    list: (c.character_prebis ?? []).map((p) => ({ id: p.item_id, name: (Array.isArray(p.items) ? p.items[0] : p.items)?.name ?? "" })),
   }));
 }
 
@@ -64,10 +62,10 @@ export function encPeople(): Promise<EncPerson[]> {
 }
 
 // What they're after: their own list, or the site's suggested set
-export async function wanted(p: EncPerson): Promise<{ pieces: Piece[]; suggested: boolean }> {
-  if (p.list.length) return { pieces: p.list, suggested: false };
-  const goals = (await plannerData().catch(() => null))?.people.find((x) => x.id === p.id)?.goals ?? [];
-  return { pieces: goals.map((g) => ({ id: g.itemId, name: g.name })), suggested: goals.length > 0 };
+export async function wanted(p: EncPerson): Promise<{ pieces: Piece[]; suggested: boolean; label: string }> {
+  const kind = await listKind();
+  const list = (await listsOf([p.id], kind).catch(() => null))?.get(p.id);
+  return { pieces: (list?.items ?? []).map((i) => ({ id: i.id, name: i.name })), suggested: !!list?.suggested, label: LIST_NAME[kind] };
 }
 
 // Forever remade some Classic pieces under new ids with the same name, and

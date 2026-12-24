@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { enchantScore, type EnchantOption, type EnchantRow, type EnchantView } from "../../../lib/enchantTypes";
 import type { ListEntry } from "../../../lib/shoppingLists";
 import { ItemIcon, Money } from "../../auction/ui";
+import { LIST_NAME } from "../../../lib/bisSlots";
+import { useListKind } from "../../ListToggle";
 import AddList from "../../plans/AddList";
 
 const BADGE = {
@@ -19,18 +21,19 @@ const entry = (o: EnchantOption): ListEntry | null => (o.by === "enchanter" ? (o
 // The enchants on what a character wears against the best for the spec
 // (/api/enchants, lib/enchants.ts)
 export default function EnchantsCard({ characterId, characterName }: { characterId: string; characterName: string }) {
+  const list = useListKind();
   const [spec, setSpec] = useState<string | null>(null);
   const [view, setView] = useState<EnchantView | null>(null);
   const [failed, setFailed] = useState(false);
   const [skip, setSkip] = useState(true); // leave out items about to be replaced
   useEffect(() => {
     let live = true;
-    fetch(`/api/enchants?${new URLSearchParams({ character: characterId, ...(spec ? { spec } : {}) })}`)
+    fetch(`/api/enchants?${new URLSearchParams({ character: characterId, list, ...(spec ? { spec } : {}) })}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((v: EnchantView) => { if (live) { setView(v); setFailed(false); } })
       .catch(() => live && setFailed(true));
     return () => { live = false; };
-  }, [characterId, spec]);
+  }, [characterId, spec, list]);
 
   if (!view) return <section id="enchants" className="rounded bg-neutral-800 p-4"><h2 className="font-bold">Enchants</h2><p className="mt-2 text-sm text-gray-400">{failed ? "Couldn't load enchants right now." : "Checking enchants..."}</p></section>;
   if (!view.rows.length) return null;
@@ -78,7 +81,7 @@ export default function EnchantsCard({ characterId, characterName }: { character
           {leaving > 0 && (
             <label className="mt-2 flex items-center gap-2 text-gray-300">
               <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} className="h-4 w-4 accent-amber-500" />
-              Leave out {leaving} {leaving === 1 ? "item" : "items"} the Pre-BiS list will replace
+              Leave out {leaving} {leaving === 1 ? "item" : "items"} the {LIST_NAME[list]} list will replace
             </label>
           )}
           <div className="mt-2"><AddList key={`${skip}${view.spec}`} name={`${characterName} enchants`.slice(0, 40)} items={merged} label="Make a shopping list" /></div>

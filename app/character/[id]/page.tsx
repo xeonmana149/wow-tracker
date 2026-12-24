@@ -18,7 +18,9 @@ import { deriveStats, type GearRow, type TalentRow } from "../../../lib/derivedS
 import ProgressBars from "../../ProgressBars";
 import NextList from "../../NextList";
 import ImportPanel from "./ImportPanel";
-import { prebuiltSetsForClass, suggestedSetId } from "../../../lib/bis";
+import { listsOf } from "../../../lib/trackedLists";
+import GearLists from "./GearLists";
+import { guideList, prebuiltSetsForClass } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
 import WishlistCard from "./WishlistCard";
 import { gearScores } from "../../../lib/gearScores";
@@ -102,6 +104,8 @@ export default async function CharacterPage({
     armory,
     armoryReps,
     armoryPvp,
+    prebisList,
+    bisList,
   ] = await Promise.all([
     supabase.from("character_professions").select("id, profession, skill, recipes").eq("character_id", id),
     supabase
@@ -131,6 +135,8 @@ export default async function CharacterPage({
     getArmoryCharacter(character.name, character.ruleset),
     getArmoryReputations(character.name, character.ruleset),
     getArmoryPvp(character.name, character.ruleset),
+    listsOf([id], "prebis").then((l) => l.get(id) ?? null, () => null),
+    listsOf([id], "bis").then((l) => l.get(id) ?? null, () => null),
   ]);
   const legacySpent = (legacyRows ?? []).reduce((n, r) => n + r.rank, 0);
 
@@ -420,21 +426,32 @@ export default async function CharacterPage({
           />
       </div>
           ) },
-          { key: "goals", label: "Pre-BiS & wishlist", content: (
+          { key: "goals", label: "Pre-BiS, BiS & wishlist", content: (
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
           {character.level >= 60 && <NextUpgrades characterId={character.id} characterName={character.name} ownerId={character.user_id} />}
+          <GearLists
+            characterId={character.id}
+            characterName={character.name}
+            ownerId={character.user_id}
+            faction={character.faction ?? faction ?? null}
+            purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
+            worn={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id, name: g.item_name, color: g.item_quality ? `#${g.item_quality.replace("#", "")}` : null }))}
+            lists={{ prebis: prebisList, bis: bisList }}
+          >
           <PreBisCard
+            kind={bisList?.editable ? "bis" : "prebis"}
             characterId={character.id}
             ownerId={character.user_id}
             items={prebis}
             sets={prebuiltSetsForClass(character.class)}
             characterName={character.name}
-            suggestedSetId={suggestedSetId(prebuiltSetsForClass(character.class), character.main_spec, perSlot[1])}
+            suggestedSetId={guideList(character.class, character.main_spec, perSlot[1], bisList?.editable ? "bis" : "prebis")?.id ?? null}
             equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
             faction={character.faction ?? faction ?? null}
             purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
           />
+          </GearLists>
           {character.level >= 60 && <EnchantsCard characterId={character.id} characterName={character.name} />}
           </div>
           <div className="min-w-0 space-y-4">

@@ -1,0 +1,132 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { GEAR_SLOTS, LIST_NAME, sameKindSlots, type ListKind } from "../../../lib/bisSlots";
+import type { Purse } from "../../../lib/currencies";
+import { supabase } from "../../../lib/supabase";
+import type { TrackedItem, TrackedList } from "../../../lib/trackedLists";
+import { itemHref } from "../../auction/ui";
+import ListToggle, { setListKind, useListKind } from "../../ListToggle";
+import PreBisCard, { type PreBisEntry } from "./PreBisCard";
+
+export type WornItem = { slot: string; item_id: number | null; name: string | null; color: string | null };
+type Lists = Record<ListKind, TrackedList | null>;
+
+const entry = (i: TrackedItem): PreBisEntry => ({
+  id: `${i.slot}${i.id}`, item_id: i.id, slot: i.slot || null,
+  item: { name: i.name, quality_color: i.color?.replace("#", "") ?? null, icon: i.icon, icon_name: i.iconName },
+});
+
+// A character's Pre-BiS and BiS lists: one at a time, or both next to what
+// they're wearing. `children` is the card the owner edits, which holds one
+// list at a time; without a list of their own a guide's shows instead.
+export default function GearLists({ characterId, characterName, ownerId, faction, purse, worn, lists, children }: {
+  characterId: string; characterName: string; ownerId: string; faction: string | null; purse: Purse | null;
+  worn: WornItem[]; lists: Lists; children: React.ReactNode;
+}) {
+  const kind = useListKind();
+  const router = useRouter();
+  const [both, setBoth] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [mine, setMine] = useState(false);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setMine(data.session?.user.id === ownerId));
+  }, [ownerId]);
+
+  const list = lists[kind];
+  const own = list?.editable ?? false;
+  const other = kind === "bis" ? lists.prebis : lists.bis;
+  return (
+    <section id="lists" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 rounded bg-neutral-800 p-3">
+        <h2 className="mr-auto font-bold">Gear lists</h2>
+        <ListToggle />
+        <button
+          type="button"
+          aria-pressed={both}
+          className={`tab-btn ${both ? "tab-btn-active" : ""}`}
+          onClick={() => {
+            setBoth(!both);
+            // Picks may have changed on the card since the page was drawn
+            if (!both) router.refresh();
+          }}
+        >
+          Side by side
+        </button>
+      </div>
+      {both ? (
+        <SideBySide characterId={characterId} name={characterName} worn={worn} lists={lists} open={(k) => { setListKind(k); setBoth(false); }} />
+      ) : own ? null : list ? (
+        <>
+          <PreBisCard key={list.key} guide={list} characterId={characterId} ownerId={ownerId} characterName={characterName} items={list.items.map(entry)} equipped={worn} faction={faction} purse={purse} />
+          {mine && (
+            <p className="text-sm text-gray-400">
+              <button type="button" aria-expanded={editing} onClick={() => setEditing(!editing)} className="text-amber-300 hover:underline">{editing ? "Hide my own list" : "Edit my own list"}</button>
+              {other?.editable && <> · To keep a {LIST_NAME[kind]} list of your own as well, save it as a {LIST_NAME[kind]} loadout there.</>}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="rounded bg-neutral-800 p-4 text-sm text-gray-400">There&apos;s no {LIST_NAME[kind]} list for {characterName} yet, and no guide to suggest one.</p>
+      )}
+      {/* Stays on the page while hidden, so edits aren't lost by looking at the other list */}
+      <div hidden={both || !(own || (mine && (editing || !list)))}>{children}</div>
+    </section>
+  );
+}
+
+function SideBySide({ characterId, name, worn, lists, open }: { characterId: string; name: string; worn: WornItem[]; lists: Lists; open: (k: ListKind) => void }) {
+  const kinds = (["prebis", "bis"] as const).filter((k) => lists[k]);
+  const on = (id: number) => worn.some((g) => g.item_id === id);
+  const at = (l: TrackedList | null, slot: string) => l?.items.find((i) => i.slot === slot);
+  const rows = GEAR_SLOTS.map((slot) => ({ slot, worn: worn.find((g) => g.slot === slot && g.item_id), prebis: at(lists.prebis, slot), bis: at(lists.bis, slot) })).filter((r) => r.worn || r.prebis || r.bis);
+  // A ring or trinket can sit in either of its two slots
+  const inBoth = (i: TrackedItem | undefined, k: ListKind) => !!i && !!lists[k]?.items.some((x) => x.id === i.id && sameKindSlots(i.slot).includes(x.slot));
+  const stats = (a: string, b: string) => `/character/${characterId}/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`;
+  const cell = (i: TrackedItem | undefined, k: ListKind) =>
+    !i ? <span className="text-gray-500">Nothing</span> : (
+      <>
+        <Link href={itemHref(i.id)} className="font-semibold hover:underline" style={{ color: i.color ?? undefined }}>{i.name}</Link>
+        {on(i.id) ? <span className="block text-xs text-emerald-300">Equipped</span> : k === "bis" && inBoth(i, "prebis") ? <span className="block text-xs text-gray-400">Same as Pre-BiS</span> : null}
+      </>
+    );
+  return (
+    <div className="@container rounded bg-neutral-800 p-4">
+      <ul className="space-y-1 text-sm text-gray-300">
+        {kinds.map((k) => {
+          const l = lists[k]!;
+          return (
+            <li key={k}>
+              <button type="button" onClick={() => open(k)} className="font-bold text-amber-200 hover:underline">{LIST_NAME[k]}</button>: {l.items.filter((i) => on(i.id)).length} of {l.items.length} equipped
+              <span className="text-gray-400"> · {l.name}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {kinds.length === 2 && <Link href={stats(lists.prebis!.key, lists.bis!.key)} className="text-amber-300 hover:underline">Compare their stats</Link>}
+        {kinds.map((k) => <Link key={k} href={stats("worn", lists[k]!.key)} className="text-amber-300 hover:underline">{name} now against {LIST_NAME[k]}</Link>)}
+      </p>
+      <table className="mt-3 w-full text-sm">
+        <thead className="hidden text-left text-xs uppercase text-gray-400 @xl:table-header-group">
+          <tr><th className="p-2">Slot</th><th className="p-2">Wearing</th><th className="p-2">Pre-BiS</th><th className="p-2">BiS</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.slot} className="block border-t border-neutral-700 py-2 @xl:table-row @xl:py-0">
+              <th scope="row" className="block text-left text-xs font-bold uppercase tracking-wide text-gray-400 @xl:table-cell @xl:w-28 @xl:p-2">{r.slot}</th>
+              {([["Wearing", r.worn ? <span key="w" style={{ color: r.worn.color ?? undefined }}>{r.worn.name}</span> : <span key="w" className="text-gray-500">Nothing</span>], ["Pre-BiS", cell(r.prebis, "prebis")], ["BiS", cell(r.bis, "bis")]] as const).map(([label, x]) => (
+                <td key={label} className="grid grid-cols-[5rem_minmax(0,1fr)] py-0.5 align-top @xl:table-cell @xl:p-2">
+                  <span className="text-xs text-gray-400 @xl:hidden">{label}</span>
+                  <span className="min-w-0 break-words">{x}</span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

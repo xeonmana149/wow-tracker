@@ -7,6 +7,7 @@ import { ROLE_LABEL, type Role } from "../../lib/runRole";
 import { RUN_CLASS_COLORS } from "../../lib/runs";
 import { Panel } from "../auction/ui";
 import { GearScoreText } from "../Look";
+import ListToggle, { useListKind } from "../ListToggle";
 import { callRaids, when, type Reply } from "./api";
 
 const FIELD = "mt-1 block rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-gray-100";
@@ -26,6 +27,7 @@ const unix = (s: string) => Math.floor(new Date(s).getTime() / 1000);
 type Send = (method: "POST" | "PATCH" | "DELETE", body: unknown) => Promise<boolean>;
 
 export default function RaidPrep() {
+  const kind = useListKind();
   const [view, setView] = useState<{ data: PrepView; at: number } | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState("");
@@ -49,7 +51,7 @@ export default function RaidPrep() {
       alive = false;
       document.removeEventListener("visibilitychange", load);
     };
-  }, [take]);
+  }, [take, kind]);
 
   const send: Send = async (method, body) => {
     setBusy(true);
@@ -68,6 +70,7 @@ export default function RaidPrep() {
   return (
     <div className="mt-4 space-y-4">
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-400">Loot from everyone&apos;s <ListToggle /> list</div>
       <NewRaid places={data.places} busy={busy} send={send} />
       {next.length === 0 && <p className="text-gray-400">No raids planned yet.</p>}
       {next.map((p) => <Raid key={p.id} p={p} me={data.me} characters={data.characters} started={p.at < at} busy={busy} send={send} />)}
@@ -246,7 +249,7 @@ function Row({ a, moved }: { a: Going; moved: boolean }) {
           <li>
             {c.loot.length ? <>{c.lootFrom === "set" ? "Suggested loot" : "After"}: {c.loot.map((l, i) => (
               <span key={`${l.id}-${i}`}>{i > 0 && ", "}<Link href={`/auction/item/${l.id}`} className="hover:underline" style={{ color: l.color ?? undefined }}>{l.name}</Link>{l.boss && <span className="text-gray-500"> ({l.boss})</span>}</span>
-            ))}</> : c.lootFrom === "list" ? "Nothing on their Pre-BiS list drops here" : "Nothing in their suggested set drops here"}
+            ))}</> : c.lootFrom === "list" ? "Nothing on their list drops here" : "Nothing on the guide's list drops here"}
           </li>
           <li className="text-gray-500">{c.last ? `Last logged here ${when(c.last.t)}, ${c.last.kills} ${c.last.kills === 1 ? "boss" : "bosses"} killed` : "No logged run here yet"}</li>
         </ul>

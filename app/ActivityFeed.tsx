@@ -106,6 +106,7 @@ function loadLegacyIcons() {
 const FEED_LIMIT = 30;
 // Rows kept before battleground deaths/kills are grouped into one each
 // (lib/condenseBattlegrounds), so grouping still leaves FEED_LIMIT to show.
+const CHECK_MS = 60_000;
 const RAW_LIMIT = FEED_LIMIT * 5;
 
 // Reads activity_log (2026-11-09, "hook all that new activity stuff into
@@ -230,60 +231,72 @@ export default function ActivityFeed({
 
     let hidden = new Set<string>();
     let hiddenCharacters: string[] = [];
-    async function loadInitial() {
-      [hidden, hiddenCharacters] = await Promise.all([hiddenAccounts(), hiddenCharacterIds(supabase).catch(() => [])]);
+    // The newest rows this viewer may see
+    function newest(columns: string) {
       let query = supabase
         .from("activity_log")
-        .select(SELECT_COLUMNS)
+        .select(columns)
         .not("kind", "in", HIDDEN_KINDS)
         .order("created_at", { ascending: false })
         .limit(RAW_LIMIT);
       if (hidden.size > 0) query = query.not("user_id", "in", `(${[...hidden].join(",")})`);
       if (hiddenCharacters.length > 0) query = query.or(notHidden(hiddenCharacters));
-      const { data } = await query;
+      return query;
+    }
+    // Ids already shown (or passed over); null until the first load worked
+    let seen: Set<string> | null = null;
+    async function loadInitial() {
+      [hidden, hiddenCharacters] = await Promise.all([hiddenAccounts(), hiddenCharacterIds(supabase).catch(() => [])]);
+      const { data, error } = await newest(SELECT_COLUMNS);
       if (!cancelled) {
-        setEvents((data ?? []) as unknown as Event[]);
+        const rows = (data ?? []) as unknown as Event[];
+        if (!error) seen = new Set(rows.map((r) => r.id));
+        setEvents(rows);
         setLoading(false);
       }
     }
 
-    loadInitial();
+    let checking = true;
+    loadInitial().catch(() => {}).finally(() => { checking = false; });
 
-    // Live updates: whenever anyone's sync or edit inserts a new row,
-    // pull that one row (with its joined character class) and slide it
-    // onto the top of the list, trimming the oldest one off the end so
-    // the feed stays capped at FEED_LIMIT without a page refresh.
-    const channel = supabase
-      .channel("activity_log_feed")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "activity_log" },
-        async (payload) => {
-          const row = payload.new as { id: string; kind: string; user_id: string; character_id: string | null };
-          if (row.kind === "profile_updated" || hidden.has(row.user_id) || (row.character_id && hiddenCharacters.includes(row.character_id))) return;
-          const newId = row.id;
-          const { data } = await supabase
-            .from("activity_log")
-            .select(SELECT_COLUMNS)
-            .eq("id", newId)
-            .single();
-          if (data && !cancelled) {
-            // Keep newest-first even when a row arrives with an earlier
-            // real time (e.g. a kill from before the sync), and never twice
-            setEvents((prev) =>
-              [data as unknown as Event, ...prev.filter((p) => p.id !== newId)]
-                .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                .slice(0, RAW_LIMIT)
-            );
-            onNewEventRef.current?.();
-          }
-        }
-      )
-      .subscribe();
+    // New rows: a light look at the newest ids once a minute, only while the
+    // page is being looked at, then just the rows that are new. This was a
+    // Supabase Realtime subscription until 2026-12-24: one open page made
+    // Supabase poll the database many times a second, 81% of all its time.
+    let checkedAt = Date.now();
+    async function check() {
+      if (cancelled || checking || document.hidden || Date.now() - checkedAt < CHECK_MS - 1000) return;
+      checking = true;
+      checkedAt = Date.now();
+      try {
+        if (!seen) return await loadInitial();
+        const { data: ids } = await newest("id");
+        const known = seen;
+        const fresh = ((ids ?? []) as unknown as { id: string }[]).map((r) => r.id).filter((id) => !known.has(id));
+        if (!fresh.length || cancelled) return;
+        const { data } = await supabase.from("activity_log").select(SELECT_COLUMNS).in("id", fresh);
+        if (!data || cancelled) return;
+        const rows = data as unknown as Event[];
+        rows.forEach((r) => known.add(r.id));
+        // Newest first even when a row arrives with an earlier real time
+        // (e.g. a kill from before the sync), and never twice
+        setEvents((prev) =>
+          [...rows, ...prev.filter((p) => !rows.some((r) => r.id === p.id))]
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            .slice(0, RAW_LIMIT)
+        );
+        rows.forEach(() => onNewEventRef.current?.());
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = setInterval(check, CHECK_MS);
+    document.addEventListener("visibilitychange", check);
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
     };
   }, []);
 

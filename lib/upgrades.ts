@@ -4,7 +4,7 @@ import "server-only";
 // character's own list or else a guide's. Anything else that fits the slot is
 // an alternative kept under it, and never takes its place.
 
-import { prebuiltSetsForClass, suggestedSetId } from "./bis";
+import { chooseList, guideList, prebuiltSetsForClass, type SavedList } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import { held, toPurse, type Purse } from "./currencies";
 import { deriveStats, type TalentRow } from "./derivedStats";
@@ -22,7 +22,6 @@ import { supabase } from "./supabase";
 import { effortOf, meleeIndex, repLeft, worth, type Alt, type EnchantPick, type ListKind, type Pick, type Rep, type Sheet, type SlotRow, type Source, type UpgradeView, type Way } from "./upgradeMath";
 
 type GearDb = EnchantGear & { item_quality: string | null; item_icon: string | null };
-type Entry = { slot: string; id: number };
 const TINY = 0.05; // % under this is no gain worth listing
 const hasteOf = (e: Enchant) => e.stats.PCT_ITEM_MOD_HASTE_RATING_SHORT ?? 0;
 const SHOWN = ["Strength", "Agility", "Stamina", "Intellect", "hit", "crit", "ap", "expertise", "Spell Damage", "Healing"];
@@ -84,7 +83,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
     supabase.from("character_prebis").select("slot, item_id").eq("character_id", id),
     supabase.from("gear_loadouts").select("name, kind, items, active, updated_at").eq("character_id", id).order("updated_at", { ascending: false }),
     supabase.from("character_reputations").select("name, standing_label, value, max").eq("character_id", id),
-    plannerData(),
+    plannerData(kind),
   ]);
   const bad = error ?? gearQ.error ?? statsQ.error ?? talentQ.error ?? listQ.error ?? savedQ.error ?? repQ.error;
   if (bad) throw new Error(bad.message);
@@ -95,20 +94,11 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
   const points: Record<string, number> = {};
   for (const t of talents) if (t.slot !== 2) points[t.tree] = (points[t.tree] ?? 0) + t.rank;
   const sets = prebuiltSetsForClass(c.class);
-  const guide = sets.find((s) => s.id === suggestedSetId(sets, c.main_spec, points));
-  const raiders = key ? sets.find((s) => s.id.startsWith("wcl:") && s.name.startsWith(`${specName(key)} `)) : undefined;
+  const guide = guideList(c.class, c.main_spec, points, kind);
 
   // ---- Which list: the one in use, a saved one of that kind, or a guide's ----
-  const saved = (savedQ.data ?? []) as { name: string; kind: ListKind; items: Entry[]; active: boolean }[];
-  const active = saved.find((l) => l.active);
   const inUse = ((listQ.data ?? []) as { slot: string | null; item_id: number }[]).flatMap((r) => (r.slot ? [{ slot: r.slot, id: r.item_id }] : []));
-  const other = saved.find((l) => l.kind === kind && !l.active);
-  const suggestion = kind === "bis" ? raiders : guide;
-  const chosen: { name: string; items: Entry[]; suggested: boolean } | null =
-    inUse.length && (active?.kind ?? "prebis") === kind ? { name: active?.name ?? "Your list", items: inUse, suggested: false }
-    : other ? { name: other.name, items: other.items, suggested: false }
-    : suggestion ? { name: `${suggestion.name} · ${suggestion.source}`, items: suggestion.slots.map((s) => ({ slot: s.slot, id: s.pick.id })), suggested: true }
-    : null;
+  const chosen = chooseList(kind, inUse, (savedQ.data ?? []) as SavedList[], guide);
 
   const gold = c.money_copper ?? 0;
   const purse = toPurse(c.purse);
@@ -127,7 +117,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
   const others = new Map<string, { id: number; slot: string; group: "guide" | "other"; from: string }>();
   const taken = new Set<number>();
   const specSets = key ? sets.filter((s) => s.name === specName(key) || s.name.startsWith(`${specName(key)} (`)) : [];
-  for (const s of new Set([...(guide ? [guide] : []), ...specSets]))
+  for (const s of new Set([...(guide ? [guide] : []), ...specSets.filter((x) => kind === "bis" || !(x.id.startsWith("gl:") && x.id.endsWith(":bis")))]))
     for (const x of s.slots)
       if (missing.has(x.slot))
         for (const i of [x.pick, ...x.alts])

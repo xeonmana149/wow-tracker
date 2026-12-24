@@ -25,6 +25,8 @@ import OpenCompact from "../compact/OpenCompact";
 import Account from "./Account";
 import { hide, move, reset, useLayout, WIDGETS, type WidgetId } from "./layoutStore";
 import NoticeList from "./NoticeList";
+import { LIST_NAME } from "../../lib/bisSlots";
+import ListToggle, { useListKind } from "../ListToggle";
 import { loadPlanner } from "./plannerData";
 import type { DashboardData, DashboardParse } from "./types";
 import { Achievements, Card, Friends, Goals, MarketTips, Runs } from "./Widgets";
@@ -69,12 +71,17 @@ export default function Home({ userId }: { userId: string }) {
   const [editing, setEditing] = useState(false);
   const [syncOpen, setSyncOpen] = useState(0);
   const layout = useLayout();
+  const kind = useListKind();
+  useEffect(() => {
+    let alive = true;
+    loadPlanner(kind).then((d) => alive && setPeople(d.people), () => {});
+    return () => { alive = false; };
+  }, [kind]);
 
   useEffect(() => {
     let alive = true;
     loadMine(userId).then((m) => alive && setMine(m), (e) => alive && setError(String(e.message ?? e)));
     loadGoldLight().then((a) => alive && a.ok && setGold(a.data));
-    loadPlanner().then((d) => alive && setPeople(d.people), () => {});
     return () => {
       alive = false;
     };
@@ -114,6 +121,7 @@ export default function Home({ userId }: { userId: string }) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-3xl font-bold">Dashboard</h1>
+        <ListToggle />
         {sync}
         <OpenCompact />
         <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)} className={`tab-btn ${editing ? "tab-btn-active" : ""}`}>
@@ -245,7 +253,8 @@ function Top({ c, characters, person, gold, parse, picture, pick }: {
   const planned = !!gold && (gold.settings.floor > 0 || gold.settings.goals.some((g) => !g.done));
   const capped = c.level >= MAX_LEVEL;
   const xp = c.xp && c.xp_max ? Math.min(100, Math.round((100 * c.xp) / c.xp_max)) : null;
-  const list = person?.from === "list" ? person : null;
+  const kind = useListKind();
+  const list = person?.from ? person : null;
   return (
     <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-[1.7fr_1fr_1fr_1fr]">
       <section className="relative col-span-2 min-h-44 overflow-hidden rounded-lg border border-neutral-700 bg-neutral-900/85 p-4 xl:col-span-1">
@@ -275,7 +284,7 @@ function Top({ c, characters, person, gold, parse, picture, pick }: {
       </Tile>
 
       {capped ? (
-        <Tile label="Pre-BiS" href={`/character/${c.id}#goals`} note={list ? `${list.goals.length} still to get` : "Pick a list to track it"}>
+        <Tile label={LIST_NAME[kind]} href={`/character/${c.id}#goals`} note={list ? `${list.goals.length} still to get${list.from === "set" ? ", from a guide" : ""}` : "Pick a list to track it"}>
           {list ? `${list.worn} of ${list.total}` : "No list"}
         </Tile>
       ) : (

@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { LIST_NAME, type ListKind } from "../../lib/bisSlots";
 import { type PlanPerson, type ProfessionPlan } from "../../lib/professionPlans";
 import { ItemLink, Money, Panel, perDayText } from "../auction/ui";
 import AddList from "./AddList";
 
 const HOW = { known: "You know this", trainer: "A trainer should teach this", plan: "Needs a recipe" };
 
-export default function Profession({ p, who, prof, from, to }: { p: ProfessionPlan; who: PlanPerson; prof: string; from: number; to: number }) {
+export default function Profession({ p, who, prof, from, to, kind }: { p: ProfessionPlan; kind: ListKind; who: PlanPerson; prof: string; from: number; to: number }) {
   const reach = p.stuck ?? to;
   const recipes = [...new Map(p.steps.flatMap((s) => (s.buy ? [[s.buy.item.id, s.buy] as const] : []))).values()];
   return (
@@ -69,7 +70,7 @@ export default function Profession({ p, who, prof, from, to }: { p: ProfessionPl
       )}
       {p.goals.length > 0 && (
         <Panel>
-          <h2 className="text-lg font-bold">On {who.name}&apos;s Pre-BiS list</h2>
+          <h2 className="text-lg font-bold">On {who.name}&apos;s {LIST_NAME[kind]} list</h2>
           <ul className="mt-1 text-sm text-gray-300">
             {p.goals.map((g) => (
               <li key={g.id} className="border-t border-neutral-800 py-2">

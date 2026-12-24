@@ -166,7 +166,7 @@ export function coachRun({ run, before, also, player, role, specs, metric, visit
         const roll = l.roll?.rows.find((r) => low(r.name) === me);
         const wanted = l.wanted.some((w) => low(w) === me);
         const need = roll?.pick === "need";
-        const notes = [wanted ? "on their Pre-BiS list" : "", need && roll?.roll ? `Need ${roll.roll}` : ""].filter(Boolean);
+        const notes = [wanted ? "on their gear list" : "", need && roll?.roll ? `Need ${roll.roll}` : ""].filter(Boolean);
         return { rank: wanted ? 0 : need ? 1 : 2, q: l.q, text: `${l.item}${notes.length ? ` (${notes.join(", ")})` : ""}` };
       })
       .sort((a, b) => a.rank - b.rank || b.q - a.q);

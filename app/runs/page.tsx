@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { findRun, kindOf, pickPlayer, reviewDetail, reviewRuns, runSummaries, trackedCharacters } from "../../lib/runReview";
 import { cookies } from "next/headers";
 import { WHO_COOKIE } from "../../lib/whoCookie";
+import { listKind } from "../../lib/trackedLists";
 import { runsLoaded } from "../../lib/runCache";
 import Leaderboards, { type BoardParams } from "./Leaderboards";
 import RunReview from "./review/RunReview";
@@ -48,7 +49,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
 
   const [list, detail] = await Promise.all([
     runSummaries(runs.slice(0, 200), tracked),
-    run && player ? reviewDetail(run, all, player, tracked) : null,
+    run && player ? reviewDetail(run, all, player, tracked, await listKind()) : null,
   ]);
   return <RunReview kind={kind} runs={list} characters={characters} character={character} detail={detail} missing={!!sp.run && !asked} start={asked ? { run: asked.id, part: sp.part ?? null, boss: Number(sp.boss) || null, pull: sp.pull ? Number(sp.pull) : null } : null} failed={!runsLoaded()} />;
 }

@@ -1,3 +1,5 @@
+import type { ListKind } from "./bisSlots";
+import { listsOf } from "./trackedLists";
 import "server-only";
 // A character's enchants against the best ones for the spec, priced (2026-12-24)
 
@@ -56,11 +58,11 @@ export function enchantRows(key: string, gear: EnchantGear[], list: Map<string, 
   });
 }
 
-export async function enchantView(id: string, spec: string | null): Promise<EnchantView | null> {
+export async function enchantView(id: string, spec: string | null, kind: ListKind = "prebis"): Promise<EnchantView | null> {
   const [{ data: c }, gear, list, who] = await Promise.all([
     supabase.from("characters").select("class, race, level, faction, main_spec, main_role").eq("id", id).maybeSingle(),
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_link, tooltip").eq("character_id", id),
-    supabase.from("character_prebis").select("slot, item_id, items(name)").eq("character_id", id),
+    listsOf([id], kind),
     crafters(),
   ]);
   if (!c) return null;
@@ -69,10 +71,7 @@ export async function enchantView(id: string, spec: string | null): Promise<Ench
   const key = specs.find((k) => specName(k) === spec) ?? specKey(c.class, c.main_spec, c.main_role) ?? specs[0];
   if (!key) return null;
   const m = await marketFor(c.faction ?? RACE_FACTION[c.race] ?? null);
-  const wants = new Map(((list.data ?? []) as unknown as { slot: string | null; item_id: number; items: { name: string } | { name: string }[] | null }[]).flatMap((p) => {
-    const it = Array.isArray(p.items) ? p.items[0] : p.items;
-    return p.slot ? [[p.slot, { id: p.item_id, name: it?.name ?? "another item" }] as const] : [];
-  }));
+  const wants = new Map((list.get(id)?.items ?? []).filter((i) => i.slot).map((i) => [i.slot, { id: i.id, name: i.name }]));
   // The best enchants need level 60 materials and items
   const rows = c.level >= 60 ? enchantRows(key, (gear.data ?? []) as EnchantGear[], wants, m, who) : [];
   return { spec: specName(key), specs: specs.map(specName), fetched: ENCHANTS_FETCHED, priced: !!m, rows };

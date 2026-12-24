@@ -10,6 +10,7 @@ import CurrencyCost from "../CurrencyCost";
 import { supabase } from "../../lib/supabase";
 import { ago, itemHref, ItemIcon, Money } from "../auction/ui";
 import { loadGoldLight } from "../goals/api";
+import ListToggle, { useListKind } from "../ListToggle";
 import SourceMark, { Chance, MarkKey } from "../SourceMark";
 
 // What to get next, one target per slot (/api/upgrades, lib/upgrades.ts).
@@ -23,8 +24,8 @@ const SORTS = [
   ["slot", "Gear slot order"],
 ] as const;
 type Sort = (typeof SORTS)[number][0];
-type Settings = { list: ListKind; sort: Sort; slot: string; source: string; max: string; solo: boolean; enchants: boolean; done: boolean };
-const START: Settings = { list: "prebis", sort: "easy", slot: "", source: "", max: "", solo: false, enchants: false, done: false };
+type Settings = { sort: Sort; slot: string; source: string; max: string; solo: boolean; enchants: boolean; done: boolean };
+const START: Settings = { sort: "easy", slot: "", source: "", max: "", solo: false, enchants: false, done: false };
 const PAGE = 3;
 
 // Kept per character and spec. The spec comes with the first answer, so the
@@ -41,7 +42,7 @@ function readAll(): Record<string, Partial<Settings>> {
 function readFor(who: string, spec?: string | null): Settings {
   const all = readAll();
   const s = { ...START, ...((spec && all[`${who}|${spec}`]) || all[who]) };
-  return { ...s, list: s.list === "bis" ? "bis" : "prebis", sort: SORTS.some(([k]) => k === s.sort) ? s.sort : "easy", max: String(s.max ?? "") };
+  return { ...s, sort: SORTS.some(([k]) => k === s.sort) ? s.sort : "easy", max: String(s.max ?? "") };
 }
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`;
@@ -82,17 +83,17 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
   const [page, setPage] = useState(0);
   const [wallet, setWallet] = useState<Wallet | null>(null);
 
-  const list = set?.list ?? "prebis";
+  const list = useListKind();
   useEffect(() => {
     let live = true;
     // Read after mounting: the server can't know what this browser saved
     const saved = set ?? readFor(characterId);
-    fetch(`/api/upgrades?character=${characterId}&list=${saved.list}`)
+    fetch(`/api/upgrades?character=${characterId}&list=${list}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((v: UpgradeView) => {
         if (!live) return;
-        setSet((s) => s ?? { ...readFor(characterId, v.spec), list: saved.list });
-        setViews((x) => ({ ...x, [saved.list]: v }));
+        setSet((s) => s ?? readFor(characterId, v.spec));
+        setViews((x) => ({ ...x, [list]: v }));
         setFailed(false);
       })
       .catch(() => {
@@ -118,7 +119,6 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
     const next = { ...(set ?? START), ...x };
     setSet(next);
     setPage(0);
-    if (x.list) setFailed(false);
     try { localStorage.setItem(KEY, JSON.stringify({ ...readAll(), [characterId]: next, ...(views[list]?.spec ? { [`${characterId}|${views[list].spec}`]: next } : {}) })); } catch { /* private window */ }
   };
 
@@ -137,11 +137,7 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!compact && <h2 className="text-lg font-bold">Next upgrades</h2>}
-        <div role="group" aria-label="Target list" className="flex rounded bg-neutral-950/70 p-0.5 text-sm">
-          {(["prebis", "bis"] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={list === k} onClick={() => change({ list: k })} className={`rounded px-3 py-1 font-semibold ${list === k ? "bg-amber-500/25 text-amber-200" : "text-gray-300 hover:text-white"}`}>{k === "bis" ? "BiS" : "Pre-BiS"}</button>
-          ))}
-        </div>
+        <ListToggle />
         {compact && <Link href={`/character/${characterId}#goals`} className="text-xs text-amber-300 hover:underline">View all</Link>}
       </div>
       <div className="mt-2 flex gap-1.5">

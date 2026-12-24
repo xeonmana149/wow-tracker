@@ -5,7 +5,10 @@
 
 import "server-only";
 import { cleanAttune, dungeonStep, handInStep } from "./attunements";
-import { prebuiltSetsForClass, suggestedSetId } from "./bis";
+import type { ListKind } from "./bisSlots";
+import { itemPlaces } from "./collectionLog";
+import guideSources from "./data/guide-sources.json";
+import { LIST_COLUMNS, listOf, type ListRow } from "./trackedLists";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import { toPurse } from "./currencies";
 import { encyclopedia } from "./encyclopedia";
@@ -91,6 +94,16 @@ async function whereFrom(itemId: number, faction: string | null): Promise<Pick<G
     const at = s.kind === "quest" ? quests.get(String(s.id)) : undefined;
     if (at) return { at: { ...at, boss: null, quest: s.name, chance: null, forever: false, kills: null }, vendor };
   }
+  // Raid drops the tooltip doesn't place: the site's own raid loot list, then
+  // the boss Wowhead's gear guides name (lib/data/guide-sources.json)
+  const known = itemPlaces(itemId)[0];
+  const named = (guideSources as unknown as Record<string, [string, string]>)[itemId];
+  if (!vendor && (known || named))
+    for (const d of encyclopedia().dungeons.values()) {
+      const place = RUN_NAMES[d.key] ?? d.name;
+      const boss = known ? (known.place === place ? known.boss : null) : d.key === named[0] ? named[1] : null;
+      if (boss) return { at: { place, guide: `/encyclopedia/dungeon/${encodeURIComponent(d.key)}`, raid: d.raid || RAIDS.has(d.key), boss, quest: null, chance: null, forever: false, kills: null }, vendor };
+    }
   return { at: null, vendor };
 }
 
@@ -194,22 +207,20 @@ function placeStats(runs: ReviewRun[]): PlaceStats[] {
   });
 }
 
-type CharRow = {
+type CharRow = ListRow & {
   id: string; name: string; class: string; level: number; user_id: string | null; faction: string | null; character_type: string | null;
   main_spec: string | null; main_role: string | null; off_role: string | null; money_copper: number | null;
   profiles: { display_name?: string } | null;
   character_professions: { profession: string; skill: number }[] | null;
-  character_talents: { slot: number | null; tree: string; rank: number }[] | null;
   equipped_gear: { slot: string; item_id: number | null }[] | null;
-  character_prebis: { slot: string | null; item_id: number; items: { name: string; quality_color: string | null } | { name: string; quality_color: string | null }[] | null }[] | null;
 };
 
-async function build(): Promise<PlannerData> {
+async function build(kind: ListKind): Promise<PlannerData> {
   const [{ data, error }, runs, who] = await Promise.all([
     supabase
       .from("characters")
       .select(
-        "id, name, class, level, user_id, faction, character_type, main_spec, main_role, off_role, money_copper, purse:pvp->purse, attune:pvp->attune, profiles!user_id(display_name), character_professions(profession, skill), character_talents(slot, tree, rank), equipped_gear(slot, item_id), character_prebis(slot, item_id, items(name, quality_color))"
+        `id, name, user_id, faction, character_type, main_role, off_role, money_copper, purse:pvp->purse, attune:pvp->attune, profiles!user_id(display_name), character_professions(profession, skill), equipped_gear(slot, item_id), ${LIST_COLUMNS}`
       )
       .eq("hidden", false)
       .eq("level", MAX_LEVEL)
@@ -227,22 +238,10 @@ async function build(): Promise<PlannerData> {
       const m = markets.get(c.faction ?? "") ?? null;
       const gear = c.equipped_gear ?? [];
       const worn = (slot: string, id: number) => gear.some((g) => g.item_id === id && sameKindSlots(slot).includes(g.slot));
-      const own = (c.character_prebis ?? []).map((p) => {
-        const it = Array.isArray(p.items) ? p.items[0] : p.items;
-        return { slot: p.slot ?? "", itemId: p.item_id, name: it?.name ?? `Item ${p.item_id}`, color: it?.quality_color ? `#${it.quality_color}` : null };
-      });
-      let list = own;
-      let setName: string | null = null;
-      if (!own.length) {
-        const sets = prebuiltSetsForClass(c.class);
-        const points: Record<string, number> = {};
-        for (const t of c.character_talents ?? []) if ((t.slot ?? 1) === 1) points[t.tree] = (points[t.tree] ?? 0) + t.rank;
-        const set = sets.find((s) => s.id === suggestedSetId(sets, c.main_spec, points));
-        setName = set ? `${set.name} · ${set.source}` : null;
-        list = (set?.slots ?? [])
-          .filter((s) => (GEAR_SLOTS as readonly string[]).includes(s.slot))
-          .map((s) => ({ slot: s.slot, itemId: s.pick.id, name: s.pick.name, color: s.pick.color ?? null }));
-      }
+      const chosen = listOf(c, kind);
+      const list = (chosen?.items ?? [])
+        .filter((i) => !chosen!.suggested || (GEAR_SLOTS as readonly string[]).includes(i.slot))
+        .map((i) => ({ slot: i.slot, itemId: i.id, name: i.name, color: i.color }));
       const missing = list.filter((g) => !worn(g.slot, g.itemId));
       const bop = await bindsWhenMade(missing.map((g) => g.itemId));
       const goals: Goal[] = await Promise.all(missing.map(async (g) => ({ ...g, ...(await actionFor(g.itemId, c.faction, m, who, runs, c.name, bop)) })));
@@ -269,8 +268,8 @@ async function build(): Promise<PlannerData> {
         canBe: can,
         gold: c.money_copper ?? 0,
         purse: toPurse((c as { purse?: unknown }).purse),
-        from: own.length ? "list" : list.length ? "set" : null,
-        setName,
+        from: !chosen ? null : chosen.suggested ? "set" : "list",
+        setName: chosen?.suggested ? chosen.name : null,
         worn: list.length - missing.length,
         total: list.length,
         goals,
@@ -288,15 +287,16 @@ async function build(): Promise<PlannerData> {
 // Shared by everyone for a couple of minutes, so opening the dashboard
 // doesn't read it all again each time
 const KEEP_MS = 2 * 60 * 1000;
-let kept: { at: number; data: Promise<PlannerData> } | null = null;
+const kept = new Map<ListKind, { at: number; data: Promise<PlannerData> }>();
 
-export function plannerData(): Promise<PlannerData> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.data;
-  const data = build();
+export function plannerData(kind: ListKind = "prebis"): Promise<PlannerData> {
+  const had = kept.get(kind);
+  if (had && Date.now() - had.at < KEEP_MS) return had.data;
+  const data = build(kind);
   const entry = { at: Date.now(), data };
-  kept = entry;
+  kept.set(kind, entry);
   data.catch(() => {
-    if (kept === entry) kept = null;
+    if (kept.get(kind) === entry) kept.delete(kind);
   });
   return data;
 }
