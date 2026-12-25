@@ -70,6 +70,15 @@ for (const group of STAT_GROUPS) {
   }
 }
 
+// Now and then the game answers 0 for nearly everything (2026-12-25: a level
+// 60 synced with 0 Strength, 0 armor...), and that went over the real
+// numbers. Nobody has 0 in an attribute, so when one is, the zeros are left
+// out and the last good numbers stay.
+export function withoutBlankStats<T extends { stat: string; value: number }>(rows: T[]): T[] {
+  const blank = rows.some((r) => r.value === 0 && ["strength", "agility", "intellect", "stamina", "spirit"].includes(r.stat));
+  return blank ? rows.filter((r) => r.value !== 0) : rows;
+}
+
 // Stats that are allowed to go below zero
 export const SIGNED_KEYS = new Set<string>(
   STAT_GROUPS.flatMap((g) => g.stats.filter((s) => s.signed).flatMap((s) => s.keys))

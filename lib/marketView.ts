@@ -95,12 +95,15 @@ export function saleSpeed(through: number, perDay: number, listed: number, hours
   return null;
 }
 
+// Recipe materials Blizzard's data has no name for (names from Wowhead)
+const NAMES: Record<number, string> = { 227813: "Drinkable Stratholme Holy Water", 252948: "Cleansed Felbloom" };
+
 export function itemBasics(m: Market, id: number) {
   const inf = m.info[id];
   const quality = inf?.[1] || "COMMON";
   return {
     id,
-    name: (inf?.[0] && !/^Item \d+$|^Retrieving item/i.test(inf[0]) ? inf[0] : madeBy.get(id)?.[0]?.name) || `Item ${id}`,
+    name: (inf?.[0] && !/^Item \d+$|^Retrieving item/i.test(inf[0]) ? inf[0] : madeBy.get(id)?.[0]?.name) || NAMES[id] || `Item ${id}`,
     quality,
     color: QUALITY_COLOR[quality] ?? "#ffffff",
     icon: iconUrl(inf?.[5]),

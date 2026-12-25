@@ -28,7 +28,7 @@ export const AP_PER_STR: Record<string, number> = { Warrior: 2, Paladin: 2, Sham
 export const AGI_PER_CRIT: Record<string, number> = { Rogue: 29, Hunter: 53 };
 const AGI_PER_DODGE: Record<string, number> = { Rogue: 14.5, Hunter: 26.5 };
 const INT_PER_SPELL_CRIT: Record<string, number> = { Mage: 59.5, Priest: 59.2, Warlock: 60.6, Druid: 60, Shaman: 59.2, Paladin: 54 };
-const NO_MANA = new Set(["Warrior", "Rogue"]);
+export const NO_MANA = new Set(["Warrior", "Rogue"]);
 const CAN_PARRY = new Set(["Warrior", "Paladin", "Rogue", "Hunter"]);
 const CAN_BLOCK = new Set(["Warrior", "Paladin", "Shaman"]);
 
@@ -187,6 +187,20 @@ export function statTip(key: string, ctx: Ctx): StatTip | null {
         ],
         sources: d.hitFrom.length ? sourcesHit : undefined,
         note: dual ? offNote(d) : undefined,
+      };
+    }
+    case "spell_hit": {
+      if (!d) return null;
+      return {
+        title: "Spell hit",
+        value: `+${pct(d.spellHit)}`,
+        about: "Your extra chance to land spells. Gear and talents that just say \"chance to hit\" count for spells as well as attacks in Forever, and some add hit for spells only.",
+        rows: [
+          { label: "Counts for attacks too", value: pct(d.hit) },
+          { label: "Spells only", value: pct(d.spellHit - d.hit) },
+        ],
+        sources: d.spellHitFrom.length ? { heading: "Spell hit from", items: d.spellHitFrom, unit: "%" } : undefined,
+        note: d.schoolHitFrom.length ? `Not counted above: ${d.schoolHitFrom.map((s) => `${s.from}, +${s.amount}%`).join("; ")}.` : undefined,
       };
     }
     case "defense": {

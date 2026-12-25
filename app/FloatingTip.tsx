@@ -21,7 +21,9 @@ export default function FloatingTip({
   }, []);
 
   const style: CSSProperties = {};
-  if (pos.x > window.innerWidth - 380) style.right = window.innerWidth - pos.x + 16;
+  // On a phone neither side has room for the whole box: keep it on screen
+  const room = window.innerWidth - Math.min(340, window.innerWidth * 0.9) - 8;
+  if (pos.x > window.innerWidth - 380) style.right = Math.max(8, Math.min(window.innerWidth - pos.x + 16, room));
   else style.left = pos.x + 16;
   if (pos.y > window.innerHeight - 340) style.bottom = window.innerHeight - pos.y + 16;
   else style.top = pos.y + 16;

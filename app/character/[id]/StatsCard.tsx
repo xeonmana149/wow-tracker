@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import FloatingTip from "../../FloatingTip";
 import type { Derived } from "../../../lib/derivedStats";
-import { statTip } from "../../../lib/statInfo";
+import { NO_MANA, statTip } from "../../../lib/statInfo";
 import { supabase } from "../../../lib/supabase";
 import {
   STAT_GROUPS,
@@ -15,6 +15,9 @@ import {
 
 type StatRow = { stat: string; value: number };
 type Group = { title: string; stats: StatDef[] };
+
+// Always worked out from gear and talents, so it isn't in the edit form
+const SPELL_HIT: StatDef = { label: "Spell hit", keys: ["spell_hit"], suffix: "%" };
 
 export default function StatsCard({
   characterId,
@@ -48,6 +51,7 @@ export default function StatsCard({
       if (!typed.has("hit_boss")) start.hit_boss = Math.round((derived.hit - (bossDef - skill > 10 ? 1 : 0)) * 10) / 10;
     }
     for (const r of stats) start[r.stat] = Number(r.value);
+    start.spell_hit = derived?.spellHit ?? 0;
     return start;
   });
   const [hover, setHover] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -96,7 +100,7 @@ export default function StatsCard({
     if (error) {
       setMessage(error.message);
     } else {
-      setValues(next);
+      setValues({ ...values, ...next });
       setHasData(true);
       setMessage("");
       setEditing(false);
@@ -170,6 +174,7 @@ export default function StatsCard({
       <div key={group.title} className="flex flex-col gap-1">
         <h3 className="stat-group-header py-1.5 text-center text-sm font-bold">{group.title}</h3>
         {group.stats.map(renderRow)}
+        {group.title === "Weapons" && !editing && derived?.hasGear && !NO_MANA.has(cls ?? "") && renderRow(SPELL_HIT)}
       </div>
     );
   }

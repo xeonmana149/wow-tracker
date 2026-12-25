@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { iconUrlForFileId, PRIMARY_PROFESSIONS } from "./icons";
+import { withoutBlankStats } from "./stats";
 import {
   ACHIEVEMENT_MESSAGE,
   awardAchievement,
@@ -794,10 +795,11 @@ export async function applyImport(
   }
 
   // 2. Stats.
-  const statRows = Object.entries(STAT_MAP)
-    .map(([stat, get]) => ({ stat, value: get(parsed) }))
-    .filter((r): r is { stat: string; value: number } => typeof r.value === "number")
-    .map((r) => ({ character_id: characterId, stat: r.stat, value: r.value }));
+  const statRows = withoutBlankStats(
+    Object.entries(STAT_MAP)
+      .map(([stat, get]) => ({ stat, value: get(parsed) }))
+      .filter((r): r is { stat: string; value: number } => typeof r.value === "number")
+  ).map((r) => ({ character_id: characterId, stat: r.stat, value: r.value }));
 
   if (statRows.length > 0) {
     const { error } = await supabase

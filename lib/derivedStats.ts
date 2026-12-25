@@ -37,6 +37,12 @@ export type Derived = {
   defenseFrom: Source[]; // base, gear and talents
   hit: number; // % from gear and talents
   hitFrom: Source[];
+  // General hit counts for spells too in Forever (a shaman's sheet showed
+  // 6.1% of it plus Maelstrom Weapon's 9% as 15% spell hit), plus what's for
+  // spells only
+  spellHit: number;
+  spellHitFrom: Source[];
+  schoolHitFrom: Source[]; // only for one school, like Shadow Focus: not in spellHit
   offHandHit: number; // % more for off-hand swings only (Furious Precision)
   offHandHitFrom: Source[];
   crit: number; // % from gear alone
@@ -71,6 +77,15 @@ type TalentFile = { class: string; trees: { talents: { name: string; desc: Recor
 const TALENT_TEXT = new Map<string, Record<string, string>>();
 for (const f of [druid, hunter, mage, paladin, priest, rogue, shaman, warlock, warrior] as unknown as TalentFile[])
   for (const t of f.trees) for (const x of t.talents) TALENT_TEXT.set(`${f.class}|${x.name}`, x.desc ?? {});
+
+// Hit for spells only. A named school ("with Holy spells") is kept apart.
+function spellHitOf(text: string): { amount: number; school: string | null } | null {
+  const m = text.match(/(?:chance to hit|hit chance) with (?:all )?(?:(Arcane|Fire|Frost|Holy|Nature|Shadow) )?spells by (\d+(?:\.\d+)?)%/i);
+  if (m) return { amount: Number(m[2]), school: m[1] ?? null };
+  // Nature's Reach: "... your offensive Balance spells by 20% and improves your chance to hit by 4%"
+  const b = text.match(/offensive (\w+) spells.*chance to hit by (\d+(?:\.\d+)?)%/i);
+  return b ? { amount: Number(b[2]), school: b[1] } : null;
+}
 
 type Effect = { defense: number; hit: number; offHandHit: number };
 function effectOf(text: string): Effect {
@@ -119,6 +134,13 @@ export function deriveStats(input: {
   const defenseFrom: Source[] = [{ from: `Base (level ${level} × 5)`, amount: level * 5 }];
   const hitFrom: Source[] = [];
   const critFrom: Source[] = [];
+  const spellOnly: Source[] = [];
+  const schoolHitFrom: Source[] = [];
+  const addSpellHit = (text: string, from: string) => {
+    const s = spellHitOf(text);
+    if (s?.school) schoolHitFrom.push({ from: `${from}: ${s.school} spells only`, amount: s.amount });
+    else if (s) spellOnly.push({ from, amount: s.amount });
+  };
   const skillBonus: { skill: string; from: string; amount: number }[] = [];
   const setLines = new Set<string>();
 
@@ -136,8 +158,9 @@ export function deriveStats(input: {
       const from = isSet ? `${name} (set bonus)` : name;
       const def = line.match(/Increased Defense \+(\d+)/i);
       if (def) defenseFrom.push({ from, amount: Number(def[1]) });
-      const hit = line.match(/chance to hit by ([\d.]+)%/i);
-      if (hit && !/spell/i.test(line)) hitFrom.push({ from, amount: Number(hit[1]) });
+      const hit = line.match(/chance to hit (?:with all spells and attacks )?by ([\d.]+)%/i);
+      addSpellHit(line, from);
+      if (hit && (!/spell/i.test(line) || /all spells and attacks/i.test(line))) hitFrom.push({ from, amount: Number(hit[1]) });
       const crit = line.match(/chance to get a critical strike(?: with melee and ranged attacks)? by ([\d.]+)%/i);
       if (crit && !/spell/i.test(line)) critFrom.push({ from, amount: Number(crit[1]) });
       // "Increased Axes +7." / "Increased Daggers +5, Swords +5"
@@ -157,6 +180,7 @@ export function deriveStats(input: {
     const e = effectOf(text);
     const from = `${t.talent} (talent, ${t.rank} rank${t.rank === 1 ? "" : "s"})`;
     if (e.hit) hitFrom.push({ from, amount: e.hit });
+    addSpellHit(text, from);
     if (e.defense) defenseFrom.push({ from, amount: e.defense });
     if (e.offHandHit) offHandHitFrom.push({ from, amount: e.offHandHit });
   }
@@ -185,6 +209,9 @@ export function deriveStats(input: {
     defenseFrom,
     hit: sum(hitFrom),
     hitFrom,
+    spellHit: sum([...hitFrom, ...spellOnly]),
+    spellHitFrom: [...hitFrom, ...spellOnly],
+    schoolHitFrom,
     offHandHit: sum(offHandHitFrom),
     offHandHitFrom,
     crit: sum(critFrom),

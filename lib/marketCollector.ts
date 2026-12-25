@@ -14,6 +14,7 @@
 // Checking costs nothing when Blizzard has no new snapshot (it answers 304),
 // and a new snapshot appears about once an hour.
 
+import recipeData from "./data/forever-recipes.json";
 import { blizzardFetch } from "./blizzard";
 import {
   applySnapshot,
@@ -166,6 +167,12 @@ async function recheckDeals(ladder: Ladder): Promise<void> {
   }
 }
 
+// Everything recipes make or need. Raid materials like Fiery Core may never
+// be on the auction house, and used to show as "Item 17010".
+const RECIPE_ITEMS = [
+  ...new Set((recipeData.recipes as { item?: number | null; reagents: number[][] }[]).flatMap((r) => [r.item ?? 0, ...r.reagents.map(([id]) => id)])),
+].filter((id) => id > 0);
+
 // On a quiet check (no new snapshot), look up a few item names we don't
 // have yet, so the Auction House pages fill in over time.
 async function nameSome(house: number): Promise<number> {
@@ -173,7 +180,7 @@ async function nameSome(house: number): Promise<number> {
     const rates = await readRates(house);
     if (!rates) return 0;
     // 400 a check since the routes got 300 s (was 120 under the 60 s cap)
-    return await topUpItemInfo(Object.keys(rates.items).map(Number), 400);
+    return await topUpItemInfo([...Object.keys(rates.items).map(Number), ...RECIPE_ITEMS], 400);
   } catch {
     return 0;
   }
