@@ -2574,6 +2574,7 @@ end
 local function mobDetail(m)
     local lines = {
         { "Worth a kill", ns.Money(m.perKill), total = true },
+        { "Without rare drops", ns.Money(m.steady) },
         { "Coin a kill", ns.Money(m.coin / max(1, m.k)) },
         { "Kills an hour", floor(m.killsHr + 0.5) .. (m.speedMeasured and "" or GREY .. " (typical)|r") },
         { "Gold an hour", "~" .. ns.Money(m.perHour) },
@@ -2592,7 +2593,7 @@ local function mobDetail(m)
     return { sub = table.concat(zones, ", ") .. (levelText(m) and ("  ·  " .. levelText(m)) or ""),
         lines = lines,
         caption = "drops: share of kills, worth each",
-        note = "Measured on your own characters, at today's prices." .. (m.speedMeasured and "" or " Kills an hour is a typical pace until you've killed a few in a row."),
+        note = "Measured on your own characters, at today's prices. Gold an hour is a forecast, not gold you've made: it leaves out items that have dropped fewer than 3 times." .. (m.speedMeasured and "" or " Kills an hour is a typical pace until you've killed a few in a row."),
         action = canRoute and { label = "Route through where you killed them", onClick = function()
             ns.StartMobRoute(m.name)
         end } or { label = "Kill a few more for a route", disabled = true, onClick = function() end },

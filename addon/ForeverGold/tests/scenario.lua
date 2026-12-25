@@ -1165,6 +1165,21 @@ do
         "a mob killed once isn't ranked yet")
     local sugg = ns.FarmSuggestions()
     check(sugg[1] and sugg[1].name == "Coyote" and sugg[1].perHour > 2000, "suggested: farm Coyotes, ~" .. tostring(sugg[1] and math.floor(sugg[1].perHour)))
+    -- One lucky drop must not be multiplied into the hourly forecast.
+    do
+        local lm = ns.TrackerLife().mobs.Coyote
+        local before, kill = coyote.perHour, coyote.perKill
+        ns.R().prices[990001] = { p = 1000000, q = 1, h = {} }
+        lm.items[990001], lm.drops[990001] = 1, 1
+        local function again()
+            for _, e in ipairs(ns.MobRanking()) do if e.name == "Coyote" then return e end end
+        end
+        local e = again()
+        check(e.perKill > kill + 40000 and math.abs(e.perHour - before) < 1, "one lucky drop: in the average, not in the forecast")
+        lm.items[990001], lm.drops[990001] = 3, 3
+        check(again().perHour > before * 2, "three drops: the forecast counts it")
+        lm.items[990001], lm.drops[990001], ns.R().prices[990001] = nil, nil, nil
+    end
     M.player.level = 60
     check(#ns.FarmSuggestions() == 0, "not suggested to a character far above them")
     M.player.level = 25

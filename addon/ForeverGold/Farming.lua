@@ -17,6 +17,7 @@ local floor, max, min = math.floor, math.max, math.min
 local RANK_MIN_KILLS = 10    -- a mob is ranked once you've killed this many
 local SPEED_MIN = 5          -- kills in a row needed before "kills an hour" is trusted
 local DEFAULT_KILLS_HR = 100 -- until then, a typical pace
+local STEADY_DROPS = 3       -- an item must have dropped this often before the hourly forecast counts on it
 local LUCK_MIN_KILLS = 20    -- earlier kills needed before a drop rate counts as "usual"
 
 local function itemValue(id)
@@ -58,17 +59,24 @@ end
 
 -- One mob from the all-time numbers, at today's prices.
 -- o.skipGood leaves out green-or-better drops (they're luck, not income).
+-- perKill is what kills have really averaged; steady (and perHour, the
+-- forecast) leaves out items seen fewer than STEADY_DROPS times, so one lucky
+-- drop in a handful of kills isn't multiplied into every hour.
 local function mobEntry(name, m, o)
     local k = m.k or 0
     if k <= 0 then
         return nil
     end
-    local value, drops = 0, {}
+    local value, lucky, drops = 0, 0, {}
     if m.items and next(m.items) then
         value = m.coin or 0
         for id, n in pairs(m.items) do
             if not (o.skipGood and isGood(id)) then
-                value = value + itemValue(id) * n
+                local worth = itemValue(id) * n
+                value = value + worth
+                if ((m.drops or {})[id] or n) < STEADY_DROPS then
+                    lucky = lucky + worth
+                end
             end
         end
     else
@@ -107,10 +115,10 @@ local function mobEntry(name, m, o)
     for _, list in pairs(m.spots or {}) do
         spots = max(spots, #list)
     end
-    local perKill = value / k
-    return { name = name, k = k, perKill = perKill, value = value, best = best, drops = drops, zones = zones,
+    local perKill, steady = value / k, (value - lucky) / k
+    return { name = name, k = k, perKill = perKill, steady = steady, value = value, best = best, drops = drops, zones = zones,
         where = zones[1] and zones[1].name or nil, lo = m.lo, hi = m.hi, inst = m.inst and not m.out,
-        killsHr = killsHr, speedMeasured = measured, perHour = perKill * killsHr, spots = spots,
+        killsHr = killsHr, speedMeasured = measured, perHour = steady * killsHr, spots = spots,
         coin = m.coin or 0 }
 end
 
