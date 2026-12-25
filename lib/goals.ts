@@ -11,6 +11,7 @@ import guideSources from "./data/guide-sources.json";
 import { LIST_COLUMNS, listOf, type ListRow } from "./trackedLists";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import { toPurse } from "./currencies";
+import { cleanOwned } from "./ownedGear";
 import { encyclopedia } from "./encyclopedia";
 import type { CraftInfo, Goal, GoalAction, GoalPlace, Person, PlaceStats, PlannerData } from "./goalTypes";
 import { wingCleared, wingName } from "./instanceWings";
@@ -220,7 +221,7 @@ async function build(kind: ListKind): Promise<PlannerData> {
     supabase
       .from("characters")
       .select(
-        `id, name, user_id, faction, character_type, main_role, off_role, money_copper, purse:pvp->purse, attune:pvp->attune, profiles!user_id(display_name), character_professions(profession, skill), equipped_gear(slot, item_id), ${LIST_COLUMNS}`
+        `id, name, user_id, faction, character_type, main_role, off_role, money_copper, purse:pvp->purse, attune:pvp->attune, owned:pvp->owned, profiles!user_id(display_name), character_professions(profession, skill), equipped_gear(slot, item_id), ${LIST_COLUMNS}`
       )
       .eq("hidden", false)
       .eq("level", MAX_LEVEL)
@@ -237,12 +238,13 @@ async function build(kind: ListKind): Promise<PlannerData> {
     rows.map(async (c): Promise<Person> => {
       const m = markets.get(c.faction ?? "") ?? null;
       const gear = c.equipped_gear ?? [];
-      const worn = (slot: string, id: number) => gear.some((g) => g.item_id === id && sameKindSlots(slot).includes(g.slot));
+      const owned = new Set(cleanOwned((c as { owned?: unknown }).owned));
+      const has = (slot: string, id: number) => owned.has(id) || gear.some((g) => g.item_id === id && sameKindSlots(slot).includes(g.slot));
       const chosen = listOf(c, kind);
       const list = (chosen?.items ?? [])
         .filter((i) => !chosen!.suggested || (GEAR_SLOTS as readonly string[]).includes(i.slot))
         .map((i) => ({ slot: i.slot, itemId: i.id, name: i.name, color: i.color }));
-      const missing = list.filter((g) => !worn(g.slot, g.itemId));
+      const missing = list.filter((g) => !has(g.slot, g.itemId));
       const bop = await bindsWhenMade(missing.map((g) => g.itemId));
       const goals: Goal[] = await Promise.all(missing.map(async (g) => ({ ...g, ...(await actionFor(g.itemId, c.faction, m, who, runs, c.name, bop)) })));
       const can: Role[] = ["dps"];

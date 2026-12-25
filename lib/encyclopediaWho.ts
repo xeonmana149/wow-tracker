@@ -8,6 +8,7 @@ import { listKind, listsOf } from "./trackedLists";
 import type { Faction, GearSet, Quest, Recipe } from "./encyclopedia";
 import { encyclopedia } from "./encyclopedia";
 import { crafters, type Crafter } from "./marketView";
+import { cleanOwned } from "./ownedGear";
 import { supabase } from "./supabase";
 
 type Piece = { id: number; name: string };
@@ -16,10 +17,11 @@ export type EncPerson = {
   skills: Map<string, number>;
   reps: Map<string, { standing: number; value: number; max: number }>;
   worn: Piece[];
+  owned: Set<number>; // worn before, or bound to them in their bags
 };
 
 type Row = {
-  id: string; name: string; user_id: string | null; class: string; level: number; faction: string | null;
+  id: string; name: string; user_id: string | null; class: string; level: number; faction: string | null; owned: unknown;
   profiles: { display_name?: string } | null;
   character_professions: { profession: string; skill: number }[] | null;
   character_reputations: { name: string; standing: number; value: number; max: number }[] | null;
@@ -33,7 +35,7 @@ let kept: { at: number; data: Promise<EncPerson[]> } | null = null;
 async function read(): Promise<EncPerson[]> {
   const { data, error } = await supabase
     .from("characters")
-    .select("id, name, user_id, class, level, faction, profiles!user_id(display_name), character_professions(profession, skill), character_reputations(name, standing, value, max), equipped_gear(item_id, item_name)")
+    .select("id, name, user_id, class, level, faction, owned:pvp->owned, profiles!user_id(display_name), character_professions(profession, skill), character_reputations(name, standing, value, max), equipped_gear(item_id, item_name)")
     .eq("hidden", false)
     .order("level", { ascending: false })
     .order("name");
@@ -43,6 +45,7 @@ async function read(): Promise<EncPerson[]> {
     skills: new Map((c.character_professions ?? []).filter((p) => p.skill > 0).map((p) => [p.profession, p.skill])),
     reps: new Map((c.character_reputations ?? []).map((r) => [low(r.name), r])),
     worn: (c.equipped_gear ?? []).flatMap((g) => (g.item_id ? [{ id: g.item_id, name: g.item_name ?? "" }] : [])),
+    owned: new Set(cleanOwned(c.owned)),
   }));
 }
 
@@ -96,7 +99,7 @@ export function recipeFits(r: Recipe, v: RecipeView, p: EncPerson, show: string,
   if (show === "learn") return v.able.some((x) => x.id === p.id) && !gone(r);
   if (show === "missing") return p.skills.has(r.profession) && !knows;
   if (show === "friend") return !knows && v.known.some((k) => k.user !== p.user);
-  if (show === "needed") return !!r.makes && hasPiece(want, Number(r.makes.id), r.makes.name) && !hasPiece(p.worn, Number(r.makes.id), r.makes.name);
+  if (show === "needed") return !!r.makes && hasPiece(want, Number(r.makes.id), r.makes.name) && !hasPiece(p.worn, Number(r.makes.id), r.makes.name) && !p.owned.has(Number(r.makes.id));
   return true;
 }
 
@@ -104,7 +107,7 @@ export function recipeFits(r: Recipe, v: RecipeView, p: EncPerson, show: string,
 export const SET_FILTERS = [["wearing", "Wearing some of it"], ["needed", "Has pieces they want"]] as const;
 export function setView(s: GearSet, p: EncPerson, want: Piece[]) {
   const worn = s.pieces.filter((x) => hasPiece(p.worn, Number(x.item.id), x.item.name));
-  return { worn, want: s.pieces.filter((x) => !worn.includes(x) && hasPiece(want, Number(x.item.id), x.item.name)) };
+  return { worn, want: s.pieces.filter((x) => !worn.includes(x) && !p.owned.has(Number(x.item.id)) && hasPiece(want, Number(x.item.id), x.item.name)) };
 }
 
 // The bonuses of the Forever version of a set, when that's what they wear or want

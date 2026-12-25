@@ -47,6 +47,7 @@ import {
 import { recordStatHistory, type StoredStat } from "./statHistory";
 import { keepFinds } from "./findStore";
 import { cleanAttune } from "./attunements";
+import { ownedAfter } from "./ownedGear";
 import { purseRows } from "./currencies";
 import { keepCosts } from "./vendorCosts";
 import { normalizeLootStats } from "./lootStats";
@@ -585,7 +586,13 @@ export async function applyImport(
     const attune = cleanAttune((parsed.pvp as { attune?: unknown }).attune) ?? undefined;
     // and so do the currencies it holds (lib/currencies.ts)
     const list = purseRows((parsed.pvp as { purse?: unknown }).purse);
-    charUpdate.pvp = { ...parsed.pvp, attune, purse: list ? { list } : undefined, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
+    // and the gear it has, worn or not. If that can't be read this time, the
+    // whole column waits for the next sync rather than losing the list
+    const owned = await ownedAfter(supabase, characterId, Object.values(parsed.gear ?? {}), parsed.bagItems).catch((e) => {
+      console.warn("owned gear not read:", e);
+      return null;
+    });
+    if (owned) charUpdate.pvp = { ...parsed.pvp, attune, owned, purse: list ? { list } : undefined, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
   }
 
   if (Object.keys(charUpdate).length > 0) {

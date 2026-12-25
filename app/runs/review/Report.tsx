@@ -954,7 +954,7 @@ function LootTab({ d }: { d: Detail }) {
           <ListToggle server={d.list} refresh />
           {p.suggested ? <p>A guide&apos;s list for the spec, since {me} hasn&apos;t saved one.</p> : null}
           <p>
-            Wearing {p.worn} of {p.total}.{" "}
+            Has {p.has} of {p.total}.{" "}
             {p.dropped.length ? (
               <b className="wr-gold">Dropped this run: {p.dropped.map((x) => `${x.item}${x.who ? ` (${sameName(x.who, me) ? "got it" : `went to ${x.who}`})` : ""}`).join(", ")}.</b>
             ) : d.loot ? (

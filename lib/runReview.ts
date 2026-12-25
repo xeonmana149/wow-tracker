@@ -27,6 +27,7 @@ import { identify } from "./runClass";
 import { groupRoles, roleIn } from "./runRole";
 import { isRaid, joinSplitRuns, mergeSameRuns, type RunBossPlayer, type RunPlayer, type RunRow, type RunSpell } from "./runs";
 import { fixedSpellIcon, itemIconUrls, spellIconUrls } from "./spellIcons";
+import { cleanOwned } from "./ownedGear";
 import { supabase } from "./supabase";
 
 type Logged = RunRow & { parts: string[]; characters: { name: string; class: string | null } | null };
@@ -357,7 +358,7 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
       console.error("run lists:", e);
       return new Map<string, TrackedList>();
     }),
-    mine ? supabase.from("equipped_gear").select("item_id").eq("character_id", mine.id) : null,
+    mine ? supabase.from("characters").select("owned:pvp->owned, equipped_gear(item_id)").eq("id", mine.id).maybeSingle() : null,
     lootIds.length ? supabase.from("items").select("id, inventory_type").in("id", lootIds) : null,
     raid ? supabase.from("instance_runs").select("wcl_report").in("id", [run.id, ...run.parts, ...run.alsoLoggedBy.map((r) => r.id)]) : null,
     mine && lastHere
@@ -384,16 +385,17 @@ export async function reviewDetail(run: ReviewRun, runs: ReviewRun[], player: Ru
   let prebis: PreBis | null = null;
   const list = mine ? wantedRows.filter((w) => w.character_id === mine.id) : [];
   if (list.length) {
-    const worn = new Set(((wornAnswer?.data ?? []) as { item_id: number | null }[]).map((g) => g.item_id));
+    const kit = wornAnswer?.data as { owned: unknown; equipped_gear: { item_id: number | null }[] | null } | null | undefined;
+    const has = new Set([...(kit?.equipped_gear ?? []).map((g) => g.item_id), ...cleanOwned(kit?.owned)]);
     const place = low(wholePlace(run.instance)).replace(/^the /, "");
     const seen = new Set<number>();
     prebis = {
       suggested: !!prebisAnswer.get(mine!.id)?.suggested,
       total: list.length,
-      worn: list.filter((w) => worn.has(w.item_id)).length,
+      has: list.filter((w) => has.has(w.item_id)).length,
       dropped: (lootRows ?? []).filter((r) => r.id && list.some((w) => w.item_id === r.id)).map((r) => ({ id: r.id!, item: r.item, who: r.who })),
       here: list.flatMap((w) => {
-        if (worn.has(w.item_id) || seen.has(w.item_id)) return [];
+        if (has.has(w.item_id) || seen.has(w.item_id)) return [];
         const src = itemSources(w.item_id);
         // Everything that drops it in this dungeon, whichever half it's in
         const from = [

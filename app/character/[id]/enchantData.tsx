@@ -46,7 +46,7 @@ export function EnchantLine({ slot, itemId, have }: { slot: string; itemId: numb
     ? ["✓", "border-green-500/60 bg-green-950/40", r.status === "best" ? "Best" : "Good"]
     : skip ? ["◇", "border-neutral-700 bg-neutral-800/50", "Optional"]
     : have ? ["!", "border-red-500/60 bg-red-950/40", weaker ? "Could be better" : "Missing"]
-    : ["✦", "border-amber-500/40 bg-amber-950/20", "When you get it"];
+    : ["✦", "border-amber-500/40 bg-amber-950/20", "When you wear it"];
   return (
     <div className={`border-l-4 ${tone}`}>
       <button type="button" aria-expanded={open} aria-label={`${slot} enchant`} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs">

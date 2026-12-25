@@ -104,7 +104,7 @@ export type Visit = { id: string; start: string; duration: number; rate: number;
 export type PreBis = {
   suggested: boolean; // a guide's list, not their own
   total: number;
-  worn: number;
+  has: number;
   dropped: { id: number; item: string; who: string | null }[]; // on the list and dropped this run
   here: { id: number; item: string; slot: string | null; from: string; color: string | null; icon: string | null }[]; // still needed, drops here
 };

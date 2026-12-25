@@ -19,6 +19,7 @@ import { wholePlace, wingName } from "./instanceWings";
 import { placeSlug } from "./placeSlug";
 import { lootByRun } from "./runAddon";
 import { reviewRuns } from "./runReview";
+import { cleanOwned } from "./ownedGear";
 import { supabase } from "./supabase";
 
 export type LogItem = { id: number; name: string; quality: number; slot: string | null; icon: string | null };
@@ -102,12 +103,13 @@ export const itemPlaces = (id: number): { place: string; boss: string }[] =>
 type CharRow = {
   id: string; name: string; class: string; level: number;
   equipped_gear: { item_id: number | null }[] | null;
+  owned: unknown;
   recent: { at?: number; link?: string }[] | null;
 };
 
 async function build(): Promise<CollectionLog> {
   const [{ data, error }, reviewed] = await Promise.all([
-    supabase.from("characters").select("id, name, class, level, equipped_gear(item_id), recent:loot_stats->recent").eq("hidden", false).order("level", { ascending: false }).order("name"),
+    supabase.from("characters").select("id, name, class, level, equipped_gear(item_id), owned:pvp->owned, recent:loot_stats->recent").eq("hidden", false).order("level", { ascending: false }).order("name"),
     reviewRuns(),
   ]);
   if (error) throw new Error(error.message);
@@ -127,6 +129,7 @@ async function build(): Promise<CollectionLog> {
   for (const c of rows) {
     have.set(low(c.name), new Map());
     for (const g of c.equipped_gear ?? []) if (g.item_id) mark(c.name, g.item_id, { equipped: true });
+    for (const id of cleanOwned(c.owned)) mark(c.name, id, {});
     for (const r of Array.isArray(c.recent) ? c.recent : []) {
       const id = Number(/item:(\d+)/.exec(r.link ?? "")?.[1]);
       if (id) mark(c.name, id, { at: r.at ?? null });

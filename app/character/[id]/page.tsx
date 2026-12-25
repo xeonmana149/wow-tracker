@@ -27,6 +27,7 @@ import { gearScores } from "../../../lib/gearScores";
 import { CharacterCrest, CharacterTitle, GearScoreText } from "../../Look";
 import CurrencyCard from "./CurrencyCard";
 import { toPurse } from "../../../lib/currencies";
+import { ownedOf } from "../../../lib/ownedGear";
 import EnchantsCard from "./EnchantsCard";
 import { EnchantProvider } from "./enchantData";
 import NextUpgrades from "../../upgrades/NextUpgrades";
@@ -439,10 +440,12 @@ export default async function CharacterPage({
             ownerId={character.user_id}
             faction={character.faction ?? faction ?? null}
             purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
+            owned={ownedOf(character.pvp)}
             worn={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id, name: g.item_name, color: g.item_quality ? `#${g.item_quality.replace("#", "")}` : null }))}
             lists={{ prebis: prebisList, bis: bisList }}
           >
           <PreBisCard
+            owned={ownedOf(character.pvp)}
             kind={bisList?.editable ? "bis" : "prebis"}
             characterId={character.id}
             ownerId={character.user_id}
@@ -462,6 +465,7 @@ export default async function CharacterPage({
             characterId={character.id}
             ownerId={character.user_id}
             items={wishlist ?? []}
+            owned={ownedOf(character.pvp)}
             equipped={(gear ?? []).map((g) => g.item_id)}
           />
           </div>

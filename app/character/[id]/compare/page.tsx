@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prebuiltSetsForClass, suggestedSetId } from "../../../../lib/bis";
 import { GEAR_SLOTS, sameKindSlots } from "../../../../lib/bisSlots";
+import { cleanOwned } from "../../../../lib/ownedGear";
 import { deriveStats, type TalentRow } from "../../../../lib/derivedStats";
 import { foreverGear, foreverLevels } from "../../../../lib/foreverGear";
 import { lineUp, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
@@ -34,7 +35,7 @@ function bySlot(picks: Pick[]): Map<string, number> {
 
 export default async function ComparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ id }, sp] = [await params, await searchParams];
-  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, purse:pvp->purse").eq("id", id).single();
+  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, purse:pvp->purse, owned:pvp->owned").eq("id", id).single();
   if (!c) notFound();
   const [gearQ, prebisQ, loadoutQ, talentQ] = await Promise.all([
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
@@ -122,8 +123,8 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         enchants[`${slot}|${item.id}`] = { ...(advice.optional ? {} : { best: enchantAsItem(advice.best, slot) }), ...(w ? { now: now ? enchantAsItem(now, slot) : null } : {}) };
       }
 
-  // What the items on the right that aren't being worn would cost
-  const have = new Set(worn.map((g) => g.item_id));
+  // What the items on the right that they don't have would cost
+  const have = new Set([...worn.map((g) => g.item_id), ...cleanOwned(c.owned)]);
   const need = [...new Set(Object.values(to).flatMap((i) => (i && !have.has(i.id) ? [i.id] : [])))];
   const actions = need.length ? await goalActions(need, c.faction ?? RACE_FACTION[c.race] ?? null, c.name).catch(() => null) : {};
   const purse = toPurse(c.purse);

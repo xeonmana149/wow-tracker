@@ -6,6 +6,7 @@ import "server-only";
 
 import { chooseList, guideList, prebuiltSetsForClass, type SavedList } from "./bis";
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
+import { cleanOwned } from "./ownedGear";
 import { held, toPurse, type Purse } from "./currencies";
 import { deriveStats, type TalentRow } from "./derivedStats";
 import { enchantRows, type EnchantGear } from "./enchantPlan";
@@ -76,7 +77,7 @@ type Pick_<K extends keyof Pick> = { [P in K]: Pick[P] };
 
 export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeView | null> {
   const [{ data: c, error }, gearQ, statsQ, talentQ, listQ, savedQ, repQ, data] = await Promise.all([
-    supabase.from("characters").select("name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, money_copper, purse:pvp->purse").eq("id", id).maybeSingle(),
+    supabase.from("characters").select("name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, money_copper, purse:pvp->purse, owned:pvp->owned").eq("id", id).maybeSingle(),
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
     supabase.from("character_stats").select("stat, value").eq("character_id", id).in("stat", ["attack_power", "crit_strike"]),
     supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
@@ -108,11 +109,12 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
 
   const rows = ((gearQ.data ?? []) as GearDb[]).filter((g) => isSlot(g.slot) && g.item_id);
   const wearing = new Set(rows.map((g) => g.item_id!));
+  const has = new Set([...wearing, ...cleanOwned(c.owned)]);
   const seen = new Set<number>();
   let list = chosen.items.filter((l) => isSlot(l.slot) && !seen.has(l.id) && seen.add(l.id));
 
   // Other gear for the slots still open: the guide first, then other lists for the spec
-  const missing = new Set(list.filter((l) => !wearing.has(l.id)).map((l) => l.slot));
+  const missing = new Set(list.filter((l) => !has.has(l.id)).map((l) => l.slot));
   const listed = new Set(list.map((l) => l.id));
   const others = new Map<string, { id: number; slot: string; group: "guide" | "other"; from: string }>();
   const taken = new Set<number>();
@@ -121,7 +123,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
     for (const x of s.slots)
       if (missing.has(x.slot))
         for (const i of [x.pick, ...x.alts])
-          if (!listed.has(i.id) && !wearing.has(i.id) && !taken.has(i.id)) {
+          if (!listed.has(i.id) && !has.has(i.id) && !taken.has(i.id)) {
             taken.add(i.id);
             others.set(`${x.slot}|${i.id}`, { id: i.id, slot: x.slot, group: s === guide ? "guide" : "other", from: s.id.startsWith("wcl:") ? "Worn by top raiders" : `${s.source}'s ${s.name} list` });
           }
@@ -222,7 +224,8 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
     const { spot, pick } = pickOf(item, at ? [at] : free.length ? free : [slot]);
     used.add(spot);
     const alts: Alt[] = [];
-    if (!at)
+    const done = has.has(l.id);
+    if (!done)
       for (const o of others.values()) {
         const x = o.slot === slot ? got.get(o.id) : undefined;
         if (!x) continue;
@@ -234,7 +237,7 @@ export async function upgradeView(id: string, kind: ListKind): Promise<UpgradeVi
         alts.push({ ...p, group: temporary ? "temporary" : o.group, from: o.from, verdict: worth(p, pick, gold) });
       }
     const top = (g: Alt["group"], n: number) => alts.filter((a) => a.group === g).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0) || (a.cost ?? Infinity) - (b.cost ?? Infinity)).slice(0, n);
-    out.push({ slot, worn: worn[spot] ? { name: worn[spot]!.name, color: worn[spot]!.color } : null, target: at ? { ...pick, gain: null, changes: [], notCounted: [], setsLost: [], setsGained: [] } : pick, done: !!at, alts: [...top("guide", 2), ...top("other", 2), ...top("temporary", 2)], enchant: enchants.get(spot) ?? null });
+    out.push({ slot, worn: worn[spot] ? { name: worn[spot]!.name, color: worn[spot]!.color } : null, target: done ? { ...pick, gain: null, changes: [], notCounted: [], setsLost: [], setsGained: [] } : pick, done, owned: done && !at, alts: [...top("guide", 2), ...top("other", 2), ...top("temporary", 2)], enchant: enchants.get(spot) ?? null });
   }
   view.rows = out;
 

@@ -65,6 +65,7 @@ export default function PreBisCard({
   sets = [],
   suggestedSetId = null,
   equipped = [],
+  owned = [],
   faction = null,
   characterName = null,
   purse = null,
@@ -81,6 +82,7 @@ export default function PreBisCard({
   sets?: PrebuiltSet[];
   suggestedSetId?: string | null;
   equipped?: EquippedItem[];
+  owned?: number[]; // had before, whatever is worn now (lib/ownedGear.ts)
   faction?: string | null;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
@@ -122,14 +124,15 @@ export default function PreBisCard({
   }, [own]);
 
   const worn = (slot: string, itemId: number) => equipped.some((g) => g.item_id === itemId && sameKindSlots(slot).includes(g.slot));
-  const actions = useGoalActions(own.filter((e) => !(e.slot && worn(e.slot, e.item_id))).map((e) => e.item_id), faction, characterName);
+  const has = (slot: string, itemId: number) => owned.includes(itemId) || worn(slot, itemId);
+  const actions = useGoalActions(own.filter((e) => !(e.slot ? has(e.slot, e.item_id) : owned.includes(e.item_id))).map((e) => e.item_id), faction, characterName);
   const picked = GEAR_SLOTS.filter((s) => bySlot.has(s));
-  const wearing = picked.filter((s) => worn(s, bySlot.get(s)!.item_id)).length;
+  const got = picked.filter((s) => has(s, bySlot.get(s)!.item_id)).length;
 
   // Everything on the list that a vendor sells for a currency, added up
   const owed: Price_[] = [];
   for (const e of own) {
-    if (equipped.some((g) => g.item_id === e.item_id)) continue;
+    if (owned.includes(e.item_id) || equipped.some((g) => g.item_id === e.item_id)) continue;
     const s = forFaction(info[e.item_id]?.sources ?? [], faction).find((x) => x.tokens);
     for (const p of s?.tokens ?? []) {
       const had = owed.find((x) => x.name === p.name);
@@ -209,12 +212,12 @@ export default function PreBisCard({
         </Link>
         <Link href={`/character/${characterId}/ready`} className="text-xs text-amber-300 hover:underline">Raid checklist</Link>
         {picked.length ? (
-          <span className="flex items-center gap-2 text-xs text-gray-300" title="Items on the list this character has equipped">
+          <span className="flex items-center gap-2 text-xs text-gray-300" title="Items on the list this character has, worn now or not">
             <span className="h-2 w-28 overflow-hidden rounded-full bg-neutral-900">
-              <span className="block h-full rounded-full bg-green-500" style={{ width: `${(wearing / picked.length) * 100}%` }} />
+              <span className="block h-full rounded-full bg-green-500" style={{ width: `${(got / picked.length) * 100}%` }} />
             </span>
             <span className="tabular-nums">
-              <b className={wearing === picked.length ? "text-green-400" : "text-white"}>{wearing}</b>/{picked.length} equipped
+              <b className={got === picked.length ? "text-green-400" : "text-white"}>{got}</b>/{picked.length} owned
             </span>
           </span>
         ) : null}
@@ -233,7 +236,7 @@ export default function PreBisCard({
           characterId={characterId}
           actions={actions}
           missing={own
-            .filter((e) => e.item && !equipped.some((g) => g.item_id === e.item_id))
+            .filter((e) => e.item && !owned.includes(e.item_id) && !equipped.some((g) => g.item_id === e.item_id))
             .map((e) => ({ itemId: e.item_id, name: e.item!.name, color: e.item!.quality_color ? `#${e.item!.quality_color.replace("#", "")}` : null, slot: e.slot ?? "Other" }))}
         />
       )}
@@ -294,7 +297,8 @@ export default function PreBisCard({
             const entry = bySlot.get(slot);
             const suggestion = set?.slots.find((s) => s.slot === slot);
             const isOpen = open === slot;
-            const have = !!entry && worn(slot, entry.item_id);
+            const have = !!entry && has(slot, entry.item_id);
+            const on = !!entry && worn(slot, entry.item_id);
             return (
               <li
                 key={slot}
@@ -306,7 +310,7 @@ export default function PreBisCard({
                 >
                   <span className="w-14 shrink-0 text-[11px] text-gray-500">{slot}</span>
                   {entry ? (
-                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} house={house} purse={purse} placed={!!actions[entry.item_id]?.at} />
+                    <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={have} on={on} house={house} purse={purse} placed={!!actions[entry.item_id]?.at} />
                   ) : (
                     <span className="text-xs text-gray-600">{isOwner ? "Choose…" : "—"}</span>
                   )}
@@ -329,14 +333,14 @@ export default function PreBisCard({
                     <GoalNext action={actions[entry.item_id]} />
                   </div>
                 ) : null}
-                {entry ? <EnchantLine slot={slot} itemId={entry.item_id} have={have} /> : null}
+                {entry ? <EnchantLine slot={slot} itemId={entry.item_id} have={on} /> : null}
                 {isOpen ? (
                   <SlotPicker
                     slot={slot}
                     suggestion={suggestion ? [suggestion.pick, ...suggestion.alts] : []}
                     setName={set ? `${set.name} · ${set.source}` : null}
                     current={entry?.item_id ?? null}
-                    worn={(id) => worn(slot, id)}
+                    worn={(id) => has(slot, id)}
                     info={info}
                     faction={faction}
                     busy={busy}
@@ -360,7 +364,7 @@ export default function PreBisCard({
               <li key={entry.id} className="flex items-center justify-between gap-2 rounded bg-neutral-900 p-1.5">
                 <span className="flex min-w-0 items-center gap-2">
                   {entry.slot ? <span className="w-16 shrink-0 text-[11px] text-gray-500">{entry.slot}</span> : null}
-                  <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={false} house={house} purse={purse} />
+                  <ItemDetails entry={entry} info={info[entry.item_id]} faction={faction} have={owned.includes(entry.item_id)} house={house} purse={purse} />
                 </span>
                 {isOwner && (
                   <button disabled={busy} onClick={() => clearSlot(entry)} className="shrink-0 text-xs text-red-400 hover:text-red-300">
@@ -577,6 +581,7 @@ function ItemDetails({
   info,
   faction,
   have,
+  on = false,
   house,
   purse,
   placed = false,
@@ -586,6 +591,7 @@ function ItemDetails({
   info: PrebisInfo | undefined;
   faction: string | null;
   have: boolean;
+  on?: boolean; // and wearing it
   house: string | null;
   purse: Purse | null;
 }) {
@@ -606,7 +612,7 @@ function ItemDetails({
           <a href={wowheadItem(entry.item_id)} target="_blank" rel="noreferrer" onClick={stop} className="truncate text-sm hover:underline" style={{ color }}>
             {entry.item?.name ?? `Item ${entry.item_id}`}
           </a>
-          {have ? <span className="shrink-0 rounded bg-green-500/20 px-1 text-[10px] font-semibold text-green-300">✓ Equipped</span> : null}
+          {have ? <span className="shrink-0 rounded bg-green-500/20 px-1 text-[10px] font-semibold text-green-300">✓ {on ? "Equipped" : "Has it"}</span> : null}
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11px] text-gray-400">
           {info?.ilvl ? <span className="text-gray-300">iLvl {info.ilvl}</span> : null}

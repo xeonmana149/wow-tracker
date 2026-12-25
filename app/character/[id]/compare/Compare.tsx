@@ -198,7 +198,7 @@ function Item({ item, dim }: { item?: GearItem; dim: boolean }) {
 
 function Cost({ c }: { c?: SwapCost }) {
   if (!c || c.how === "unknown") return <span className="block pl-8 text-xs text-gray-500">Source unknown</span>;
-  if (c.how === "have") return <span className="block pl-8 text-xs text-emerald-300">Already wearing it</span>;
+  if (c.how === "have") return <span className="block pl-8 text-xs text-emerald-300">Already has it</span>;
   if (!("copper" in c)) return <span className="block pl-8 text-xs text-gray-400">{c.text}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1 pl-8 text-xs text-gray-400">

@@ -24,9 +24,9 @@ const entry = (i: TrackedItem): PreBisEntry => ({
 // A character's Pre-BiS and BiS lists: one at a time, or both next to what
 // they're wearing. `children` is the card the owner edits, which holds one
 // list at a time; without a list of their own a guide's shows instead.
-export default function GearLists({ characterId, characterName, ownerId, faction, purse, worn, lists, enchants, children }: {
+export default function GearLists({ characterId, characterName, ownerId, faction, purse, worn, owned, lists, enchants, children }: {
   characterId: string; characterName: string; ownerId: string; faction: string | null; purse: Purse | null;
-  worn: WornItem[]; lists: Lists; enchants?: React.ReactNode; children: React.ReactNode;
+  worn: WornItem[]; owned: number[]; lists: Lists; enchants?: React.ReactNode; children: React.ReactNode;
 }) {
   const kind = useListKind();
   const router = useRouter();
@@ -90,7 +90,7 @@ export default function GearLists({ characterId, characterName, ownerId, faction
       {enchants}
       {message && said === kind && <p role="status" className="rounded bg-neutral-800 p-3 text-sm text-gray-200">{message}</p>}
       {both ? (
-        <SideBySide characterId={characterId} name={characterName} worn={worn} lists={lists} open={(k) => { setListKind(k); setBoth(false); }} />
+        <SideBySide characterId={characterId} name={characterName} worn={worn} owned={owned} lists={lists} open={(k) => { setListKind(k); setBoth(false); }} />
       ) : own ? null : list ? (
         <>
           {mine && (
@@ -101,7 +101,7 @@ export default function GearLists({ characterId, characterName, ownerId, faction
               <button type="button" aria-expanded={editing} onClick={() => setEditing(!editing)} className="text-amber-300 hover:underline">{editing ? "Hide loadouts" : "Loadouts and the list in use"}</button>
             </p>
           )}
-          <PreBisCard key={list.key} guide={list} characterId={characterId} ownerId={ownerId} characterName={characterName} items={list.items.map(entry)} equipped={worn} faction={faction} purse={purse} />
+          <PreBisCard key={list.key} guide={list} characterId={characterId} ownerId={ownerId} characterName={characterName} items={list.items.map(entry)} equipped={worn} owned={owned} faction={faction} purse={purse} />
         </>
       ) : (
         <p className="rounded bg-neutral-800 p-4 text-sm text-gray-400">There&apos;s no {LIST_NAME[kind]} list for {characterName} yet, and no guide to suggest one.</p>
@@ -112,7 +112,7 @@ export default function GearLists({ characterId, characterName, ownerId, faction
   );
 }
 
-function SideBySide({ characterId, name, worn, lists, open }: { characterId: string; name: string; worn: WornItem[]; lists: Lists; open: (k: ListKind) => void }) {
+function SideBySide({ characterId, name, worn, owned, lists, open }: { characterId: string; name: string; worn: WornItem[]; owned: number[]; lists: Lists; open: (k: ListKind) => void }) {
   const kinds = (["prebis", "bis"] as const).filter((k) => lists[k]);
   const view = useEnchants()?.view;
   // The enchant on what they wear, or the one it should have
@@ -123,6 +123,7 @@ function SideBySide({ characterId, name, worn, lists, open }: { characterId: str
     return <span className={`block text-xs ${done ? "text-[#1eff00]" : "text-red-200"}`}>{done ? r.now?.label : `${r.now ? r.now.label : "No enchant"} → ${r.best.label}`}</span>;
   };
   const on = (id: number) => worn.some((g) => g.item_id === id);
+  const has = (id: number) => on(id) || owned.includes(id);
   const at = (l: TrackedList | null, slot: string) => l?.items.find((i) => i.slot === slot);
   const rows = GEAR_SLOTS.map((slot) => ({ slot, worn: worn.find((g) => g.slot === slot && g.item_id), prebis: at(lists.prebis, slot), bis: at(lists.bis, slot) })).filter((r) => r.worn || r.prebis || r.bis);
   // A ring or trinket can sit in either of its two slots
@@ -132,7 +133,7 @@ function SideBySide({ characterId, name, worn, lists, open }: { characterId: str
     !i ? <span className="text-gray-500">Nothing</span> : (
       <>
         <Link href={itemHref(i.id)} className="font-semibold hover:underline" style={{ color: i.color ?? undefined }}>{i.name}</Link>
-        {on(i.id) ? <span className="block text-xs text-emerald-300">Equipped</span> : k === "bis" && inBoth(i, "prebis") ? <span className="block text-xs text-gray-400">Same as Pre-BiS</span> : null}
+        {on(i.id) ? <span className="block text-xs text-emerald-300">Equipped</span> : has(i.id) ? <span className="block text-xs text-emerald-300">Has it</span> : k === "bis" && inBoth(i, "prebis") ? <span className="block text-xs text-gray-400">Same as Pre-BiS</span> : null}
       </>
     );
   return (
@@ -142,7 +143,7 @@ function SideBySide({ characterId, name, worn, lists, open }: { characterId: str
           const l = lists[k]!;
           return (
             <li key={k}>
-              <button type="button" onClick={() => open(k)} className="font-bold text-amber-200 hover:underline">{LIST_NAME[k]}</button>: {l.items.filter((i) => on(i.id)).length} of {l.items.length} equipped
+              <button type="button" onClick={() => open(k)} className="font-bold text-amber-200 hover:underline">{LIST_NAME[k]}</button>: {l.items.filter((i) => has(i.id)).length} of {l.items.length} owned
               <span className="text-gray-400"> · {l.name}</span>
             </li>
           );

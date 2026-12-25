@@ -262,7 +262,7 @@ function Row({ r, gold, wallet, enchants, noGain }: { r: SlotRow; gold: number; 
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">{r.slot}{enchants && " enchant"}</p>
             {enchants && e ? <p className="break-words text-sm font-semibold text-green-400">{e.name}</p> : <p className="break-words text-sm font-semibold" style={{ color: t.color }}>{t.name}</p>}
-            <p className="text-xs text-gray-400">{enchants && e ? <How w={e.way} /> : r.done ? "Equipped" : <Brief p={t} />}</p>
+            <p className="text-xs text-gray-400">{enchants && e ? <How w={e.way} /> : r.owned ? "Has it, not wearing it now" : r.done ? "Equipped" : <Brief p={t} />}</p>
           </div>
           <div className="text-right text-xs">
             {!enchants && r.done ? <span className="font-bold text-emerald-300">Done</span> : (

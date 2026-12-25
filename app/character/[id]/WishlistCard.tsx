@@ -31,11 +31,13 @@ export default function WishlistCard({
   ownerId,
   items,
   equipped = [],
+  owned = [],
 }: {
   characterId: string;
   ownerId: string;
   items: WishlistItem[];
   equipped?: (number | null)[];
+  owned?: number[];
 }) {
   const [isOwner, setIsOwner] = useState(false);
   const [list, setList] = useState<WishlistItem[]>(() => sortItems(items));
@@ -175,7 +177,7 @@ export default function WishlistCard({
                     ) : (
                       <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${PRIORITY_STYLE[item.priority]}`}>{item.priority}</span>
                     )}
-                    {!item.obtained && item.item_id != null && equipped.includes(item.item_id) && <span className="text-[11px] text-green-400">Wearing it</span>}
+                    {!item.obtained && item.item_id != null && (equipped.includes(item.item_id) || owned.includes(item.item_id)) && <span className="text-[11px] text-green-400">{equipped.includes(item.item_id) ? "Wearing it" : "Has it"}</span>}
                   </div>
                   {item.note && <p className="text-xs text-gray-400">{item.note}</p>}
                 </div>

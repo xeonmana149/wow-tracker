@@ -139,6 +139,7 @@ export type SlotRow = {
   worn: { name: string; color: string } | null;
   target: Pick;
   done: boolean;
+  owned: boolean; // done, but not what they have on
   alts: Alt[];
   enchant: EnchantPick | null; // missing, or a better one exists
 };
