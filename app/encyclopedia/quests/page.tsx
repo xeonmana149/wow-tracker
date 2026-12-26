@@ -1,4 +1,5 @@
 import { encyclopedia } from "../../../lib/encyclopedia";
+import { nameFits } from "../../../lib/nameSearch";
 import { canPickUp, encPeople } from "../../../lib/encyclopediaWho";
 import { EncHeader, Note, Pager, PER_PAGE, pageOf, RefLink, SOURCES_NOTE } from "../ui";
 import { WhoFields } from "../who";
@@ -13,13 +14,12 @@ export default async function QuestsPage({ searchParams }: { searchParams: Promi
   const E = encyclopedia();
   const all = [...E.quests.values()];
   const zones = [...new Set(all.map((x) => x.zone).filter((z): z is string => !!z))].sort();
-  const needle = q.trim().toLowerCase();
   const lo = Number(min) || 0;
   const hi = Number(max) || 999;
   const list = all
     .filter((x) => {
       if (who && !canPickUp(x, who)) return false;
-      if (needle && !x.name.toLowerCase().includes(needle)) return false;
+      if (!nameFits(x.name, q)) return false;
       if (zone && x.zone !== zone) return false;
       if (side && x.side && x.side.toLowerCase() !== side && x.side.toLowerCase() !== "both") return false;
       const lvl = x.level ?? 0;

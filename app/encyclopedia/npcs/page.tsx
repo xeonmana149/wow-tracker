@@ -1,4 +1,5 @@
 import { encyclopedia } from "../../../lib/encyclopedia";
+import { nameFits } from "../../../lib/nameSearch";
 import { EncHeader, Note, Pager, PER_PAGE, pageOf, RefLink, SOURCES_NOTE } from "../ui";
 
 export const metadata = { title: "NPCs · Encyclopedia" };
@@ -18,11 +19,10 @@ export default async function NpcsPage({ searchParams }: { searchParams: Promise
   const E = encyclopedia();
   const all = [...E.npcs.values()];
   const zones = [...new Set(all.map((n) => n.zone).filter((z): z is string => !!z))].sort();
-  const needle = q.trim().toLowerCase();
   const list = all
     .filter(
       (n) =>
-        (!needle || n.name.toLowerCase().includes(needle) || (n.title ?? "").toLowerCase().includes(needle)) &&
+        (nameFits(n.name, q) || nameFits(n.title ?? "", q)) &&
         (!zone || n.zone === zone) &&
         (role === "" ||
           (role === "vendor" && n.vendor) ||

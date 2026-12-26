@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "../../../../lib/supabaseAdmin";
+import { findNamed } from "../../../../lib/marketItems";
+import { namePatterns } from "../../../../lib/nameSearch";
 
 const VALID_QUALITIES = new Set(["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]);
 const SORT_OPTIONS = new Set(["relevance", "name", "level", "quality"]);
@@ -128,7 +130,7 @@ export async function GET(req: NextRequest) {
       query = query.or("item_class.is.null,item_class.neq.Quest");
     }
 
-    if (hasNameSearch) query = query.ilike("name", `%${q}%`);
+    if (hasNameSearch) for (const w of namePatterns(q)) query = query.filter("name", "imatch", w);
     if (hasQuality) query = query.eq("quality", quality);
     if (hasMinLevel) query = query.gte("level", minLevel);
     if (hasMaxLevel) query = query.lte("level", maxLevel);
@@ -193,5 +195,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ items: data ?? [], total: count ?? 0, page, pageSize: PAGE_SIZE });
+  // On the auction house, but not in this list (every E'ko, for one)
+  const plainSearch = hasNameSearch && page === 1 && !hasQuality && !hasCategory && !hasMinLevel && !hasMaxLevel;
+  const auction = plainSearch ? await notListed(await findNamed(q, 60)) : [];
+  return NextResponse.json({ items: data ?? [], total: count ?? 0, page, pageSize: PAGE_SIZE, auction: auction.slice(0, 12) });
+}
+
+async function notListed<T extends { id: number }>(found: T[]): Promise<T[]> {
+  if (!found.length) return [];
+  const { data, error } = await supabaseAdmin.from("items").select("id").in("id", found.map((f) => f.id));
+  if (error) return [];
+  const have = new Set((data ?? []).map((r) => r.id));
+  return found.filter((f) => !have.has(f.id));
 }

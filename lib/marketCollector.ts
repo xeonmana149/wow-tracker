@@ -27,7 +27,7 @@ import {
   type Ladder,
   type SiteData,
 } from "./market";
-import { loadItemInfo, recheckVendorPrices, topUpItemInfo } from "./marketItems";
+import { fillFromWowhead, loadItemInfo, recheckVendorPrices, topUpItemInfo } from "./marketItems";
 import { getGzJson, getGzJsonOrThrow, getJson, getJsonOrThrow, putGzJson, putJson } from "./marketStore";
 
 export const MARKET_REGION = "us";
@@ -180,7 +180,9 @@ async function nameSome(house: number): Promise<number> {
     const rates = await readRates(house);
     if (!rates) return 0;
     // 400 a check since the routes got 300 s (was 120 under the 60 s cap)
-    return await topUpItemInfo([...Object.keys(rates.items).map(Number), ...RECIPE_ITEMS], 400);
+    const ids = [...Object.keys(rates.items).map(Number), ...RECIPE_ITEMS];
+    const added = await topUpItemInfo(ids, 400);
+    return added + (await fillFromWowhead(ids));
   } catch {
     return 0;
   }

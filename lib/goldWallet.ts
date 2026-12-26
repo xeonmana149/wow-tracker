@@ -2,6 +2,7 @@
 // They're private, so they live in one small file per account in the market
 // bucket (gold-goals/<user id>.json), which only this server can open.
 
+import { nameFits, namePatterns } from "./nameSearch";
 import "server-only";
 import { cleanSettings, farmRate, NO_SETTINGS, pace, wallet, type FarmRate, type GoldSettings, type Pace, type Wallet } from "./goldGoals";
 import { goalActions } from "./goals";
@@ -47,15 +48,15 @@ export async function itemLooks(ids: number[], m: Market | null): Promise<Map<nu
 
 // The same two lists by name, the closest match first
 export async function findItems(m: Market | null, q: string): Promise<ItemLook[]> {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = namePatterns(q);
   if (!words.length) return [];
   let rows = supabaseAdmin.from("items").select(COLUMNS).limit(50);
-  for (const w of words) rows = rows.ilike("name", `%${w.replace(/[\\%_]/g, "\\$&")}%`);
+  for (const w of words) rows = rows.filter("name", "imatch", w);
   const { data } = await rows;
   const all = new Map(((data ?? []) as ItemRow[]).map((r) => [r.id, look(r)]));
   for (const id of Object.keys(m?.info ?? {}).map(Number)) {
     const b = itemBasics(m!, id);
-    if (words.every((w) => b.name.toLowerCase().includes(w))) all.set(id, { ...b, id });
+    if (nameFits(b.name, q)) all.set(id, { ...b, id });
   }
   return [...all.values()].sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12);
 }

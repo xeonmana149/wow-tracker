@@ -11,6 +11,7 @@
 
 import { blizzardGet } from "./blizzard";
 import { getJson, getJsonOrThrow, putJson } from "./marketStore";
+import { nameRank } from "./nameSearch";
 import { supabaseAdmin } from "./supabaseAdmin";
 
 const FILE = "item-info.json";
@@ -36,7 +37,8 @@ export const vendorFrom = (i: ItemInfo | undefined): "forever" | "old" | "classi
 // miss: ids Blizzard has no data for at all, and when we last asked.
 // chk: ids we only have second-hand (classic table) or icon-less data for,
 // and when we last asked Blizzard again.
-type InfoFile = { v: 1; items: Record<string, ItemInfo>; miss: Record<string, number>; chk?: Record<string, number> };
+// wh: ids we asked Wowhead about (fillFromWowhead), and when.
+type InfoFile = { v: 1; items: Record<string, ItemInfo>; miss: Record<string, number>; chk?: Record<string, number>; wh?: Record<string, number> };
 
 // Entries worth asking Blizzard about again now and then.
 const incomplete = (i: ItemInfo | undefined) => !!i && (!vendorTrusted(i) || !i[5]);
@@ -230,6 +232,84 @@ export async function recheckVendorPrices(first: number[], now = Date.now()): Pr
 
 type TableRow = { name: string; quality: string | null; item_class: string | null; item_subclass: string | null; sell_price: number | null };
 
+const unnamed = (i: ItemInfo | undefined) => !i?.[0] || /^Item \d+$|^Retrieving item/i.test(i[0]);
+
+// Items by name out of the same file, best match first: 1,210 things on the
+// auction house aren't in the site's items table (2026-12-26, Frostmaul E'ko)
+export async function findNamed(q: string, limit: number): Promise<{ id: number; name: string; color: string; icon: number }[]> {
+  const { items } = await loadItemInfo();
+  const hits: { id: number; name: string; color: string; icon: number; rank: number }[] = [];
+  for (const [id, i] of Object.entries(items)) {
+    if (unnamed(i)) continue;
+    const rank = nameRank(i[0], q);
+    if (rank !== null) hits.push({ id: Number(id), name: i[0], color: QUALITY_COLOR[i[1]] ?? "#ffffff", icon: i[5], rank });
+  }
+  return hits.sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+const QUALITIES = ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"];
+const RETRY_WOWHEAD = 30 * 86400;
+export type WowheadBasics = { name: string; quality: string; cls: string; sub: string };
+
+// Wowhead marks gear in its tooltips with the game's class numbers: 2 is a
+// weapon, 4 is armor. Other kinds of item aren't marked.
+export function readWowhead(b: { name?: string; quality?: number; tooltip?: string }): WowheadBasics | null {
+  if (!b.name) return null;
+  const kind = b.tooltip?.match(/<!--scstart([24]):-?\d+-->(?:<span[^>]*>)?([^<]*)/);
+  return { name: b.name, quality: QUALITIES[b.quality ?? 1] ?? "COMMON", cls: kind ? (kind[1] === "2" ? "Weapon" : "Armor") : "", sub: kind?.[2] ?? "" };
+}
+
+// Names (and gear types) neither Blizzard nor the items table has: 157 things
+// on the auction house showed as "Item 273887". Returns how many it filled in.
+export async function fillFromWowhead(ids: number[], limit = 200): Promise<number> {
+  const file = await loadItemInfo();
+  const now = Math.floor(Date.now() / 1000);
+  const wants = (i: ItemInfo | undefined) => !!i && (unnamed(i) || !i[2]);
+  const todo = [...new Set(ids)]
+    .filter((id) => wants(file.items[id]) && now - (file.wh?.[id] ?? 0) >= RETRY_WOWHEAD)
+    .sort((a, b) => Number(unnamed(file.items[b])) - Number(unnamed(file.items[a])))
+    .slice(0, limit);
+  const got = new Map<number, WowheadBasics | null>();
+  let next = 0;
+  async function worker() {
+    while (next < todo.length) {
+      const id = todo[next++];
+      try {
+        const res = await fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        if (res.ok) got.set(id, readWowhead(await res.json()));
+        else if (res.status === 404) got.set(id, null);
+      } catch {
+        // No answer: asked again next time
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  if (!got.size) return 0;
+  // Into the newest copy, as topUpItemInfo does
+  const latest = await loadItemInfo(true);
+  const wh = (latest.wh ??= {});
+  let filled = 0;
+  for (const [id, w] of got) {
+    wh[id] = now;
+    const i = latest.items[id];
+    if (!w || !wants(i)) continue;
+    if (unnamed(i)) {
+      i[0] = w.name;
+      i[1] = w.quality;
+      filled++;
+    }
+    if (!i[2] && w.cls) {
+      i[2] = w.cls;
+      i[3] = w.sub;
+    }
+  }
+  await putJson(FILE, latest);
+  const ver = Date.now();
+  await putJson(VER_FILE, { v: ver });
+  mem = { file: latest, ver, at: ver, checked: ver };
+  return filled;
+}
+
 function applyResults(
   file: InfoFile,
   chk: Record<string, number>,
@@ -257,7 +337,7 @@ function applyResults(
       // Straight from the game client: better than the classic table.
       if (icon && !had[5]) had[5] = icon;
     } else if (row && tableName) {
-      file.items[id] = [tableName, row.quality ?? "COMMON", row.item_class ?? "", row.item_subclass ?? "", row.sell_price ?? 0, icon, 0];
+      file.items[id] = [tableName, row.quality ?? "COMMON", row.item_class || had?.[2] || "", row.item_subclass || had?.[3] || "", row.sell_price ?? 0, icon, 0];
       added++;
     } else if (had && !/^Retrieving item/i.test(had[0])) {
       if (icon && !had[5]) had[5] = icon;

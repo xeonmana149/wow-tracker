@@ -1,6 +1,7 @@
 import ListToggle from "../../ListToggle";
 import Link from "next/link";
 import { encyclopedia } from "../../../lib/encyclopedia";
+import { nameFits } from "../../../lib/nameSearch";
 import { encPeople, RECIPE_FILTERS, recipeFits, recipeViews, wanted } from "../../../lib/encyclopediaWho";
 import { EncHeader, Note, RefLink, SOURCES_NOTE } from "../ui";
 import { names, query, WhoFields } from "../who";
@@ -16,11 +17,10 @@ export default async function ProfessionsPage({ searchParams }: { searchParams: 
   const profession = p && E.recipesByProfession.has(p) ? p : (professions.filter((x) => who?.skills.has(x)).sort((a, b) => who!.skills.get(b)! - who!.skills.get(a)!)[0] ?? professions[0]);
   const recipes = E.recipesByProfession.get(profession) ?? [];
   const cats = [...new Set(recipes.map((r) => r.category).filter((c): c is string => !!c))].sort();
-  const needle = q.trim().toLowerCase();
   const views = await recipeViews(recipes);
   const want = who && show === "needed" ? await wanted(who) : null;
   const list = recipes.filter((r) => {
-    if ((needle && !r.name.toLowerCase().includes(needle)) || (cat && r.category !== cat)) return false;
+    if (!nameFits(r.name, q) || (cat && r.category !== cat)) return false;
     const v = views.get(r.id)!;
     if (show === "nobody") return v.known.length === 0;
     return !who || recipeFits(r, v, who, show, want?.pieces ?? []);

@@ -1,11 +1,20 @@
 import Link from "next/link";
-import { bestSellers, categories, getMarket, searchItems, suspiciousPrice } from "../../lib/marketView";
+import { categories, getMarket, searchItems, suspiciousPrice, type ListSort } from "../../lib/marketView";
+import { Pager, PER_PAGE, pageOf } from "../encyclopedia/ui";
 import MarketStatus, { NoMarket } from "./MarketStatus";
 import { Empty, ItemLink, Money, perDayText, SpeedBadge, TD, TH, TR } from "./ui";
 
 export const dynamic = "force-dynamic";
 
-type SP = Promise<{ q?: string; cls?: string; house?: string }>;
+type SP = Promise<{ q?: string; cls?: string; house?: string; sort?: string; page?: string }>;
+
+const SORTS: { id: ListSort; label: string }[] = [
+  { id: "gold", label: "Most gold traded" },
+  { id: "name", label: "Name, A to Z" },
+  { id: "cheap", label: "Cheapest first" },
+  { id: "dear", label: "Dearest first" },
+  { id: "listed", label: "Most listed" },
+];
 
 export default async function AuctionSearchPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -14,7 +23,11 @@ export default async function AuctionSearchPage({ searchParams }: { searchParams
 
   const q = (sp.q ?? "").slice(0, 80);
   const cls = sp.cls || null;
-  const rows = q ? searchItems(m, q, cls, 80) : bestSellers(m, cls, "gold", 40);
+  const sort = SORTS.find((s) => s.id === sp.sort)?.id ?? "gold";
+  const found = searchItems(m, q, cls, sort);
+  const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const page = Math.min(pages, Math.floor(pageOf(sp.page)));
+  const rows = found.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const cats = categories(m);
   const house = sp.house;
 
@@ -28,7 +41,7 @@ export default async function AuctionSearchPage({ searchParams }: { searchParams
           name="q"
           defaultValue={q}
           placeholder="Search any item on the auction house..."
-          className="min-w-0 flex-1 rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 sm:max-w-md"
+          className="min-w-0 basis-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 sm:max-w-md sm:flex-1"
           autoComplete="off"
         />
         <select
@@ -43,14 +56,29 @@ export default async function AuctionSearchPage({ searchParams }: { searchParams
             </option>
           ))}
         </select>
+        <select
+          name="sort"
+          aria-label="Order"
+          defaultValue={sort}
+          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-2 text-sm text-gray-200"
+        >
+          {SORTS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
         <button type="submit" className="tab-btn tab-btn-active">
           Search
         </button>
       </form>
 
       <p className="mb-2 text-xs text-gray-500">
-        {q ? `${rows.length} result${rows.length === 1 ? "" : "s"} for "${q}"` : "Most gold traded per day"}
-        {cls ? ` in ${cls}` : ""}. Click an item for its price history and everything listed right now.
+        {q
+          ? `${found.length.toLocaleString("en-US")} result${found.length === 1 ? "" : "s"} for "${q}"`
+          : `All ${found.length.toLocaleString("en-US")} items listed now or in the last two weeks`}
+        {cls ? ` in ${cls}` : ""}
+        {pages > 1 ? `, page ${page} of ${pages}` : ""}. Click an item for its price history and everything listed right now.
       </p>
 
       {rows.length === 0 ? (
@@ -96,6 +124,7 @@ export default async function AuctionSearchPage({ searchParams }: { searchParams
           </table>
         </div>
       )}
+      <Pager page={page} pages={pages} base="/auction" params={{ q, cls: cls ?? undefined, house, sort: sort === "gold" ? undefined : sort }} />
       {!q && (
         <p className="mt-3 text-xs text-gray-500">
           Looking for bargains? See <Link className="text-amber-300 hover:underline" href={`/auction/deals${house ? `?house=${house}` : ""}`}>Deals</Link>.

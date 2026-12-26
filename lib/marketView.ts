@@ -18,6 +18,7 @@ import {
 import { houseName, marketHouses, readLadder, readSite } from "./marketCollector";
 import { iconUrl, loadItemInfo, QUALITY_COLOR, vendorFrom, vendorTrusted, type ItemInfo } from "./marketItems";
 import { VENDOR_SUPPLIES } from "./marketVendor";
+import { nameFits, nameRank } from "./nameSearch";
 import { supabase } from "./supabase";
 
 export const AH_CUT = 0.05;
@@ -182,19 +183,33 @@ export function categories(m: Market): { name: string; count: number }[] {
 
 const matchesCls = (row: Row, cls?: string | null) => !cls || (row.cls || "Other") === cls;
 
-export function searchItems(m: Market, q: string, cls?: string | null, limit = 60): Row[] {
-  const needle = q.trim().toLowerCase();
-  const rows = allRows(m).filter((r) => matchesCls(r, cls) && (!needle || r.name.toLowerCase().includes(needle)));
-  rows.sort((a, b) => {
-    if (needle) {
-      // Exact and starts-with matches first.
-      const ra = a.name.toLowerCase() === needle ? 0 : a.name.toLowerCase().startsWith(needle) ? 1 : 2;
-      const rb = b.name.toLowerCase() === needle ? 0 : b.name.toLowerCase().startsWith(needle) ? 1 : 2;
-      if (ra !== rb) return ra - rb;
-    }
-    return b.goldPerDay - a.goldPerDay || b.listed - a.listed;
+export type ListSort = "gold" | "name" | "cheap" | "dear" | "listed";
+
+// Everything in the auction data that matches, in full: the page shows it a
+// page at a time. An empty search is the whole auction house.
+export function searchItems(m: Market, q: string, cls?: string | null, sort: ListSort = "gold"): Row[] {
+  const needle = q.trim();
+  const id = /^\d{2,}$/.test(needle) ? Number(needle) : 0;
+  const rank = new Map<number, number>();
+  const rows = allRows(m).filter((r) => {
+    if (!matchesCls(r, cls)) return false;
+    if (!needle) return true;
+    const n = r.id === id ? 0 : nameRank(r.name, needle);
+    if (n !== null) rank.set(r.id, n);
+    return n !== null;
   });
-  return rows.slice(0, limit);
+  // By gold, items with next to no real sales come after the rest
+  const thin = new Set(sort === "gold" ? rows.filter((r) => evidence(m, r.id).level === "thin").map((r) => r.id) : []);
+  const none = (r: Row) => (r.min > 0 ? 0 : 1); // nothing to buy right now: last
+  const by: Record<ListSort, (a: Row, b: Row) => number> = {
+    gold: (a, b) => Number(thin.has(a.id)) - Number(thin.has(b.id)) || b.goldPerDay - a.goldPerDay || b.listed - a.listed,
+    name: () => 0,
+    cheap: (a, b) => none(a) - none(b) || a.min - b.min,
+    dear: (a, b) => b.min - a.min,
+    listed: (a, b) => b.listed - a.listed,
+  };
+  // Exact and starts-with matches first, unless an order was asked for
+  return rows.sort((a, b) => (sort === "gold" ? (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0) : 0) || by[sort](a, b) || a.name.localeCompare(b.name));
 }
 
 // How much there is behind an item's estimated sales. An auction that goes
@@ -425,8 +440,7 @@ for (const r of RECIPES) {
 export const recipesUsing = (id: number) => usedIn.get(id) ?? [];
 export const recipesMaking = (id: number) => madeBy.get(id) ?? [];
 export function searchRecipes(q: string, limit = 60): Recipe[] {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return RECIPES.filter((r) => words.every((w) => r.name.toLowerCase().includes(w))).slice(0, limit);
+  return RECIPES.filter((r) => nameFits(r.name, q)).slice(0, limit);
 }
 export const recipeById = (id: number) => RECIPES.find((r) => r.id === id) ?? null;
 export const recipeNamed = (prof: string, name: string) => RECIPES.find((r) => r.prof === prof && r.name === name) ?? null;

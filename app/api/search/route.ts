@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { itemHref, searchPlaces } from "../../../lib/placeSearch";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
+import { findNamed } from "../../../lib/marketItems";
+import { nameRank, namePatterns } from "../../../lib/nameSearch";
 
 // Combined top-bar search (2026-09-30: "the search function at the top
 // should be items plus characters, plus accounts"; dungeons, bosses and
@@ -20,11 +22,16 @@ export async function GET(req: NextRequest) {
   // % and _ are wildcards in ilike
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
-  const items40 = (pattern: string) =>
-    supabaseAdmin.from("items").select("id, name, quality_color, icon, icon_name").ilike("name", pattern).order("name", { ascending: true }).limit(40);
-  const [startsRes, itemsRes, charactersRes, profilesRes] = await Promise.all([
-    items40(like.slice(1)),
-    items40(like),
+  const words = namePatterns(q);
+  const items40 = (patterns: string[]) => {
+    let rows = supabaseAdmin.from("items").select("id, name, quality_color, icon, icon_name");
+    for (const p of patterns) rows = rows.filter("name", "imatch", p);
+    return rows.order("name", { ascending: true }).limit(40);
+  };
+  const [startsRes, itemsRes, named, charactersRes, profilesRes] = await Promise.all([
+    words.length ? items40([`^${words[0]}`, ...words.slice(1)]) : { data: [] },
+    words.length ? items40(words) : { data: [] },
+    findNamed(q, 40),
     supabaseAdmin
       .from("characters")
       .select("id, name, level, class, race, profiles!user_id(profile_visibility)")
@@ -42,13 +49,21 @@ export async function GET(req: NextRequest) {
   ]);
 
   // Names that start with what was typed come first
-  const low = q.toLowerCase();
-  const starts = (n: string) => (n.toLowerCase().startsWith(low) ? 0 : 1);
-  const items = [...new Map([...(startsRes.data ?? []), ...(itemsRes.data ?? [])].map((i) => [i.id, i])).values()]
+  const starts = (n: string) => ((nameRank(n, q) ?? 2) < 2 ? 0 : 1);
+  // What's sold on the auction house has things the items table never got;
+  // those open their auction page
+  const listed = [...(startsRes.data ?? []), ...(itemsRes.data ?? [])];
+  const have = new Set(listed.map((i) => i.id));
+  const auctionOnly = new Set(named.filter((n) => !have.has(n.id)).map((n) => n.id));
+  const extra = named.filter((n) => auctionOnly.has(n.id)).map((n) => ({ id: n.id, name: n.name, quality_color: n.color.slice(1), icon: n.icon || null, icon_name: null }));
+  const items = [...new Map([...listed, ...extra].map((i) => [i.id, i])).values()]
     .sort((a, b) => starts(a.name) - starts(b.name) || a.name.length - b.name.length)
-    .map((i) => ({ ...i, href: itemHref(i.id, i.name) }))
+    .map((i) => {
+      const href = itemHref(i.id, i.name);
+      return { ...i, href: auctionOnly.has(i.id) && !href.startsWith("/encyclopedia/") ? `/auction/item/${i.id}` : href };
+    })
     // An old Classic copy of an item that has its own page here isn't wanted twice
-    .filter((i, _, all) => i.href.startsWith("/encyclopedia/") || !all.some((o) => o.name === i.name && o.href.startsWith("/encyclopedia/")))
+    .filter((i, _, all) => i.href.startsWith("/encyclopedia/") || !all.some((o) => o !== i && o.name === i.name && (o.href.startsWith("/encyclopedia/") || (i.href.startsWith("/auction/") && !o.href.startsWith("/auction/")))))
     .slice(0, LIMIT);
 
   type Row = { id: string; name: string; level: number; class: string; race: string; profiles: { profile_visibility: string | null } | null };

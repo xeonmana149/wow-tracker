@@ -1,6 +1,7 @@
 // Server-only. The top search box's dungeons, bosses and recipes
 // (2026-12-24, from the site review), out of the encyclopedia's data.
 import { encyclopedia, hrefOf } from "./encyclopedia";
+import { plainName as plain } from "./nameSearch";
 
 export type PlaceHit = { kind: "Dungeon" | "Raid" | "Boss" | "Recipe"; name: string; sub: string | null; href: string };
 
@@ -10,8 +11,6 @@ const NICKNAMES: Record<string, string> = {
   st: "sunken temple", stockade: "stocks stockades", strat: "strat live undead", scholo: "scholo", uldaman: "ulda", dme: "dm east", dmn: "dm north tribute",
   dmw: "dm west", smarm: "sm armory", smcath: "sm cathedral", smgy: "sm graveyard", smlib: "sm library", lbrs: "lbrs", ubrs: "ubrs", brd: "brd",
 };
-
-const plain = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 // 0 the whole name, 1 its start, 2 the start of a word, 3 somewhere inside
 function rank(name: string, q: string): number | null {

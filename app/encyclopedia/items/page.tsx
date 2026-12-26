@@ -1,4 +1,5 @@
 import { encyclopedia, itemRef } from "../../../lib/encyclopedia";
+import { nameFits } from "../../../lib/nameSearch";
 import { EncHeader, Note, Pager, PER_PAGE, pageOf, RefLink, SOURCES_NOTE } from "../ui";
 
 export const metadata = { title: "Items · Encyclopedia" };
@@ -12,9 +13,8 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
   const all = [...E.items.values()];
   const slots = [...new Set(all.map((i) => i.slot).filter((s): s is string => !!s))].sort();
   const sourceTypes = [...new Set(all.flatMap((i) => i.sources.map((s) => s.type)))].sort();
-  const needle = q.trim().toLowerCase();
   const list = all
-    .filter((i) => (!needle || i.name.toLowerCase().includes(needle)) && (quality === "" || i.quality === Number(quality)) && (!slot || i.slot === slot) && (!source || i.sources.some((s) => s.type === source)))
+    .filter((i) => nameFits(i.name, q) && (quality === "" || i.quality === Number(quality)) && (!slot || i.slot === slot) && (!source || i.sources.some((s) => s.type === source)))
     .sort((a, b) => (b.itemLevel ?? 0) - (a.itemLevel ?? 0) || a.name.localeCompare(b.name));
   const page = pageOf(sp.page);
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ItemIcon } from "../auction/ui";
 import {
   ItemTooltipBox,
   KNOWN_BY_COLOR_CLASS,
@@ -771,6 +773,8 @@ export default function ItemSearch() {
   const [sort, setSort] = useState<SortOption>("relevance");
   const [results, setResults] = useState<ItemResult[]>([]);
   const [total, setTotal] = useState(0);
+  // Auction house things this list doesn't have a full entry for
+  const [auction, setAuction] = useState<{ id: number; name: string; color: string; icon: number }[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(30);
   const [loading, setLoading] = useState(false);
@@ -843,6 +847,7 @@ export default function ItemSearch() {
 
     if (!active) {
       setResults([]);
+      setAuction([]);
       setTotal(0);
       setError(null);
       setLoading(false);
@@ -876,6 +881,7 @@ export default function ItemSearch() {
         const res = await fetch(`/api/items/search?${params.toString()}`);
         const data = await res.json();
         if (thisRequest !== requestId.current) return;
+        setAuction(res.ok ? data.auction ?? [] : []);
         if (!res.ok) {
           setError(data.error ?? "Search failed");
           setResults([]);
@@ -1125,8 +1131,23 @@ export default function ItemSearch() {
         </>
       )}
 
-      {active && !loading && !error && results.length === 0 && (
+      {active && !loading && !error && results.length === 0 && auction.length === 0 && (
         <p className="mt-3 text-sm text-gray-400">No items found matching those filters.</p>
+      )}
+      {active && !loading && !error && auction.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-sm text-gray-400">{results.length ? "Also on" : "On"} the auction house, without full item details here:</p>
+          <ul className="flex flex-wrap gap-2">
+            {auction.map((a) => (
+              <li key={a.id}>
+                <Link href={`/auction/item/${a.id}`} className="flex items-center gap-2 rounded border border-neutral-700 bg-neutral-900/60 px-2 py-1.5 text-sm hover:border-amber-500/60" style={{ color: a.color }}>
+                  <ItemIcon src={iconUrlForFileId(a.icon)} size={24} />
+                  {a.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
