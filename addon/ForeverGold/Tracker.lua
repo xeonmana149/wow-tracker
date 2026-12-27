@@ -783,6 +783,10 @@ local function addKill(guid, name, level)
         end
         local lm = lifeMob(name)
         lm.k = lm.k + 1
+        if not lm.npc then
+            -- Creature-0-server-instance-zone-ID-spawn
+            lm.npc = tonumber((tostring(guid):match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")))
+        end
         if zone ~= "" then
             lm.z = lm.z or {}
             lm.z[zone] = (lm.z[zone] or 0) + 1

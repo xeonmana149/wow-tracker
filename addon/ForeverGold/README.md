@@ -66,20 +66,28 @@ under Make > Farm; starting a session opens it too. Drag it by its top bar. It
 remembers where you left it and whether it was open.
 
 Its state shows at the top right: Idle, Recording (green dot) or Paused
-(yellow). Idle, it's just one "Start session" button. During a session it
-shows time, kills, money actually earned (coin plus sales) and the estimated
-value of the loot you're carrying, kept apart, with gold per hour beside the
-buttons: Pause/Resume (nothing counts while paused: no time, kills, loot or
-money), Save trip
-(keeps it under Farming > History, the last 100) and Reset. In Farming >
+(yellow). Idle, it's just one "Start session" button. During a session, gold
+per hour is the big number, beside what the session is worth (coin plus the
+estimated value of your loot) and the farming time. Below are the tabs:
+
+- **Kills** and **Gathering**: how many, what each is worth and the total.
+  Click a row to fold out what it dropped.
+- **Loot**: everything looted, at vendor and at auction price (the better one
+  in gold).
+- **Money**: what really changed hands. **Stats** opens the full dashboard.
+
+Click a column heading to sort by it, again to turn it round; "Recent" puts
+the last mob killed first. The window keeps one size and the list scrolls.
+Pause/Resume and Save trip are at the bottom right (nothing counts while
+paused; a saved trip goes to Farming > History, the last 100). Reset is on its
+own at the bottom left and needs a second click. In Farming >
 History, click a saved trip for its own page: its gold line, when it started
 and ended, how long, the character and zone, vendor against auction, where
 the gold came from, its mobs and its best loot. Rename names it (blank puts
 the zone back) and Delete removes it, which also takes it out of your usual
 gold an hour. Trips saved before 1.12.16 have no graph or lists.
-"-" folds it into a narrow status strip (time, kills, gold per hour) for while
-you farm. It grows downward as you kill and loot (up to a limit, then it
-scrolls).
+"-" folds it into a small bar (time, kills, gold per hour) you can drag
+anywhere while you farm.
 
 - **Kills** - this trip's kills, your kill streak (and best; dying ends it),
   and every mob you've killed: how many and what each kill was worth. Under

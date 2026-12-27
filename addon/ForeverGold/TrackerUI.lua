@@ -1,15 +1,14 @@
 -- Forever Gold - the Farming Session window (was "Kills & Loot")
 --
--- The kill and loot tracker in a small window of its own, apart from the
--- main Forever Gold window. It starts as a thin strip and grows downward as
--- kills and loot come in (scrolling once it reaches MAX_LIST). Drag it by
--- its top bar; "-" folds it to the bar alone. It remembers where you put it
--- and whether it was open.
+-- The kill and loot tracker in a window of its own, apart from the main
+-- Forever Gold window. It keeps one size: the list scrolls inside it. Drag it
+-- anywhere; "-" folds it to a small bar. It remembers where you put it and
+-- whether it was open.
 --
---   Kills  - every mob killed this trip with what a kill is worth, and under
---            each one a row of what it drops and how often ("Linen 35%").
---            Click a mob for the details. Gathering is listed node by node.
---   Loot   - everything looted, most valuable first
+--   Kills     - every mob killed this trip, what a kill is worth and the total.
+--               Click a mob for everything it dropped.
+--   Gathering - the same for each vein, herb and so on
+--   Loot      - everything looted, at vendor and at auction price
 --   Money  - real money in and out: auction sales, vendor sales, coin, repairs
 --
 -- All the counting happens in Tracker.lua; this file only shows it.
@@ -17,14 +16,15 @@
 local _, ns = ...
 local floor, max, min = math.floor, math.max, math.min
 
-local W = 286
-local MAX_LIST = 440
+local W, FOLD_W = 416, 286
 local ART = "Interface\\AddOns\\ForeverGold\\Art\\"
 local SKULL = "Interface\\AddOns\\ForeverGold\\Art\\gold-skull.tga"
 local PICK = "Interface\\AddOns\\ForeverGold\\Art\\gold-gather.tga"
 
 local win
-local view = { tab = "kills", sort = "recent", open = {} }
+-- sorts[tab] = { k = "recent", "name", "c1", "c2" or "c3", up = smallest first }
+local view = { tab = "kills", open = {},
+    sorts = { kills = { k = "recent" }, gather = { k = "c1" }, loot = { k = "c3" } } }
 
 local function kit()
     return ns.UIKit
@@ -58,20 +58,9 @@ local function priceLine(id, n)
     return G .. v .. "  ·  " .. a .. each .. "|r", ve, ah
 end
 
-local SORT_NEXT = { recent = "kills", kills = "value", value = "recent" }
-local SORT_LABEL = { recent = "Sort: Recent", kills = "Sort: Kills", value = "Sort: Gold" }
-
 ----------------------------------------------------------------------
 -- What the tabs show
 ----------------------------------------------------------------------
-
-local function topDrops(items, n)
-    local parts = {}
-    for i = 1, min(n, #items) do
-        parts[i] = items[i].n .. " " .. ns.ItemName(items[i].id)
-    end
-    return table.concat(parts, ", ")
-end
 
 local function mobDetail(m)
     local G = kit().GREY
@@ -98,137 +87,296 @@ local function mobDetail(m)
     return table.concat(lines, "\n")
 end
 
--- The row of drops under a mob: each item and how often it drops per kill.
-local function dropChips(m)
-    local chips = {}
-    for _, d in ipairs(m.drops) do
-        local tip = {
-            "Dropped from " .. d.d .. " of " .. plural(m.k, "kill") .. " (" .. pct(d.rate) .. ")",
-            pct(d.share) .. " of everything " .. m.name .. " has dropped this trip",
-        }
-        if d.lifeRate and (m.life.k or 0) > m.k then
-            tip[#tip + 1] = "All time: " .. pct(d.lifeRate) .. " over " .. plural(m.life.k, "kill")
-        end
-        if d.n > 0 then
-            tip[#tip + 1] = "You looted " .. d.n .. ", worth " .. ns.StripCodes(ns.Money(d.v)) .. " each"
-        end
-        chips[#chips + 1] = { id = d.id, text = pct(d.rate), tip = tip }
+-- What a drop's tooltip says: how often it drops from this mob.
+local function dropTip(m, d)
+    local tip = {
+        "Dropped from " .. d.d .. " of " .. plural(m.k, "kill") .. " (" .. pct(d.rate) .. ")",
+        pct(d.share) .. " of everything " .. m.name .. " has dropped this trip",
+    }
+    if d.lifeRate and (m.life.k or 0) > m.k then
+        tip[#tip + 1] = "All time: " .. pct(d.lifeRate) .. " over " .. plural(m.life.k, "kill")
     end
-    return chips
+    return tip
 end
 
-local function buildKills()
+----------------------------------------------------------------------
+-- Mob portraits: the game can draw one from a creature's display number,
+-- which a (never visible) model gives once it has loaded that creature.
+-- Found once per mob and kept; until then the row shows its best drop.
+----------------------------------------------------------------------
+
+local face, asking
+local asked = {} -- [npc id] = already asked this login
+local function askFace(lm)
+    if asking or lm.disp or not lm.npc or asked[lm.npc] or not SetPortraitTextureFromCreatureDisplayID then
+        return
+    end
+    if not face then
+        local ok, m = pcall(CreateFrame, "PlayerModel", nil, win)
+        if not ok or not m or not m.SetCreature or not m.GetDisplayInfo then
+            asked[lm.npc] = true
+            return
+        end
+        face = m
+        m:SetSize(1, 1)
+        m:SetPoint("TOPLEFT")
+        m:SetAlpha(0)
+        m:EnableMouse(false)
+        m:SetScript("OnModelLoaded", function(self)
+            local ok2, id = pcall(self.GetDisplayInfo, self)
+            if asking and ok2 and type(id) == "number" and not ns.Secret(id) and id > 0 then
+                asking.disp = id
+                asking = nil
+                ns.Later("tracker-window", 0.2, function() ns.RefreshTrackerWindow(true) end)
+            end
+        end)
+    end
+    asked[lm.npc] = true
+    asking = lm
+    if not pcall(face.SetCreature, face, lm.npc) then
+        asking = nil
+        return
+    end
+    C_Timer.After(2, function()
+        if asking == lm then
+            asking = nil
+            ns.RefreshTrackerWindow(true)
+        end
+    end)
+end
+
+----------------------------------------------------------------------
+-- Tables: Kills, Gathering and Loot are a name and three number columns.
+-- Click a column's heading to sort by it, again to turn it round.
+----------------------------------------------------------------------
+
+local COLS = { -- from the list's right edge
+    c1 = { right = 172, w = 48 }, c2 = { right = 88, w = 80 }, c3 = { right = 4, w = 80 },
+}
+local HEADS = {
+    kills = { name = "Enemy", c1 = "Kills", c2 = "Per kill", c3 = "Total" },
+    gather = { name = "Gathered from", c1 = "Times", c2 = "Each", c3 = "Total" },
+    loot = { name = "Item", c1 = "Looted", c2 = "Vendor", c3 = "Auction" },
+}
+
+-- list = { { name =, at =, c1 =, c2 =, c3 = (numbers) }, ... }
+local function sortTable(list)
+    local by = view.sorts[view.tab]
+    local k, up = by.k, by.up
+    table.sort(list, function(a, b)
+        local x, y
+        if k == "recent" then
+            x, y = a.at or 0, b.at or 0
+        else
+            x, y = a[k] or 0, b[k] or 0
+        end
+        if x == y then
+            return a.name < b.name
+        end
+        if up then
+            return x < y
+        end
+        return x > y
+    end)
+    return list
+end
+
+local function sortBy(k)
+    local by = view.sorts[view.tab]
+    if not by then
+        return
+    end
+    if by.k == k and k ~= "recent" then
+        by.up = not by.up or nil
+    else
+        by.k, by.up = k, (k == "name") or nil
+    end
+    ns.RefreshTrackerWindow()
+end
+
+-- Draws one table row: { type = "cols", icon / id / disp, title =, c = { a, b, c }, under = a line under its mob }
+local function renderCols(r, d, width)
+    local K = kit()
+    if not r.colFs then
+        r.colFs = {}
+        for i = 1, 3 do
+            local fs = K.label(r, "GameFontHighlightSmall")
+            fs:SetJustifyH("RIGHT")
+            fs:SetWordWrap(false)
+            r.colFs[i] = fs
+        end
+    end
+    local size, x = d.under and 16 or 20, d.under and 22 or 4
+    r.icon:Show()
+    r.icon:SetAlpha(1)
+    r.icon:SetSize(size, size)
+    r.icon:ClearAllPoints()
+    r.icon:SetPoint("LEFT", x, 0)
+    if d.disp and pcall(SetPortraitTextureFromCreatureDisplayID, r.icon, d.disp) then
+        r.icon:SetTexCoord(0.15, 0.85, 0.15, 0.85) -- the middle of the round portrait
+    else
+        K.setIcon(r.icon, d.icon or (d.id and ns.Icon(d.id)))
+    end
+    if d.disp or d.id then
+        r.iconEdge:ClearAllPoints()
+        r.iconEdge:SetPoint("TOPLEFT", r.icon, "TOPLEFT", -1, 1)
+        r.iconEdge:SetPoint("BOTTOMRIGHT", r.icon, "BOTTOMRIGHT", 1, -1)
+        K.edgeFor(r.iconEdge, d.id)
+        r.iconEdge:Show()
+    end
+    for i = 1, 3 do
+        local fs, col = r.colFs[i], COLS["c" .. i]
+        fs:ClearAllPoints()
+        fs:SetPoint("RIGHT", -col.right, 0)
+        fs:SetWidth(col.w)
+        fs:SetText(d.c[i] or "")
+        fs:Show()
+    end
+    K.setFont(r.title, d.under and "GameFontHighlightSmall" or "GameFontHighlight")
+    r.title:SetPoint("LEFT", x + size + 6, 0)
+    r.title:SetWidth(width - COLS.c1.right - COLS.c1.w - x - size - 10)
+    r.title:SetText(d.title or "")
+    return d.under and 21 or 25
+end
+
+local function noSession(rows)
+    kit().Tx(rows, nil, "Start a session, then go farm: kills, loot and gold per hour are counted as you go. Quests aren't counted.")
+    return rows
+end
+
+-- A mob or a node and, when it's open, what came from it.
+local function toggleTitle(key, name)
+    local open = view.open[key]
+    return kit().GREY .. (open and "- " or "+ ") .. "|r" .. (open and "|cffffd100" or "") .. name .. (open and "|r" or "")
+end
+
+local function toggler(key)
+    return function()
+        view.open[key] = not view.open[key] or nil
+        ns.RefreshTrackerWindow(true)
+    end
+end
+
+local function buildKills(s)
     local K = kit()
     local rows = {}
-    local s = ns.TrackerSummary and ns.TrackerSummary()
     if not s then
-        K.Tx(rows, nil, "Start a session, then go farm: kills, loot and gold per hour are counted as you go. Quests aren't counted.")
-        return rows
+        return noSession(rows)
     end
-    K.Hd(rows, plural(s.kills, "kill") .. (s.active > 60 and (K.GREY .. "  " .. floor(s.kills / s.active * 3600 + 0.5) .. "/hr|r") or ""),
-        "streak " .. s.streak .. K.GREY .. ", best " .. s.best .. "|r")
-    -- Each mob is a dropdown: click it for every item it dropped this trip.
-    for _, m in ipairs(ns.TrackerMobs(view.sort)) do
+    local list = {}
+    for i, m in ipairs(ns.TrackerMobs()) do
+        list[i] = { name = m.name, at = m.at, c1 = m.k, c2 = m.perKill, c3 = m.value, m = m }
+    end
+    for _, e in ipairs(sortTable(list)) do
+        local m = e.m
         local name = m.name
-        local open = view.open[name]
-        rows[#rows + 1] = { icon = m.drops[1] and ns.Icon(m.drops[1].id) or SKULL,
-            title = K.GREY .. (open and "- " or "+ ") .. "|r" .. (open and "|cffffd100" or "") .. name .. "|r" .. K.GREY .. " x" .. m.k .. "|r",
-            sub = #m.drops > 0 and (#m.drops == 1 and "1 kind of drop" or (#m.drops .. " kinds of drop")) or "no drops yet",
-            r2 = ns.Money(m.perKill) .. K.GREY .. "/kill|r", r1 = ns.Money(m.value),
+        askFace(m.life)
+        rows[#rows + 1] = { type = "cols", icon = m.drops[1] and ns.Icon(m.drops[1].id) or SKULL, disp = m.life.disp,
+            title = toggleTitle(name, name), c = { tostring(m.k), ns.Money(m.perKill), ns.Money(m.value) },
             tipTitle = name, tip = function() return { mobDetail(m), " ", K.GREY .. "Click to show or hide its loot.|r" } end,
-            onClick = function()
-                view.open[name] = not view.open[name] or nil
-                ns.RefreshTrackerWindow(true)
-            end }
-        if open then
+            onClick = toggler(name) }
+        if view.open[name] then
             for _, d in ipairs(m.drops) do
-                local line = priceLine(d.id)
-                local tip = dropChips({ drops = { d }, k = m.k, name = m.name, life = m.life })[1].tip
-                rows[#rows + 1] = { id = d.id,
-                    title = "   " .. ns.ItemName(d.id) .. K.GREY .. "  " .. pct(d.rate) .. " of kills|r",
-                    sub = "   " .. (d.n > 0 and ("Looted " .. d.n .. "  ·  ") or "") .. line,
-                    r1 = ns.Money(d.v), r2 = K.GREY .. "each|r", tipTitle = ns.ItemName(d.id), tip = tip, onClick = false }
-            end
-            if #m.drops == 0 then
-                K.Tx(rows, nil, "Nothing dropped yet.")
-            end
-            K.Tx(rows, nil, mobDetail(m))
-        end
-    end
-    local nodes = ns.TrackerNodes()
-    if #nodes > 0 then
-        K.Hd(rows, "Gathering", plural(s.gathers, "gather"))
-        for _, e in ipairs(nodes) do
-            rows[#rows + 1] = { icon = e.items[1] and ns.Icon(e.items[1].id) or PICK,
-                title = e.name .. K.GREY .. " x" .. e.n .. "|r", r2 = ns.TRACK_CAT_LABEL[e.cat] or "", r1 = ns.Money(e.value),
-                tipTitle = e.name, onClick = false,
-                tip = function()
-                    local lines = {}
-                    for _, it in ipairs(e.items) do
-                        lines[#lines + 1] = { it.n .. " x " .. ns.ItemName(it.id), ns.Money(it.v) }
-                    end
-                    lines[#lines + 1] = " "
-                    lines[#lines + 1] = K.GREY .. "All time: gathered " .. (e.life.n or 0) .. " times, " .. ns.Money(e.life.v or 0) .. "|r"
-                    return lines
-                end }
-            if #e.items > 0 then
-                local chips = {}
-                for _, it in ipairs(e.items) do
-                    chips[#chips + 1] = { id = it.id, text = "x" .. it.n,
-                        tip = { it.n .. " from " .. plural(e.n, "gather") .. ", worth " .. ns.StripCodes(ns.Money(it.v)) } }
+                local tip = { (priceLine(d.id)) }
+                for _, line in ipairs(dropTip(m, d)) do
+                    tip[#tip + 1] = line
                 end
-                rows[#rows + 1] = { type = "chips", chips = chips }
+                rows[#rows + 1] = { type = "cols", under = true, id = d.id,
+                    title = ns.ItemName(d.id) .. K.GREY .. "  " .. pct(d.rate) .. "|r",
+                    c = { K.GREY .. "x" .. d.n .. "|r", ns.Money(d.v), ns.Money(d.v * d.n) },
+                    tipTitle = ns.ItemName(d.id), tip = tip, onClick = false }
+            end
+            if m.coin > 0 then
+                rows[#rows + 1] = { type = "cols", under = true, icon = K.COIN, title = "Coin",
+                    c = { "", ns.Money(m.coin / max(1, m.k)), ns.Money(m.coin) }, onClick = false, tip = { "Per kill, and in all." } }
+            end
+            if #m.drops == 0 and m.coin == 0 then
+                K.Tx(rows, nil, K.GREY .. "Nothing dropped yet.|r")
             end
         end
     end
-    return rows
-end
-
-local function buildLoot()
-    local K = kit()
-    local rows = {}
-    local s = ns.TrackerSummary and ns.TrackerSummary()
-    if not s then
-        K.Tx(rows, nil, "Nothing looted yet - press Start first.")
-        return rows
-    end
-    -- The same haul sold two ways: all to a vendor, or auctioned.
-    K.Hd(rows, "Vendor or auction", K.GREY .. "total, per hour|r")
-    rows[#rows + 1] = { icon = K.COIN, title = "Vendor it all", onClick = false,
-        r2 = s.vendorPerHour and (ns.Money(s.vendorPerHour) .. K.GREY .. "/hr|r") or "", r1 = ns.Money(s.vendorTotal or 0),
-        tip = { "Coin plus what shopkeepers pay for everything you looted." } }
-    rows[#rows + 1] = { icon = K.AUCTION, title = "Auction it", onClick = false,
-        r2 = s.auctionPerHour and (ns.Money(s.auctionPerHour) .. K.GREY .. "/hr|r") or "", r1 = ns.Money(s.auctionTotal or 0),
-        tip = { "Coin plus the lowest auction price after the 5% cut;", "items with no auction price count at vendor price." } }
-    K.Hd(rows, "Looted", ns.Money(s.made))
-    if s.coin > 0 then
-        rows[#rows + 1] = { icon = K.COIN, title = "Coin", r1 = ns.Money(s.coin), onClick = false,
-            tip = { "From mobs and chests." } }
-    end
-    for _, it in ipairs(s.items) do
-        local line, ve, ah = priceLine(it.id, it.n)
-        local best = (ah and (not ve or ah > ve)) and "auction" or "vendor"
-        rows[#rows + 1] = { id = it.id, title = it.n .. " x " .. ns.ItemName(it.id), sub = line,
-            r2 = it.n > 1 and (ns.Money(it.v / it.n) .. K.GREY .. " ea|r") or "", r1 = ns.Money(it.v),
-            tipTitle = ns.ItemName(it.id),
-            tip = { it.n .. " looted",
-                "Vendor: " .. (ve and ns.StripCodes(ns.Money(ve * it.n)) or "won't buy it"),
-                "Auction: " .. (ah and ns.StripCodes(ns.Money(ah * it.n)) or "no price"),
-                "Counted at the " .. best .. " price." } }
-    end
-    if #s.items == 0 and s.coin == 0 then
-        K.Tx(rows, nil, "Nothing yet.")
+    if #list == 0 then
+        K.Tx(rows, nil, "No kills yet.")
     end
     return rows
 end
 
-local function buildMoney()
+local function buildGather(s)
     local K = kit()
     local rows = {}
-    local s = ns.TrackerSummary and ns.TrackerSummary()
     if not s then
-        K.Tx(rows, nil, "Press Start first.")
-        return rows
+        return noSession(rows)
+    end
+    local list = {}
+    for i, e in ipairs(ns.TrackerNodes()) do
+        list[i] = { name = e.name, c1 = e.n, c2 = e.n > 0 and e.value / e.n or 0, c3 = e.value, e = e }
+    end
+    for _, l in ipairs(sortTable(list)) do
+        local e = l.e
+        local key = "node:" .. e.name
+        rows[#rows + 1] = { type = "cols", icon = not e.items[1] and PICK or nil, id = nil,
+            title = toggleTitle(key, e.name), c = { tostring(e.n), ns.Money(l.c2), ns.Money(l.c3) },
+            tipTitle = e.name, onClick = toggler(key),
+            tip = { ns.TRACK_CAT_LABEL[e.cat] or "Gathering",
+                K.GREY .. "All time: gathered " .. (e.life.n or 0) .. " times, " .. ns.Money(e.life.v or 0) .. "|r",
+                " ", K.GREY .. "Click to show or hide what it gave.|r" } }
+        if e.items[1] then
+            rows[#rows].icon = ns.Icon(e.items[1].id)
+        end
+        if view.open[key] then
+            for _, it in ipairs(e.items) do
+                rows[#rows + 1] = { type = "cols", under = true, id = it.id, title = ns.ItemName(it.id),
+                    c = { K.GREY .. "x" .. it.n .. "|r", ns.Money(it.v / max(1, it.n)), ns.Money(it.v) },
+                    tipTitle = ns.ItemName(it.id), tip = { (priceLine(it.id, it.n)) }, onClick = false }
+            end
+        end
+    end
+    if #list == 0 then
+        K.Tx(rows, nil, "Nothing gathered yet. Ore, herbs, skins and fish show here.")
+    end
+    return rows
+end
+
+local function buildLoot(s)
+    local K = kit()
+    local rows = {}
+    if not s then
+        return noSession(rows)
+    end
+    local list = {}
+    for i, it in ipairs(s.items) do
+        local _, ve, ah = priceLine(it.id, it.n)
+        list[i] = { name = ns.ItemName(it.id), c1 = it.n, c2 = (ve or 0) * it.n, c3 = (ah or 0) * it.n, it = it, ve = ve, ah = ah }
+    end
+    local function gold(v, best)
+        if v <= 0 then
+            return K.GREY .. "-|r"
+        end
+        local text = ns.Money(v)
+        return best and (text:gsub("|cffffffff", "|cffffd100")) or text
+    end
+    for _, l in ipairs(sortTable(list)) do
+        local it = l.it
+        local auction = l.c3 > l.c2
+        -- The better of the two is in gold.
+        rows[#rows + 1] = { type = "cols", id = it.id, title = l.name,
+            c = { tostring(it.n), gold(l.c2, not auction), gold(l.c3, auction) }, tipTitle = l.name,
+            tip = { it.n .. " looted" .. (it.n > 1 and ("  ·  " .. (priceLine(it.id, it.n))) or ""),
+                "Vendor: " .. (l.ve and ns.StripCodes(ns.Money(l.c2)) or "won't buy it"),
+                "Auction: " .. (l.ah and ns.StripCodes(ns.Money(l.c3)) or "no price"),
+                "Counted as " .. ns.StripCodes(ns.Money(it.v)) .. " in the session's value." } }
+    end
+    if #list == 0 then
+        K.Tx(rows, nil, "Nothing looted yet.")
+    end
+    return rows
+end
+
+local function buildMoney(s)
+    local K = kit()
+    local rows = {}
+    if not s then
+        return noSession(rows)
     end
     K.Hd(rows, "Real money in and out", ns.Profit(s.net))
     local inc, out = s.inc or {}, s.out or {}
@@ -261,19 +409,24 @@ local function buildMoney()
     return rows
 end
 
-local BUILD = { kills = buildKills, loot = buildLoot, money = buildMoney }
+local BUILD = { kills = buildKills, gather = buildGather, loot = buildLoot, money = buildMoney }
 
 ----------------------------------------------------------------------
 -- The window
 --
 -- Idle:      one big "Start session" button.
--- Recording: time, kills, money actually earned and the estimated value of
---            what you looted, then Pause / Save trip / Reset and the tabs.
--- Paused:    the same, with Resume as the main button (it carries on).
--- "-" folds it into a narrow status strip for while you farm.
+-- Recording: gold an hour (biggest), the session's value and the farming
+--            time; the tabs; a list that scrolls; Reset on its own at the
+--            left of the bottom bar, Pause and Save trip at the right.
+-- Paused:    the same, with Resume in place of Pause.
+-- "-" folds it into a narrow bar for while you farm.
 ----------------------------------------------------------------------
 
-local TITLE_H, STATS_H, ROW_H = 22, 36, 24
+local TITLE_H, ROW_H = 22, 24
+-- How far down each part starts, and the list's height: always the same.
+local HERO_Y, SUB_Y, TAB_Y, INFO_Y, HEAD_Y, ROWS_Y = 25, 66, 86, 111, 132, 151
+local FOOT_H, LIST_H = 32, 176
+local FULL_H = ROWS_Y + LIST_H + FOOT_H
 
 local function state()
     if ns.TrackerRunning and ns.TrackerRunning() then
@@ -319,18 +472,35 @@ local function headline(s)
             or s.perHour and ("  ·  |cffffd100" .. ns.Money(s.perHour) .. "/hr|r") or "")
 end
 
+-- The line under the tabs.
+local function infoText(s)
+    local G = kit().GREY
+    local dot = G .. "   ·   |r"
+    local function hourly(n)
+        return s.active > 60 and (floor(n / s.active * 3600 + 0.5) .. G .. " an hour|r" .. dot) or ""
+    end
+    if view.tab == "kills" then
+        return hourly(s.kills) .. G .. "Streak |r" .. s.streak .. dot .. G .. "Best |r" .. s.best
+    elseif view.tab == "gather" then
+        return hourly(s.gathers) .. plural(s.gathers, "gather")
+    elseif view.tab == "loot" then
+        return G .. "Vendor it all |r" .. ns.Money(s.vendorTotal or 0) .. dot .. G .. "Auction it |r" .. ns.Money(s.auctionTotal or 0)
+    end
+    return ""
+end
+
 local function fillStats(s)
     s = s or tick or freshSummary()
     if not s or not win then
         return
     end
     local c = win.cells
-    c[1].value:SetText(ns.Duration(max(1, s.active or s.secs)))
-    c[2].value:SetText(tostring(s.kills))
-    c[3].value:SetText(ns.Money(s.cashIn or s.coin))
-    c[4].value:SetText(ns.Money(max(0, s.made - s.coin)))
-    win.rate:SetText(s.perHour and (ns.Money(s.perHour) .. kit().GREY .. " an hour|r")
-        or (kit().GREY .. "gold/hr after 1 min|r"))
+    c[1].value:SetText(s.perHour and (ns.Money(s.perHour):gsub("|cffffffff", "|cffffd100")) or (kit().GREY .. "--|r"))
+    c[2].value:SetText(ns.Money(s.made))
+    c[3].value:SetText(ns.Duration(max(1, s.active or s.secs)))
+    local G = kit().GREY
+    win.split:SetText(G .. "Coin  |r" .. ns.Money(s.coin) .. G .. "        Loot est.  |r" .. ns.Money(max(0, s.made - s.coin)))
+    win.info:SetText(infoText(s))
 end
 
 -- The window is pinned by its top-left corner, so a change in height grows
@@ -344,15 +514,30 @@ local function pin(f)
     end
 end
 
--- Lays the window out for its state and fits it around its list: just the
--- status strip when folded, otherwise as tall as the rows need.
+-- Lays the window out for its state. Its size never depends on the list.
 local function fit(st)
     local folded = ns.db.opts.trackerCollapsed and true or false
     local idle = st == "idle"
+    local full = not folded and not idle
     for _, w in ipairs(win.sessionOnly) do
-        w:SetShown(not folded and not idle)
+        w:SetShown(full)
     end
-    win.sort:SetShown(not folded and not idle and view.tab == "kills")
+    local heads = full and HEADS[view.tab]
+    for k, h in pairs(win.heads) do
+        h:SetShown(heads and true or false)
+        if heads then
+            local by = view.sorts[view.tab]
+            local on = by.k == k
+            h.text:SetText(heads[k])
+            h.text:SetTextColor(on and 1 or 0.89, on and 0.95 or 0.753, on and 0.8 or 0.416)
+            h.up:SetShown(on and by.up and true or false)
+            h.down:SetShown(on and not by.up)
+        end
+    end
+    win.headRule:SetShown(heads and true or false)
+    win.recent:SetShown(full and view.tab == "kills")
+    win.recent:SetOn(view.sorts.kills.k == "recent")
+    win.info:SetShown(heads and true or false)
     win.startBig:SetShown(not folded and idle)
     win.title:SetShown(not folded)
     win.titleIcon:SetShown(not folded)
@@ -364,18 +549,32 @@ local function fit(st)
     win.list.clip:SetShown(not folded)
     win.fold:SetLabel(folded and "+" or "-")
     if folded then
-        win:SetSize(W, TITLE_H)
+        win:SetSize(FOLD_W, TITLE_H)
         return
     end
-    local chrome = idle and (TITLE_H + ROW_H + 10) or (TITLE_H + STATS_H + ROW_H * 2 + 8)
+    local top = idle and (TITLE_H + ROW_H + 10) or (heads and ROWS_Y or INFO_Y)
+    local height = idle and (top + max(20, win.list.contentH or 0) + 6) or FULL_H
+    local foot = idle and 4 or FOOT_H
     win.list.clip:ClearAllPoints()
-    win.list.clip:SetPoint("TOPLEFT", win, "TOPLEFT", 4, -chrome)
-    win.list.clip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -4, 4)
-    local listH = max(20, min(MAX_LIST, win.list.contentH or 0))
+    win.list.clip:SetPoint("TOPLEFT", win, "TOPLEFT", 4, -top)
+    win.list.clip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -4, foot)
     win.list.viewW = W - 8
-    win.list.viewH = listH
-    win:SetSize(W, chrome + listH + 4)
+    win.list.viewH = height - top - foot
+    win:SetSize(W, height)
     win.list:Apply()
+end
+
+-- Folds or opens it. The right edge stays put, so "-" and "+" are in the
+-- same place.
+local function toggleFold()
+    local left, top, old = win:GetLeft(), win:GetTop(), win:GetWidth()
+    ns.db.opts.trackerCollapsed = not ns.db.opts.trackerCollapsed or nil
+    ns.RefreshTrackerWindow(true)
+    if left and top then
+        win:ClearAllPoints()
+        win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left + old - win:GetWidth(), top)
+        pin(win)
+    end
 end
 
 function ns.RefreshTrackerWindow(keepScroll)
@@ -394,18 +593,22 @@ function ns.RefreshTrackerWindow(keepScroll)
     local s = freshSummary()
     win.head:SetText(headline(s))
     win.start:SetLabel(st == "paused" and "Resume" or "Pause")
+    win.start.bars:SetShown(st == "recording")
+    win.start.text:ClearAllPoints()
+    win.start.text:SetPoint("CENTER", st == "recording" and 7 or 0, 0)
     win.start:SetPrimary(st == "paused")
     win.compactToggle.play:SetShown(st ~= "recording")
     win.compactToggle.pause:SetShown(st == "recording")
     win.compactToggle.tip = st == "recording" and "Pause farming session"
         or st == "paused" and "Resume farming session" or "Start farming session"
-    win.sort:SetLabel(SORT_LABEL[view.sort])
+    win.tabs.kills:SetLabel("Kills " .. kit().GREY .. (s and s.kills or 0) .. "|r")
+    win.tabs.gather:SetLabel("Gathering " .. kit().GREY .. (s and s.gathers or 0) .. "|r")
     for key, b in pairs(win.tabs) do
         b:SetOn(key == view.tab)
     end
     fillStats(s)
     if not ns.db.opts.trackerCollapsed then
-        local ok, rows = pcall(BUILD[view.tab])
+        local ok, rows = pcall(BUILD[view.tab], s)
         if not ok then
             ns.Err("tracker-" .. view.tab, rows)
             rows = { { type = "text", text = "Something went wrong here. Type /gold debug for the details." } }
@@ -420,7 +623,7 @@ local function create()
     local K = kit()
     local C = K.C
     local f = CreateFrame("Frame", "ForeverGoldTracker", UIParent)
-    f:SetSize(W, 120)
+    f:SetSize(W, FULL_H)
     -- Its size (2026-11-26), set from Forever UI's Edit Mode handle; the
     -- saved position is in the window's own (scaled) units, so the size
     -- goes on first.
@@ -467,9 +670,10 @@ local function create()
         self:StopMovingOrSizing()
         pin(self)
     end)
-    K.skin(f)
+    -- Solid, so it reads over any scenery.
+    K.skin(f, C.bg[1], C.bg[2], C.bg[3], 1)
 
-    -- Use the window's single translucent backing throughout; a restrained
+    -- A restrained
     -- rule separates the header when expanded without doubling the bottom
     -- edge of the folded strip.
     f.headerRule = K.tex(f, "BORDER", C.goldEdge[1], C.goldEdge[2], C.goldEdge[3], 0.35)
@@ -490,8 +694,7 @@ local function create()
     local close = K.closeButton(f, 16, 16, function() f:Hide() end)
     close:SetPoint("TOPRIGHT", -3, -3)
     f.fold = K.button(f, "", 16, 16, function()
-        ns.db.opts.trackerCollapsed = not ns.db.opts.trackerCollapsed or nil
-        ns.RefreshTrackerWindow(true)
+        toggleFold()
     end)
     f.fold:SetPoint("RIGHT", close, "LEFT", -2, 0)
     -- Drawn gold "-" / "+" lines, the same as the damage meter's and the
@@ -560,33 +763,29 @@ local function create()
     f.startBig:SetPoint("TOPLEFT", 4, -(TITLE_H + 6))
     f.startBig:SetPrimary(true)
 
-    -- What matters while you farm: real money apart from the estimate.
+    -- Gold an hour first and biggest, then what it's all worth and the time.
     f.cells = {}
-    local cellW = floor((W - 8) / 4)
-    -- Short captions, each clipped to its own cell, so they can't run into
-    -- the next one at a large UI scale. The tooltip on each says it in full.
+    local cellW = floor((W - 16) / 3)
     local CAPS = {
+        { "Est. gold / hr", "What this session makes per hour of farming, at today's prices. It shows after a minute." },
+        { "Session value", "Coin looted plus the estimated value of the items you've looted (not sold yet). Money that really changed hands is on the Money tab." },
         { "Time", "Farming time: the clock stops 3 minutes after your last kill, loot, gather or coin, and doesn't run in cities or inns." },
-        { "Kills", "Mobs you've killed this session." },
-        { "Earned", "Money actually earned: coin looted plus vendor and auction sales." },
-        { "Loot, est.", "Estimated value of the items you've looted (not sold yet)." },
     }
     for i, cap in ipairs(CAPS) do
         local cell = session(CreateFrame("Frame", nil, f))
-        cell:SetSize(cellW, STATS_H - 4)
-        cell:SetPoint("TOPLEFT", 4 + (i - 1) * cellW, -(TITLE_H + 3))
+        cell:SetSize(cellW, 38)
+        cell:SetPoint("TOPLEFT", 8 + (i - 1) * cellW, -HERO_Y)
         if i > 1 then
             cell.separator = K.tex(cell, "BORDER", C.goldEdge[1], C.goldEdge[2], C.goldEdge[3], 0.25)
             cell.separator:SetPoint("TOPLEFT", 0, -3)
-            cell.separator:SetPoint("BOTTOMLEFT", 0, 3)
+            cell.separator:SetPoint("BOTTOMLEFT", 0, 1)
             cell.separator:SetWidth(1)
         end
-        cell.caption = K.label(cell, "GameFontDisableSmall", cap[1])
-        cell.caption:SetTextColor(0.639, 0.584, 0.467)
-        cell.caption:SetPoint("TOPLEFT", 4, -2)
-        cell.caption:SetWidth(cellW - 6)
+        cell.caption = K.label(cell, "GameFontNormalSmall", cap[1])
+        cell.caption:SetTextColor(C.head[1], C.head[2], C.head[3])
+        cell.caption:SetPoint("TOPLEFT", 8, -2)
+        cell.caption:SetWidth(cellW - 10)
         cell.caption:SetWordWrap(false)
-        cell.caption:SetJustifyH("LEFT")
         cell:EnableMouse(true)
         cell:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -595,77 +794,148 @@ local function create()
             GameTooltip:Show()
         end)
         cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        cell.value = K.label(cell, "GameFontHighlight")
+        cell.value = K.label(cell, "GameFontHighlightLarge")
         cell.value:SetTextColor(C.text[1], C.text[2], C.text[3])
-        cell.value:SetPoint("TOPLEFT", 4, -15)
-        cell.value:SetWidth(cellW - 6)
+        if i == 1 then
+            local path, _, flags = cell.value:GetFont()
+            if type(path) == "string" then
+                pcall(cell.value.SetFont, cell.value, path, 20, flags or "")
+            end
+        end
+        cell.value:SetPoint("BOTTOMLEFT", 8, 2)
+        cell.value:SetWidth(cellW - 10)
         cell.value:SetWordWrap(false)
         f.cells[i] = cell
     end
-    local rule = session(CreateFrame("Frame", nil, f))
-    rule:SetPoint("TOPLEFT", 4, -(TITLE_H + STATS_H))
-    rule:SetPoint("TOPRIGHT", -4, -(TITLE_H + STATS_H))
-    rule:SetHeight(1)
-    K.tex(rule, "BORDER", C.edge[1], C.edge[2], C.edge[3], 0.6):SetAllPoints()
-
-    local y = -(TITLE_H + STATS_H + 4)
-    f.start = session(K.button(f, "Pause", 58, 18, function() ns.TrackerToggle() end))
-    f.start:SetPoint("TOPLEFT", 4, y)
-    f.save = session(K.button(f, "Save trip", 62, 18, function() ns.StopSession() end))
-    f.save:SetPoint("LEFT", f.start, "RIGHT", 3, 0)
-    f.reset = session(K.button(f, "Reset", 46, 18, function() ns.TrackerReset() end))
-    f.reset:SetPoint("LEFT", f.save, "RIGHT", 3, 0)
-    f.rate = session(K.label(f, "GameFontHighlightSmall"))
-    -- Fills the gap right of Reset and no further, so it shortens instead
-    -- of sliding under the buttons.
-    f.rate:SetPoint("TOPRIGHT", -6, y - 3)
-    f.rate:SetPoint("LEFT", f.reset, "RIGHT", 6, 0)
-    f.rate:SetJustifyH("RIGHT")
-    f.rate:SetWordWrap(false)
+    local function rule(y)
+        local r = session(CreateFrame("Frame", nil, f))
+        r:SetPoint("TOPLEFT", 8, -y)
+        r:SetPoint("TOPRIGHT", -8, -y)
+        r:SetHeight(1)
+        K.tex(r, "BORDER", C.edge[1], C.edge[2], C.edge[3], 0.6):SetAllPoints()
+        return r
+    end
+    rule(SUB_Y - 1)
+    f.split = session(K.label(f, "GameFontHighlightSmall"))
+    f.split:SetPoint("TOPLEFT", 8, -(SUB_Y + 3))
+    f.split:SetPoint("TOPRIGHT", -8, -(SUB_Y + 3))
+    f.split:SetJustifyH("CENTER")
+    f.split:SetWordWrap(false)
 
     f.tabs = {}
-    local x = 4
-    local function tabIcon(b, path)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetSize(12, 12)
-        b.icon:SetPoint("LEFT", 2, 0)
-        b.icon:SetTexture(path)
-        b.text:ClearAllPoints()
-        b.text:SetPoint("LEFT", b.icon, "RIGHT", 1, 0)
-        b.text:SetPoint("RIGHT", -1, 0)
-        b.text:SetJustifyH("CENTER")
-    end
-    for _, t in ipairs({ { "kills", "Kills", SKULL, 45 }, { "loot", "Loot", ART .. "bag-inventory.tga", 45 },
-        { "money", "Money", ART .. "gold-coin.tga", 57 } }) do
+    local x = 6
+    for _, t in ipairs({ { "kills", "Kills", 76 }, { "gather", "Gathering", 104 }, { "loot", "Loot", 68 }, { "money", "Money", 70 } }) do
         local key = t[1]
-        local b = session(K.button(f, t[2], t[4], 18, function()
+        local b = session(K.button(f, t[2], t[3], 21, function()
             view.tab = key
             ns.RefreshTrackerWindow()
         end))
-        tabIcon(b, t[3])
-        b:SetPoint("TOPLEFT", x, y - ROW_H)
+        b:SetPoint("TOPLEFT", x, -TAB_Y)
         f.tabs[key] = b
-        x = x + t[4] + 3
+        x = x + t[3] + 3
     end
     -- The full dashboard, in the main window.
-    f.stats = session(K.button(f, "Stats", 45, 18, function()
+    f.stats = session(K.button(f, "Stats", W - 6 - x, 21, function()
         if ns.ShowMain then
             ns.ShowMain()
         end
         ns.ShowTab("farming")
     end))
-    tabIcon(f.stats, ART .. "farming-stats.tga")
-    f.stats:SetPoint("TOPLEFT", x, y - ROW_H)
-    f.sort = K.button(f, "Sort: Recent", 74, 18, function()
-        view.sort = SORT_NEXT[view.sort] or "recent"
-        ns.RefreshTrackerWindow()
-    end)
-    f.sort:SetPoint("TOPRIGHT", -4, y - ROW_H)
+    f.stats:SetPoint("TOPLEFT", x, -TAB_Y)
+
+    f.info = K.label(f, "GameFontHighlightSmall")
+    f.info:SetPoint("TOPLEFT", 10, -(INFO_Y + 4))
+    f.info:SetPoint("RIGHT", f, "RIGHT", -84, 0)
+    f.info:SetWordWrap(false)
+    f.recent = K.button(f, "Recent", 66, 17, function() sortBy("recent") end)
+    f.recent:SetPoint("TOPRIGHT", -8, -(INFO_Y + 1))
+
+    -- The column headings. They line up with the rows' columns.
+    f.heads = {}
+    local listW = W - 16 -- the list, less its scrollbar
+    local function arrow(h, up)
+        -- A small triangle from three lines.
+        local a = CreateFrame("Frame", nil, h)
+        a:SetSize(7, 4)
+        for i = 0, 2 do
+            local t = K.tex(a, "OVERLAY", 1, 0.95, 0.8, 1)
+            t:SetSize(up and 1 + i * 2 or 5 - i * 2, 1)
+            t:SetPoint("TOP", 0, -i)
+        end
+        return a
+    end
+    for _, k in ipairs({ "name", "c1", "c2", "c3" }) do
+        local h = CreateFrame("Button", nil, f)
+        h.text = K.label(h, "GameFontNormalSmall")
+        h.text:SetWordWrap(false)
+        h.up, h.down = arrow(h, true), arrow(h, false)
+        if k == "name" then
+            h:SetSize(140, 16)
+            h:SetPoint("TOPLEFT", 8, -HEAD_Y)
+            h.text:SetPoint("LEFT", 2, 0)
+            for _, a in ipairs({ h.up, h.down }) do a:SetPoint("LEFT", h.text, "RIGHT", 3, 0) end
+        else
+            local col = COLS[k]
+            h:SetSize(col.w, 16)
+            h:SetPoint("TOPRIGHT", f, "TOPLEFT", 4 + listW - col.right, -HEAD_Y)
+            h.text:SetPoint("RIGHT", 0, 0)
+            h.text:SetJustifyH("RIGHT")
+            for _, a in ipairs({ h.up, h.down }) do a:SetPoint("RIGHT", h.text, "LEFT", -3, 0) end
+        end
+        h:SetScript("OnClick", function() sortBy(k) end)
+        h:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1) end)
+        h:SetScript("OnLeave", function() fit(state()) end)
+        f.heads[k] = h
+    end
+    f.headRule = K.tex(f, "BORDER", C.edge[1], C.edge[2], C.edge[3], 0.6)
+    f.headRule:SetPoint("TOPLEFT", 8, -(ROWS_Y - 2))
+    f.headRule:SetPoint("TOPRIGHT", -8, -(ROWS_Y - 2))
+    f.headRule:SetHeight(1)
+
+    -- The bottom bar. Reset is on its own at the far left, plain, and asks
+    -- for a second click.
+    rule(FULL_H - FOOT_H + 1)
+    f.reset = session(K.button(f, "Reset", 84, 20, function(self)
+        if self.sure then
+            self.sure = nil
+            self:SetLabel("Reset")
+            ns.TrackerReset()
+            return
+        end
+        local mark = {}
+        self.sure = mark
+        self:SetLabel("|cffff7070Click to clear|r")
+        C_Timer.After(4, function()
+            if self.sure == mark then
+                self.sure = nil
+                self:SetLabel("Reset")
+            end
+        end)
+    end))
+    f.reset:SetPoint("BOTTOMLEFT", 6, 6)
+    f.reset.bg:SetAlpha(0)
+    for _, e in ipairs(f.reset.edges) do e:SetAlpha(0) end
+    f.reset.text:ClearAllPoints()
+    f.reset.text:SetPoint("LEFT", 4, 0)
+    f.save = session(K.button(f, "Save trip", 92, 21, function() ns.StopSession() end))
+    f.save:SetPoint("BOTTOMRIGHT", -8, 5)
+    f.save:SetPrimary(true)
+    f.start = session(K.button(f, "Pause", 82, 21, function() ns.TrackerToggle() end))
+    f.start:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
+    f.start.bars = CreateFrame("Frame", nil, f.start)
+    f.start.bars:SetSize(8, 9)
+    f.start.bars:SetPoint("RIGHT", f.start.text, "LEFT", -5, 0)
+    for _, side in ipairs({ "LEFT", "RIGHT" }) do
+        local bar = K.tex(f.start.bars, "OVERLAY", C.btnText[1], C.btnText[2], C.btnText[3], 1)
+        bar:SetSize(2, 9)
+        bar:SetPoint(side)
+    end
 
     f.list = K.createList(f)
     f.list.compact = true
-    f.list.rightW = 64
-    f.list.right2W = 74
+    f.list.rightW = 90
+    f.list.right2W = 80
+    f.list.renderCols = renderCols
 
     -- The clock and the numbers tick every second. It looks four times a
     -- second and redraws when the second changes, so none is skipped.

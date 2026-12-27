@@ -881,9 +881,9 @@ check(not ns.TrackerWindowShown(), "Kills & Loot window starts closed")
 ns.ToggleTrackerWindow()
 local TW = ForeverGoldTracker
 check(TW and ns.TrackerWindowShown() and ns.db.opts.trackerShown, "Kills & Loot window opens on its own")
-check(TW.bg._color[4] == ns.UIKit.C.bg[4] and TW.titleIcon._texture:find("gold%-gather%.tga")
-    and TW.headerRule:IsShown() and TW.cells[2].separator and TW.cells[4].separator,
-    "the farming tracker has the themed translucent panel, header and separate stat cells")
+check(TW.bg._color[4] == 1 and TW.titleIcon._texture:find("gold%-gather%.tga")
+    and TW.headerRule:IsShown() and TW.cells[2].separator and TW.cells[3].separator,
+    "the farming tracker has the themed solid panel, header and separate stat cells")
 dumpRows("Kills (not started)", 3, TW.list)
 check(TW.startBig:IsShown() and not TW.reset:IsShown() and not TW.cells[1]:IsShown() and strip(TW.state:GetText()) == "Idle",
     "idle: just Start session, no Reset or Save")
@@ -999,12 +999,11 @@ check(sum.made > 137 and math.abs(sum.made - (sum.coin + sum.lootValue)) < 0.01,
 check(sum.net == 137 + 500 + 950 + 300 - 120, "real money in minus out: " .. sum.net)
 do
     local view = ns.TrackerUI.view
-    check(TW.tabs.kills.icon._texture:find("gold%-skull%.tga") and TW.tabs.loot.icon._texture:find("bag%-inventory%.tga")
-        and TW.tabs.money.icon._texture:find("gold%-coin%.tga") and TW.stats.icon._texture:find("farming%-stats%.tga"),
-        "the farming tracker tabs use matching gold icons")
-    for _, tab in ipairs({ "kills", "loot", "money" }) do
+    local fullH = TW:GetHeight()
+    for _, tab in ipairs({ "kills", "gather", "loot", "money" }) do
         TW.tabs[tab]._scripts.OnClick(TW.tabs[tab])
-        check(view.tab == tab, "window tab " .. tab)
+        check(view.tab == tab and TW:GetHeight() == fullH, "window tab " .. tab .. ", same size")
+        check(TW.heads.c1:IsShown() == (tab ~= "money"), "column headings on the tables only: " .. tab)
         dumpRows("Kills & Loot: " .. tab, 40, TW.list)
         pokeRows(TW.list)
     end
@@ -1023,26 +1022,59 @@ do
         local dropRow
         for i = 1, TW.list.count do
             local d = TW.list.rows[i].d
-            if d.id == 2589 and strip(d.title or ""):find("of kills") then dropRow = d end
+            if d.id == 2589 and d.under then dropRow = d end
         end
-        check(dropRow and strip(dropRow.sub or ""):find("Vendor") and strip(dropRow.sub or ""):find("Auction"),
-            "each drop in the dropdown shows its vendor and auction price: " .. tostring(dropRow and strip(dropRow.sub or "")))
+        check(dropRow and strip(dropRow.tip[1]):find("Vendor") and strip(dropRow.tip[1]):find("Auction"),
+            "each drop in the dropdown has its vendor and auction price: " .. tostring(dropRow and strip(dropRow.tip[1])))
     end
     dumpRows("Kills (Kolkar Drudge open)", 40, TW.list)
-    for _ = 1, 3 do
-        TW.sort._scripts.OnClick(TW.sort)
+    -- sorting by column, and turning it round
+    view.open = {}
+    local function names() local n = {}; for i = 1, TW.list.count do n[i] = strip(TW.list.rows[i].d.title):gsub("^[+-] ", "") end return n end
+    local function head(k) TW.heads[k]._scripts.OnClick(TW.heads[k]) end
+    ns.Tracker().mob["Aged Boar"] = { k = 3, at = 1, z = {}, items = {}, coin = 1, good = 0, since = 3, drops = {} }
+    head("name"); local up = names(); head("name"); local down = names()
+    check(#up >= 2 and up[1] < up[#up] and up[1] == down[#down], "click Enemy: A to Z, again: Z to A")
+    head("c3"); local mobs = ns.TrackerMobs("value")
+    check(names()[1] == mobs[1].name and TW.heads.c3.down:IsShown() and not TW.heads.c3.up:IsShown(), "click Total: most gold first")
+    head("c1"); check(names()[1] == ns.TrackerMobs("kills")[1].name, "click Kills: most kills first")
+    TW.recent._scripts.OnClick(TW.recent)
+    check(view.sorts.kills.k == "recent" and names()[1] == ns.TrackerMobs("recent")[1].name, "Recent: last killed first")
+    ns.Tracker().mob["Aged Boar"] = nil
+    ns.RefreshTrackerWindow()
+    -- any number of different mobs: the window keeps its size, the list scrolls
+    do
+        local t, h = ns.Tracker(), TW:GetHeight()
+        for i = 1, 60 do t.mob["Test Mob " .. i] = { k = 1, at = 0, z = {}, items = {}, coin = 5, good = 0, since = 0, drops = {} } end
+        ns.RefreshTrackerWindow()
+        check(TW:GetHeight() == h and TW.list.count >= 60 and TW.list.contentH > TW.list.viewH and TW.list.bar:IsShown(),
+            "60 different mobs: same height (" .. h .. "), with a scrollbar")
+        for i = 1, 60 do t.mob["Test Mob " .. i] = nil end
+        -- a portrait once the game gives the creature's display number
+        local lm = ns.TrackerLife().mobs["Kolkar Drudge"]
+        local old = lm.disp
+        lm.disp = 1234
+        local shown
+        SetPortraitTextureFromCreatureDisplayID = function(_, id) shown = id end
+        ns.RefreshTrackerWindow()
+        check(shown == 1234, "a known mob shows its portrait")
+        lm.disp, SetPortraitTextureFromCreatureDisplayID = old, nil
+        ns.RefreshTrackerWindow()
     end
-    check(view.sort == "recent", "sort goes round recent, kills, gold")
     TW._scripts.OnDragStop(TW)
     check(type(ns.db.opts.trackerPos) == "table", "window position saved")
     check(not TW.startBig:IsShown() and TW.reset:IsShown() and TW.cells[3]:IsShown()
         and strip(TW.state:GetText()) == "Recording" and TW.start.text:GetText() == "Pause", "recording: stats, Pause, Save and Reset")
     out("  stats: " .. strip(TW.cells[1].value:GetText()) .. " | " .. strip(TW.cells[2].value:GetText()) .. " | "
-        .. strip(TW.cells[3].value:GetText()) .. " | " .. strip(TW.cells[4].value:GetText()))
+        .. strip(TW.cells[3].value:GetText()) .. " | " .. strip(TW.split:GetText()))
+    TW.reset._scripts.OnClick(TW.reset)
+    check(ns.Tracker().kills > 0 and strip(TW.reset.text:GetText()) == "Click to clear", "Reset asks for a second click")
+    M.advance(5)
+    check(strip(TW.reset.text:GetText()) == "Reset" and ns.Tracker().kills > 0, "and forgets the first after a few seconds")
     local expandedWidth = TW:GetWidth()
     TW.fold._scripts.OnClick(TW.fold)
-    check(ns.db.opts.trackerCollapsed and TW:GetHeight() == 22 and TW:GetWidth() == expandedWidth and TW.head:IsShown(),
-        "fold down to a status strip with the same width")
+    check(ns.db.opts.trackerCollapsed and TW:GetHeight() == 22 and TW:GetWidth() < expandedWidth and TW.head:IsShown(),
+        "fold down to a small bar")
     check(TW.compactToggle:IsShown() and TW.compactReset:IsShown() and TW.compactToggle.pause:IsShown(),
         "minimized tracker exposes stop and reset controls")
     TW.compactToggle._scripts.OnClick(TW.compactToggle)
@@ -1067,7 +1099,7 @@ end
 if TW and TW:IsShown() then -- 1.12.25: the time moves one second at a time
     ns.TrackerReset(); M.advance(1)
     local last, jumps, seen = ns.TrackerActiveSeconds(), 0, 0
-    local function shown() local m, s = strip(TW.cells[1].value:GetText()):match("(%d+):(%d+)"); return m and m * 60 + s end
+    local function shown() local m, s = strip(TW.cells[3].value:GetText()):match("(%d+):(%d+)"); return m and m * 60 + s end
     local was
     local now0, clock0 = M.now, M.clock
     for _ = 1, 200 do -- 20 seconds of frames; time() is whole seconds, out of step with GetTime()
@@ -1390,11 +1422,8 @@ do
     ns.FarmUsualPerHour = realUsual
     -- The session window shows vendor against auction
     TW.tabs.loot._scripts.OnClick(TW.tabs.loot)
-    local vend = false
-    for i = 1, TW.list.count do
-        if (TW.list.rows[i].d.title or ""):find("Vendor it all", 1, true) then vend = true end
-    end
-    check(vend, "Farming Session > Loot: vendor it all vs auction it")
+    check(strip(TW.info:GetText()):find("Vendor it all") and strip(TW.info:GetText()):find("Auction it"),
+        "Farming Session > Loot: vendor it all vs auction it: " .. strip(TW.info:GetText()))
     TW.tabs.kills._scripts.OnClick(TW.tabs.kills)
     TW.stats._scripts.OnClick(TW.stats)
     check(ForeverGoldFrame:IsShown(), "Stats opens the dashboard")

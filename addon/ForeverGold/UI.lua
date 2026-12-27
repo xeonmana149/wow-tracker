@@ -794,6 +794,9 @@ local function hideExtras(r)
         r.barBg:Hide()
         r.barFg:Hide()
     end
+    for _, c in ipairs(r.colFs or {}) do
+        c:Hide()
+    end
 end
 
 local function cellEnter(self)
@@ -1071,6 +1074,10 @@ local function renderRow(r, d, width)
         r.graph:Show()
         r.graph:Draw(d.points or {}, d.span, d.graph)
         return h
+    elseif d.type == "cols" and r.list.renderCols then
+        -- A table row, drawn by the window that owns the list (TrackerUI.lua).
+        r:EnableMouse(true)
+        return r.list.renderCols(r, d, width)
     elseif d.type == "cards" then
         r.title:SetText("")
         return renderCards(r, d, width)
@@ -1688,7 +1695,7 @@ end
 -- The same building blocks, for the other windows (TrackerUI.lua).
 ns.UIKit = { tex = tex, skin = skin, label = label, button = button, closeButton = closeButton, setIcon = setIcon,
     createList = createList, scrollBar = scrollBar, Hd = Hd, Tx = Tx, GREY = GREY, COIN = COIN, LOGO = LOGO, rowLeave = rowLeave,
-    C = C, SERIF_L = SERIF_L, SERIF_M = SERIF_M, edgeFor = edgeFor, AUCTION = AUCTION }
+    C = C, SERIF_L = SERIF_L, SERIF_M = SERIF_M, edgeFor = edgeFor, setFont = setFont, AUCTION = AUCTION }
 
 local SRC = { vendor = "from a vendor", ah = "auction house", craft = "you make it", old = "last price seen" }
 
