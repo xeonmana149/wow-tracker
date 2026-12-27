@@ -547,6 +547,7 @@ local function fit(st)
     win.compactToggle:SetShown(folded)
     win.compactReset:SetShown(folded)
     win.list.clip:SetShown(not folded)
+    win.grip:SetShown(not folded)
     win.fold:SetLabel(folded and "+" or "-")
     if folded then
         win:SetSize(FOLD_W, TITLE_H)
@@ -562,6 +563,52 @@ local function fit(st)
     win.list.viewH = height - top - foot
     win:SetSize(W, height)
     win.list:Apply()
+end
+
+-- At other sizes a 1-pixel line can fall between two pixels and vanish.
+-- Drawing the lines off the pixel grid keeps them all visible.
+local function soften(frame)
+    if not frame.GetRegions or not frame.GetChildren then
+        return
+    end
+    for _, t in ipairs({ frame:GetRegions() }) do
+        if not t.fgSoft and t.SetSnapToPixelGrid and t.SetTexelSnappingBias then
+            t.fgSoft = true
+            pcall(t.SetSnapToPixelGrid, t, false)
+            pcall(t.SetTexelSnappingBias, t, 0)
+        end
+    end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        soften(child)
+    end
+end
+
+local softRows
+local function softenIfScaled()
+    if ns.db.opts.trackerScale and softRows ~= #win.list.rows then
+        softRows = #win.list.rows
+        soften(win)
+    end
+end
+
+-- Scales everything in the window, with its top left corner staying at
+-- left, top (in the screen's own units).
+local MIN_SCALE, MAX_SCALE = 0.5, 1.5
+local function scaleTo(s, left, top)
+    s = floor(max(MIN_SCALE, min(MAX_SCALE, s)) * 100 + 0.5) / 100
+    win:SetScale(s)
+    win:ClearAllPoints()
+    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / s, top / s)
+    ns.db.opts.trackerScale = s ~= 1 and s or nil
+    softenIfScaled()
+    return s
+end
+
+local function corner()
+    local left, top, s = win:GetLeft(), win:GetTop(), win:GetScale() or 1
+    if left and top then
+        return left * s, top * s
+    end
 end
 
 -- Folds or opens it. The right edge stays put, so "-" and "+" are in the
@@ -617,6 +664,7 @@ function ns.RefreshTrackerWindow(keepScroll)
         win.list:SetRows(rows, keepScroll)
     end
     fit(st)
+    softenIfScaled()
 end
 
 local function create()
@@ -918,7 +966,7 @@ local function create()
     f.reset.text:ClearAllPoints()
     f.reset.text:SetPoint("LEFT", 4, 0)
     f.save = session(K.button(f, "Save trip", 92, 21, function() ns.StopSession() end))
-    f.save:SetPoint("BOTTOMRIGHT", -8, 5)
+    f.save:SetPoint("BOTTOMRIGHT", -17, 5)
     f.save:SetPrimary(true)
     f.start = session(K.button(f, "Pause", 82, 21, function() ns.TrackerToggle() end))
     f.start:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
@@ -930,6 +978,82 @@ local function create()
         bar:SetSize(2, 9)
         bar:SetPoint(side)
     end
+
+    -- The corner to drag: the whole window scales, text and all.
+    local grip = CreateFrame("Button", nil, f)
+    f.grip = grip
+    grip:SetSize(15, 15)
+    grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip:SetFrameLevel((f:GetFrameLevel() or 0) + 20)
+    grip:RegisterForClicks("RightButtonUp")
+    grip.dots = {}
+    for _, p in ipairs({ { 2, 2 }, { 6, 2 }, { 10, 2 }, { 2, 6 }, { 6, 6 }, { 2, 10 } }) do
+        local t = K.tex(grip, "OVERLAY", C.goldEdge[1], C.goldEdge[2], C.goldEdge[3], 0.8)
+        t:SetSize(2, 2)
+        t:SetPoint("BOTTOMRIGHT", -p[1], p[2])
+        grip.dots[#grip.dots + 1] = t
+    end
+    local function stop()
+        if grip.drag then
+            grip.drag = nil
+            grip:SetScript("OnUpdate", nil)
+            pin(f)
+            GameTooltip:Hide()
+        end
+    end
+    local function follow()
+        local d = grip.drag
+        if not d then
+            return
+        end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+            stop()
+            return
+        end
+        -- How far the cursor is from the fixed corner, against where it began.
+        local x, y = GetCursorPosition()
+        local u = UIParent:GetEffectiveScale() or 1
+        local dx, dy = x / u - d.left, d.top - y / u
+        local along = (dx * d.dx + dy * d.dy) / (d.dx * d.dx + d.dy * d.dy)
+        local s = scaleTo(d.scale * along, d.left, d.top)
+        if s ~= d.shown then
+            d.shown = s
+            GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+            GameTooltip:SetText(floor(s * 100 + 0.5) .. "%", 1, 0.82, 0)
+            GameTooltip:Show()
+        end
+    end
+    grip:SetScript("OnMouseDown", function(_, which)
+        local left, top = corner()
+        if which ~= "LeftButton" or not left then
+            return
+        end
+        local x, y = GetCursorPosition()
+        local u = UIParent:GetEffectiveScale() or 1
+        local dx, dy = x / u - left, top - y / u
+        if dx <= 0 or dy <= 0 then
+            return
+        end
+        grip.drag = { left = left, top = top, dx = dx, dy = dy, scale = f:GetScale() or 1 }
+        grip:SetScript("OnUpdate", follow)
+    end)
+    grip:SetScript("OnMouseUp", stop)
+    grip:SetScript("OnHide", stop)
+    grip:SetScript("OnClick", function(_, which)
+        local left, top = corner()
+        if which == "RightButton" and left then
+            scaleTo(1, left, top)
+            pin(f)
+        end
+    end)
+    grip:SetScript("OnEnter", function()
+        if grip.drag then return end
+        GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
+        GameTooltip:AddLine("Text and buttons scale with it. Right-click for normal size.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() if not grip.drag then GameTooltip:Hide() end end)
 
     f.list = K.createList(f)
     f.list.compact = true

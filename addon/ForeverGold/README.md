@@ -78,6 +78,8 @@ estimated value of your loot) and the farming time. Below are the tabs:
 
 Click a column heading to sort by it, again to turn it round; "Recent" puts
 the last mob killed first. The window keeps one size and the list scrolls.
+Drag its bottom right corner to make all of it smaller or bigger, text
+included (50% to 150%); right-click the corner for normal size.
 Pause/Resume and Save trip are at the bottom right (nothing counts while
 paused; a saved trip goes to Farming > History, the last 100). Reset is on its
 own at the bottom left and needs a second click. In Farming >

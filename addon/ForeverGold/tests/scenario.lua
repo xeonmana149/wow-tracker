@@ -1067,6 +1067,35 @@ do
         and strip(TW.state:GetText()) == "Recording" and TW.start.text:GetText() == "Pause", "recording: stats, Pause, Save and Reset")
     out("  stats: " .. strip(TW.cells[1].value:GetText()) .. " | " .. strip(TW.cells[2].value:GetText()) .. " | "
         .. strip(TW.cells[3].value:GetText()) .. " | " .. strip(TW.split:GetText()))
+    do -- 1.13.1: drag the corner to scale the whole window
+        local real, realDown, l0, t0, gl, gt, gs = GetCursorPosition, IsMouseButtonDown, 100, 900, TW.GetLeft, TW.GetTop, TW.GetScale
+        local sc = 1
+        local setS = TW.SetScale
+        TW.SetScale = function(_, s) sc = s end
+        TW.GetScale = function() return sc end
+        TW.GetLeft = function() return l0 / sc end
+        TW.GetTop = function() return t0 / sc end
+        local u = UIParent:GetEffectiveScale() or 1
+        local cx, cy = 516, 541
+        GetCursorPosition = function() return cx * u, cy * u end
+        IsMouseButtonDown = function() return true end
+        local g = TW.grip
+        g._scripts.OnMouseDown(g, "LeftButton")
+        cx, cy = 100 + 416 * 0.7, 900 - 359 * 0.7
+        g._scripts.OnUpdate(g, 0.02)
+        check(math.abs(sc - 0.7) < 0.011 and ns.db.opts.trackerScale == sc, "dragging the corner in to 70% scales the window to " .. sc)
+        cx, cy = 110, 890; g._scripts.OnUpdate(g, 0.02)
+        check(sc == 0.5, "never smaller than half")
+        cx, cy = 3000, -2000; g._scripts.OnUpdate(g, 0.02)
+        check(sc == 1.5, "or bigger than one and a half")
+        g._scripts.OnMouseUp(g)
+        local p = ns.db.opts.trackerPos
+        check(not g.drag and math.abs(p.x * sc - l0) <= 1 and math.abs(p.y * sc - t0) <= 1, "the top left corner stays put and is saved")
+        g._scripts.OnClick(g, "RightButton")
+        check(sc == 1 and ns.db.opts.trackerScale == nil, "right-click: normal size")
+        GetCursorPosition, IsMouseButtonDown = real, realDown
+        TW.SetScale, TW.GetScale, TW.GetLeft, TW.GetTop = setS, gs, gl, gt
+    end
     TW.reset._scripts.OnClick(TW.reset)
     check(ns.Tracker().kills > 0 and strip(TW.reset.text:GetText()) == "Click to clear", "Reset asks for a second click")
     M.advance(5)
