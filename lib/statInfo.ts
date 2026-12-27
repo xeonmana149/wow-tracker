@@ -26,11 +26,11 @@ const pct = (n: number) => `${r1(n)}%`;
 
 export const AP_PER_STR: Record<string, number> = { Warrior: 2, Paladin: 2, Shaman: 2, Druid: 2 };
 export const AGI_PER_CRIT: Record<string, number> = { Rogue: 29, Hunter: 53 };
-const AGI_PER_DODGE: Record<string, number> = { Rogue: 14.5, Hunter: 26.5 };
+export const AGI_PER_DODGE: Record<string, number> = { Rogue: 14.5, Hunter: 26.5 };
 const INT_PER_SPELL_CRIT: Record<string, number> = { Mage: 59.5, Priest: 59.2, Warlock: 60.6, Druid: 60, Shaman: 59.2, Paladin: 54 };
 export const NO_MANA = new Set(["Warrior", "Rogue"]);
-const CAN_PARRY = new Set(["Warrior", "Paladin", "Rogue", "Hunter"]);
-const CAN_BLOCK = new Set(["Warrior", "Paladin", "Shaman"]);
+export const CAN_PARRY = new Set(["Warrior", "Paladin", "Rogue", "Hunter"]);
+export const CAN_BLOCK = new Set(["Warrior", "Paladin", "Shaman"]);
 
 function health(sta: number) {
   return Math.min(sta, 20) + Math.max(0, sta - 20) * 10;

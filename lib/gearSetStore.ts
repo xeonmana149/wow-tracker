@@ -3,11 +3,13 @@
 // looked up around it.
 
 import "server-only";
+import { buildSummary, decodeBuild, encodeBuild } from "./buildLink";
+import { talentBonus } from "./buildStats";
 import { enchantAsItem, enchantId, ENCHANTS } from "./enchants";
 import { option } from "./enchantPlan";
 import { foreverGear } from "./foreverGear";
 import { gearItem, type GearItem } from "./gearItem";
-import { cleanSet, cleanSetFile, MAX_SETS, type GearSet, type Had, type SetsView } from "./gearSets";
+import { cleanBuild, cleanSet, cleanSetFile, MAX_BUILDS, MAX_SETS, type BuildView, type GearSet, type Had, type SetsView, type Talents } from "./gearSets";
 import { marketFor } from "./goals";
 import { cleanHeld } from "./heldGear";
 import { iconUrlForFileId, wowIconUrl } from "./icons";
@@ -15,16 +17,18 @@ import { getJsonOrThrow, putJson } from "./marketStore";
 import { crafters } from "./marketView";
 import { RACE_FACTION } from "./options";
 import { cleanOwned } from "./ownedGear";
+import { loadClassData } from "./server-data";
 import { supabase } from "./supabase";
 import { supabaseAdmin } from "./supabaseAdmin";
+import { cleanRanks, keyOf, MAX_POINTS, type ClassData, type Ranks } from "./talents";
 
 const file = (user: string) => `gear-sets/${user}.json`;
 const read = async (user: string) => cleanSetFile(await getJsonOrThrow(file(user)));
 const now = () => Math.floor(Date.now() / 1000);
 
-type Row = { id: string; name: string; class: string; race: string; level: number; faction: string | null; user_id: string | null; hidden: boolean | null; owned: unknown; held: unknown };
+type Row = { id: string; name: string; class: string; race: string; level: number; faction: string | null; user_id: string | null; hidden: boolean | null; active_spec: number | null; off_spec: string | null; owned: unknown; held: unknown };
 type Worn = { slot: string; item_id: number | null; item_name: string | null; item_quality: string | null; item_icon: string | null; item_link: string | null; tooltip: unknown };
-const COLUMNS = "id, name, class, race, level, faction, user_id, hidden, owned:pvp->owned, held:pvp->held";
+const COLUMNS = "id, name, class, race, level, faction, user_id, hidden, active_spec, off_spec, owned:pvp->owned, held:pvp->held";
 
 const factionOf = (c: Pick<Row, "faction" | "race">) => c.faction ?? RACE_FACTION[c.race] ?? null;
 
@@ -43,6 +47,16 @@ function haveOf(me: Row, others: Row[], worn: Worn[]): SetsView["have"] {
   return have;
 }
 
+const talentsOf = (data: ClassData, ranks: Ranks, race: string): Talents => {
+  const { main, spent } = buildSummary(data, ranks);
+  return {
+    code: encodeBuild(data, ranks), main, spent,
+    icon: data.trees.find((t) => t.name === main)?.icon ?? null,
+    trees: data.trees.map((t) => ({ name: t.name, points: t.talents.reduce((n, x) => n + (ranks[keyOf(t, x)] ?? 0), 0) })),
+    bonus: talentBonus(data, ranks, race),
+  };
+};
+
 // `user` is who's asking. `brief` leaves out what the items are, for the dashboard.
 export async function setsView(characterId: string, user: string | null, brief = false): Promise<SetsView | null> {
   const { data, error } = await supabase.from("characters").select(COLUMNS).eq("id", characterId).maybeSingle();
@@ -51,13 +65,16 @@ export async function setsView(characterId: string, user: string | null, brief =
   if (!c?.user_id) return null;
   const mine = c.user_id === user;
   if (c.hidden && !mine) return null;
-  const [saved, gear, others, skills] = await Promise.all([
+  const [saved, gear, others, skills, talents, stats, data_] = await Promise.all([
     read(c.user_id),
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", characterId),
     supabase.from("characters").select(COLUMNS).eq("user_id", c.user_id).neq("id", characterId),
     supabase.from("character_professions").select("profession, skill").eq("character_id", characterId),
+    supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", characterId),
+    supabase.from("character_stats").select("stat, value").eq("character_id", characterId),
+    brief ? null : loadClassData(c.class),
   ]);
-  const bad = gear.error ?? others.error ?? skills.error;
+  const bad = gear.error ?? others.error ?? skills.error ?? talents.error ?? stats.error;
   if (bad) throw new Error(bad.message);
   const worn = (gear.data ?? []) as Worn[];
   const sets = saved.sets[characterId] ?? [];
@@ -71,8 +88,28 @@ export async function setsView(characterId: string, user: string | null, brief =
     have: haveOf(c, (others.data ?? []) as unknown as Row[], worn),
     bags: cleanHeld(c.held)?.t ?? null,
     skills: Object.fromEntries((skills.data ?? []).map((s) => [s.profession as string, s.skill as number])),
+    builds: [],
+    live: null,
+    sheet: stats.data?.length ? Object.fromEntries(stats.data.map((s) => [s.stat as string, Number(s.value)])) : null,
   };
   if (brief) return view;
+
+  if (data_) {
+    const inUse = c.off_spec && c.active_spec === 2 ? 2 : 1;
+    const ranksOf = (slot: number) => cleanRanks(data_, ((talents.data ?? []) as { slot: number | null; tree: string; talent: string; rank: number }[]).filter((t) => (t.slot === 2 ? 2 : 1) === slot));
+    const live = ranksOf(inUse);
+    const other = c.off_spec ? encodeBuild(data_, ranksOf(3 - inUse)) : "";
+    if (Object.values(live).some((n) => n > 0)) view.live = talentsOf(data_, live, c.race);
+    view.builds = (saved.builds[characterId] ?? []).map((b): BuildView => {
+      const { ranks, missing, broken } = decodeBuild(data_, b.code);
+      const t = talentsOf(data_, ranks, c.race);
+      return {
+        ...b, ...t, old: missing > 0 || broken,
+        is: view.live?.code === t.code ? "live" : other && other === t.code ? "other" : null,
+        diff: view.live ? data_.trees.flatMap((tree) => tree.talents.map((x) => ({ tree: tree.name, name: x.name, now: live[keyOf(tree, x)] ?? 0, then: ranks[keyOf(tree, x)] ?? 0 }))).filter((x) => x.now !== x.then) : [],
+      };
+    });
+  }
 
   const inSets = sets.flatMap((s) => Object.entries(s.slots));
   const ids = [...new Set([...inSets.flatMap(([, s]) => [s.id, ...s.alts]), ...worn.map((g) => g.item_id)].filter((n): n is number => !!n))];
@@ -103,7 +140,7 @@ export async function setsView(characterId: string, user: string | null, brief =
   return view;
 }
 
-export type Fail = "not-yours" | "bad" | "too-many";
+export type Fail = "not-yours" | "bad" | "too-many" | "bad-build" | "too-many-builds";
 async function owns(user: string, characterId: unknown): Promise<boolean> {
   if (typeof characterId !== "string") return false;
   const { data, error } = await supabaseAdmin.from("characters").select("user_id").eq("id", characterId).maybeSingle();
@@ -120,7 +157,8 @@ export async function putSet(user: string, characterId: unknown, raw: unknown): 
   const at = list.findIndex((s) => s.id === set.id);
   if (at < 0 && list.length >= MAX_SETS) return "too-many";
   const t = now();
-  const next: GearSet = { ...set, made: at < 0 ? t : list[at].made, changed: t };
+  const talents = f.builds[characterId as string]?.some((b) => b.id === set.talents) ? set.talents : null;
+  const next: GearSet = { ...set, talents, made: at < 0 ? t : list[at].made, changed: t };
   f.sets[characterId as string] = at < 0 ? [...list, next] : list.map((s, i) => (i === at ? next : s));
   await putJson(file(user), f);
   return "ok";
@@ -130,6 +168,40 @@ export async function dropSet(user: string, characterId: unknown, id: unknown): 
   if (!(await owns(user, characterId))) return "not-yours";
   const f = await read(user);
   f.sets[characterId as string] = (f.sets[characterId as string] ?? []).filter((s) => s.id !== id);
+  await putJson(file(user), f);
+  return "ok";
+}
+
+// Saves a talent build, new or not, and puts it on a set when `attach` names one
+export async function putBuild(user: string, characterId: unknown, raw: unknown, attach?: unknown): Promise<"ok" | Fail> {
+  if (!(await owns(user, characterId))) return "not-yours";
+  const character = characterId as string;
+  const build = cleanBuild(raw);
+  const { data: c, error } = await supabaseAdmin.from("characters").select("class").eq("id", character).single();
+  if (error) throw new Error(error.message);
+  const data = await loadClassData(c.class);
+  if (!data) throw new Error(`no talents for ${c.class}`);
+  const ranks = build ? decodeBuild(data, build.code).ranks : {};
+  if (!build || !Object.keys(ranks).length || buildSummary(data, ranks).spent > MAX_POINTS) return "bad-build";
+  const f = await read(user);
+  const list = f.builds[character] ?? [];
+  const had = list.find((b) => b.id === build.id);
+  if (!had && list.length >= MAX_BUILDS) return "too-many-builds";
+  const t = now();
+  const next = { ...build, code: encodeBuild(data, ranks), made: had?.made ?? t, changed: t };
+  f.builds[character] = had ? list.map((b) => (b === had ? next : b)) : [...list, next];
+  if (attach) f.sets[character] = (f.sets[character] ?? []).map((s) => (s.id === attach ? { ...s, talents: next.id, changed: t } : s));
+  await putJson(file(user), f);
+  return "ok";
+}
+
+// Deletes a talent build, and takes it off the sets that used it
+export async function dropBuild(user: string, characterId: unknown, id: unknown): Promise<"ok" | Fail> {
+  if (!(await owns(user, characterId))) return "not-yours";
+  const character = characterId as string;
+  const f = await read(user);
+  f.builds[character] = (f.builds[character] ?? []).filter((b) => b.id !== id);
+  f.sets[character] = (f.sets[character] ?? []).map((s) => (s.talents === id ? { ...s, talents: null } : s));
   await putJson(file(user), f);
   return "ok";
 }

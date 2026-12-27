@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { GearSet, SetSlot, SetsView, SlotPick } from "../../../../lib/gearSets";
+import type { GearSet, SetSlot, SetsView, SlotPick, TalentBuild } from "../../../../lib/gearSets";
 import { slotState } from "../../../../lib/gearSets";
 import type { GoalAction } from "../../../../lib/goalTypes";
 import type { PrebisInfo } from "../../../../lib/bisSlots";
@@ -25,6 +25,25 @@ async function call(url: string, method = "GET", body?: unknown): Promise<{ view
 }
 export const loadSets = (character: string, brief = false) => call(`/api/gear-sets?character=${character}${brief ? "&brief=1" : ""}`);
 export const saveSet = (character: string, set: GearSet) => call("/api/gear-sets", "PUT", { character, set });
+
+export type BuildDraft = Pick<TalentBuild, "id" | "name" | "code">;
+export const saveBuild = (character: string, build: BuildDraft, attach?: string) => call("/api/gear-sets", "PUT", { character, build, attach });
+
+// The build in a talent link: this site's own /talents links, or a character
+// planner's. Says what's wrong with one that can't be used.
+export function readBuildLink(link: string, cls: string): { code: string } | { error: string } {
+  let u: URL;
+  try {
+    u = new URL(link.trim(), window.location.origin);
+  } catch {
+    return { error: "That isn't a link." };
+  }
+  const code = u.searchParams.get("b") ?? u.searchParams.get("build") ?? "";
+  if (!/^([0-9a-z]{4})+$/i.test(code)) return { error: "There's no talent build in that link. Use Copy link in the talent planner here." };
+  const of = u.searchParams.get("class");
+  if (of && of.toLowerCase() !== cls.toLowerCase()) return { error: `That's a ${of} build, and this character is a ${cls}.` };
+  return { code };
+}
 
 // Shows a change at once and saves it behind; saves go one after another, so
 // the last one always wins
@@ -72,7 +91,13 @@ export function useSets(characterId: string) {
     return send(() => call("/api/gear-sets", "DELETE", { character: characterId, id }));
   }, [characterId, send]);
 
-  return { view, error, saving: waiting > 0, put, drop };
+  const putBuild = useCallback((b: BuildDraft, attach?: string) => send(() => saveBuild(characterId, b, attach)), [characterId, send]);
+  const dropBuild = useCallback((id: string) => {
+    setView((v) => v && { ...v, builds: v.builds.filter((b) => b.id !== id), sets: v.sets.map((s) => (s.talents === id ? { ...s, talents: null } : s)) });
+    return send(() => call("/api/gear-sets", "DELETE", { character: characterId, build: id }));
+  }, [characterId, send]);
+
+  return { view, error, saving: waiting > 0, put, drop, putBuild, dropBuild };
 }
 
 // Which set is open is in the address (?set=), so it can be linked to

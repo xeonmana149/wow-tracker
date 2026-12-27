@@ -44,7 +44,7 @@ const RULES: Rule[] = [
   },
   {
     re: new RegExp(
-      String.raw`(?:dodge chance|chance to dodge(?: enemy)?(?: melee)?(?: attacks)?) by ${N}%`,
+      String.raw`(?:dodge chance|chance to dodge(?: enemy)?(?: melee)?(?: attacks)?) by (?:an additional )?${N}%`,
       "gi"
     ),
     read: (m) => ({ stats: ["dodge"], kind: "add", valueStr: m[1] }),
@@ -60,7 +60,7 @@ const RULES: Rule[] = [
   {
     re: new RegExp(String.raw`chance to hit with ([^.%]*?) by ${N}%`, "gi"),
     read: (m) =>
-      /melee|weapons|attacks/i.test(m[1])
+      /melee|weapons|attacks/i.test(m[1]) && !/off-hand/i.test(m[1])
         ? { stats: ["hit_equal", "hit_boss"], kind: "add", valueStr: m[2] }
         : null,
   },
@@ -77,7 +77,7 @@ const RULES: Rule[] = [
   },
   {
     re: new RegExp(
-      String.raw`increases? (?:your )?(?:melee |ranged )?attack power by ${N}(%?)`,
+      String.raw`increases? (?:your )?(?:melee |ranged )?attack power by ${N}(?![\d.%]* of your)(%?)`,
       "gi"
     ),
     read: (m) => ({ stats: ["attack_power"], kind: m[2] ? "pct" : "add", valueStr: m[1] }),
@@ -88,6 +88,10 @@ const RULES: Rule[] = [
       "gi"
     ),
     read: (m) => ({ stats: [`res_${m[1].toLowerCase()}`], kind: "add", valueStr: m[2] }),
+  },
+  {
+    re: new RegExp(String.raw`increases? all your resistances by ${N}`, "gi"),
+    read: (m) => ({ stats: ["arcane", "fire", "frost", "nature", "shadow"].map((s) => `res_${s}`), kind: "add", valueStr: m[1] }),
   },
 ];
 
@@ -112,7 +116,8 @@ function parseText(text: string) {
   // Split into sentences, remembering where each one starts in the full text
   const sentences: { s: string; start: number }[] = [];
   let start = 0;
-  for (const m of text.matchAll(/\.(?=\s|$)/g)) {
+  // ("..., and gives you a 100% chance to" is a statement of its own)
+  for (const m of text.matchAll(/\.(?=\s|$)|,(?= and (?:increases|gives|grants|causes)\b)/g)) {
     const at = m.index ?? 0;
     sentences.push({ s: text.slice(start, at), start });
     start = at + 1;

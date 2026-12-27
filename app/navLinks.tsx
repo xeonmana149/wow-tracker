@@ -196,7 +196,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Quick access",
     links: [
       { href: "/", label: "Dashboard", icon: shield },
-      { href: "/gear", label: "Gear Planner", icon: helm, words: "pre-bis prebis bis loadouts gear sets wishlist enchants upgrades" },
+      { href: "/gear", label: "Gear Planner", icon: helm, words: "pre-bis prebis bis loadouts gear sets wishlist enchants upgrades talent builds" },
     ],
   },
   {

@@ -6,6 +6,7 @@
 import { GEAR_SLOTS, sameKindSlots } from "./bisSlots";
 import type { GearItem } from "./gearItem";
 import type { TotalsItem } from "./gearTotals";
+import type { TalentBonus } from "./buildStats";
 import type { EnchantOption } from "./enchantTypes";
 
 export const MAX_SETS = 40; // per character
@@ -29,11 +30,15 @@ export type GearSet = {
   about: string;
   slots: Record<string, SetSlot>;
   focus: Focus[];
+  talents: string | null; // a TalentBuild's id
   pin: boolean;
   made: number;
   changed: number;
 };
-export type SetFile = { sets: Record<string, GearSet[]> }; // by character
+// A named talent build (lib/buildLink.ts's code), for any number of sets
+export type TalentBuild = { id: string; name: string; code: string; made: number; changed: number };
+export const MAX_BUILDS = 40; // per character
+export type SetFile = { sets: Record<string, GearSet[]>; builds: Record<string, TalentBuild[]> }; // by character
 
 export const NEW_SLOT: SetSlot = { id: null, ench: null, alts: [], have: null, done: false, lock: false, note: "" };
 export const ICONS = ["⚔️", "🛡️", "🔥", "✨", "🏹", "🎣", "⛏️", "🌿", "🔪", "💨", "🩸", "🐉", "❄️", "💰", "🧪", "⭐"];
@@ -47,6 +52,17 @@ function cleanSlot(raw: unknown): SetSlot | null {
   const id = whole(r.id);
   const alts = Array.isArray(r.alts) ? [...new Set(r.alts.map(whole).filter((n): n is number => n !== null && n !== id))].slice(0, MAX_ALTS) : [];
   return { id, ench: whole(r.ench), alts, have: typeof r.have === "boolean" ? r.have : null, done: r.done === true, lock: r.lock === true, note: text(r.note, 200) };
+}
+
+const goodId = (s: unknown) => (typeof s === "string" && /^[\w-]{6,40}$/.test(s) ? s : null);
+export function cleanBuild(raw: unknown): TalentBuild | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const id = goodId(r.id);
+  const name = text(r.name, 60);
+  const code = text(r.code, 400).toLowerCase();
+  if (!id || !name || !/^[0-9a-z]+$/.test(code)) return null;
+  const time = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  return { id, name, code, made: time(r.made), changed: time(r.changed) };
 }
 
 export function cleanSet(raw: unknown): GearSet | null {
@@ -70,15 +86,19 @@ export function cleanSet(raw: unknown): GearSet | null {
     return [{ k, want: typeof want === "number" && want > 0 && want < 1e6 ? Math.round(want * 10) / 10 : null }];
   }).slice(0, MAX_FOCUS);
   const time = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
-  return { id, name, icon: ICONS.includes(r.icon as string) ? (r.icon as string) : ICONS[0], about: text(r.about, 600), slots, focus, pin: r.pin === true, made: time(r.made), changed: time(r.changed) };
+  return { id, name, icon: ICONS.includes(r.icon as string) ? (r.icon as string) : ICONS[0], about: text(r.about, 600), slots, focus, talents: goodId(r.talents), pin: r.pin === true, made: time(r.made), changed: time(r.changed) };
 }
 
 export function cleanSetFile(raw: unknown): SetFile {
-  const out: SetFile = { sets: {} };
+  const out: SetFile = { sets: {}, builds: {} };
   const sets = (raw as SetFile | null)?.sets;
   if (sets && typeof sets === "object")
     for (const [character, list] of Object.entries(sets))
       if (Array.isArray(list)) out.sets[character] = list.map(cleanSet).filter((s): s is GearSet => s !== null).slice(0, MAX_SETS);
+  const builds = (raw as SetFile | null)?.builds;
+  if (builds && typeof builds === "object")
+    for (const [character, list] of Object.entries(builds))
+      if (Array.isArray(list)) out.builds[character] = list.map(cleanBuild).filter((b): b is TalentBuild => b !== null).slice(0, MAX_BUILDS);
   return out;
 }
 
@@ -137,6 +157,20 @@ export const PRESETS: Preset[] = [
 // bank, or gone) · another of the account's characters has it to send over
 export type Had = { how: "worn" | "bags" | "had" | "other"; seen: number | null; who?: string; ench: number | null }; // ench: 0 = none, null = not known
 export type SetEnchant = { label: string; item: TotalsItem; option: EnchantOption };
+// Talents worked out for the page
+export type Talents = {
+  code: string;
+  trees: { name: string; points: number }[];
+  main: string | null; // the tree with the most points
+  icon: string | null;
+  spent: number;
+  bonus: TalentBonus;
+};
+export type BuildView = TalentBuild & Talents & {
+  is: "live" | "other" | null; // the same as the spec they're in, or their other one
+  diff: { tree: string; name: string; now: number; then: number }[]; // against the live talents
+  old: boolean; // the game's talents have changed since: it can't be learned as saved
+};
 export type SetsView = {
   mine: boolean;
   character: { id: string; name: string; cls: string; level: number; faction: string | null };
@@ -147,6 +181,9 @@ export type SetsView = {
   have: Record<number, Had>;
   bags: number | null; // when bags were last looked at; null = never, on this version
   skills: Record<string, number>; // "Fishing" -> 300
+  builds: BuildView[];
+  live: Talents | null; // the talents they have now
+  sheet: Record<string, number> | null; // the synced character sheet (character_stats)
 };
 
 export type ItemState = "worn" | "bags" | "had" | "said" | "alt" | "other" | "missing";

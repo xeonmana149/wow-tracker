@@ -11,10 +11,11 @@ import { supabase } from "../../../../lib/supabase";
 import { ItemIcon, itemHref, Money } from "../../../auction/ui";
 import GoalNext from "../../../GoalNext";
 import type { ListsByKind } from "./Loadouts";
-import { planOf } from "./plan";
+import { hasFull, planOf } from "./plan";
 import SetForm from "./SetForm";
 import SlotEditor, { type Suggest } from "./SlotEditor";
-import { cheapest, needsOf, newSetId, noWay, saveSet, useActions, useSources } from "./useSets";
+import TalentCard from "./TalentCard";
+import { cheapest, needsOf, newSetId, noWay, saveBuild, saveSet, useActions, useSources, type BuildDraft } from "./useSets";
 
 const MAX_PINS = 3;
 
@@ -42,8 +43,8 @@ export function Bar({ label, n }: { label: string; n: [number, number] }) {
   );
 }
 
-export default function SetPage({ set, view, spec, lists, saving, put, drop, go }: {
-  set: GearSet; view: SetsView; spec: string | null; lists: ListsByKind; saving: boolean; put: (s: GearSet) => Promise<void>; drop: (id: string) => void; go: (id: string) => void;
+export default function SetPage({ set, view, spec, lists, saving, put, drop, putBuild, go }: {
+  set: GearSet; view: SetsView; spec: string | null; lists: ListsByKind; saving: boolean; put: (s: GearSet) => Promise<void>; drop: (id: string) => void; putBuild: (b: BuildDraft, attach?: string) => Promise<void>; go: (id: string) => void;
 }) {
   const { mine, character } = view;
   const [edit, setEdit] = useState(false);
@@ -128,7 +129,7 @@ export default function SetPage({ set, view, spec, lists, saving, put, drop, go 
           {mine && <button type="button" className={tool} disabled={view.sets.length >= MAX_SETS} onClick={() => { const copy = { ...set, id: newSetId(), name: `${set.name.slice(0, 52)} (copy)`, pin: false }; void put(copy); go(copy.id); }}>Duplicate</button>}
           <button type="button" className={tool} onClick={() => navigator.clipboard.writeText(`${location.origin}/gear?who=${character.id}&set=${set.id}`).then(() => setSaid("Link copied."), () => setSaid("Couldn't copy the link."))}>Copy link</button>
           <CompareWith set={set} view={view} />
-          {!mine && <CopyToMine set={set} say={setSaid} />}
+          {!mine && <CopyToMine set={set} view={view} say={setSaid} />}
           {mine && (sure ? (
             <span className="flex items-center gap-2 text-xs"><span>Delete this set for good?</span><button type="button" className="text-red-300 hover:underline" onClick={() => drop(set.id)}>Delete</button><button type="button" className="text-gray-300 hover:underline" onClick={() => setSure(false)}>Keep it</button></span>
           ) : <button type="button" className="text-xs text-red-300 hover:underline" onClick={() => setSure(true)}>Delete</button>)}
@@ -136,7 +137,7 @@ export default function SetPage({ set, view, spec, lists, saving, put, drop, go 
         </div>
         {mine && view.bags === null && <p className="mt-3 text-xs text-gray-500">Only gear you wear or have worn is known so far. Your bags are checked from your next sync.</p>}
       </section>
-      <Side set={set} view={view} needs={needs} actions={actions} go={go} />
+      <Side set={set} view={view} needs={needs} actions={actions} go={go} talents={<TalentCard set={set} view={view} saving={saving} put={put} putBuild={putBuild} go={go} />} />
     </div>
   );
 }
@@ -166,18 +167,22 @@ function CompareWith({ set, view }: { set: GearSet; view: SetsView }) {
 }
 
 // A friend's set onto one of your own characters
-function CopyToMine({ set, say }: { set: GearSet; say: (s: string) => void }) {
-  const [to, setTo] = useState<{ id: string; name: string }[] | null>(null);
+function CopyToMine({ set, view, say }: { set: GearSet; view: SetsView; say: (s: string) => void }) {
+  const [to, setTo] = useState<{ id: string; name: string; class: string }[] | null>(null);
   async function start() {
     const { data } = await supabase.auth.getSession();
     if (!data.session) return say("Log in to copy this set.");
-    const r = await supabase.from("characters").select("id, name").eq("user_id", data.session.user.id).order("level", { ascending: false });
+    const r = await supabase.from("characters").select("id, name, class").eq("user_id", data.session.user.id).order("level", { ascending: false });
     if (r.error || !r.data?.length) return say("You don't have a character here yet.");
     setTo(r.data);
   }
-  async function copy(c: { id: string; name: string }) {
+  async function copy(c: { id: string; name: string; class: string }) {
     const slots = Object.fromEntries(Object.entries(set.slots).map(([k, s]) => [k, { ...s, have: null, done: false, lock: false }]));
-    const r = await saveSet(c.id, { ...set, id: newSetId(), slots, pin: false });
+    // Its talents too, when they're for the same class
+    const build = c.class === view.character.cls ? view.builds.find((b) => b.id === set.talents) : undefined;
+    const mine = build ? { id: newSetId(), name: build.name, code: build.code } : null;
+    const got = mine ? await saveBuild(c.id, mine) : null;
+    const r = await saveSet(c.id, { ...set, id: newSetId(), slots, talents: mine && got && "view" in got ? mine.id : null, pin: false });
     setTo(null);
     say("error" in r ? r.error : `Copied to ${c.name}.`);
   }
@@ -191,9 +196,13 @@ function CopyToMine({ set, say }: { set: GearSet; say: (s: string) => void }) {
 
 const num = (n: number) => String(Math.round(n * 10) / 10);
 
-function Side({ set, view, needs, actions, go }: { set: GearSet; view: SetsView; needs: ReturnType<typeof needsOf>; actions: Record<number, GoalAction> | null; go: (id: string) => void }) {
+function Side({ set, view, needs, actions, go, talents }: { talents: React.ReactNode; set: GearSet; view: SetsView; needs: ReturnType<typeof needsOf>; actions: Record<number, GoalAction> | null; go: (id: string) => void }) {
   const [all, setAll] = useState(false);
-  const plan = useMemo(() => planOf(set, view), [set, view]);
+  const can = hasFull(view);
+  const [want, setWant] = useState<boolean | null>(null); // null: full when a build is attached
+  const full = can && (want ?? !!set.talents);
+  const plan = useMemo(() => planOf(set, view, full), [set, view, full]);
+  const live = !view.builds.some((b) => b.id === set.talents);
   const lead = plan.rows.filter((r) => r.lead);
   const changed = plan.rows.filter((r) => !r.lead && r.from !== r.to);
   const rows = all ? plan.rows : [...lead, ...changed.slice(0, Math.max(4, 12 - lead.length))];
@@ -206,9 +215,21 @@ function Side({ set, view, needs, actions, go }: { set: GearSet; view: SetsView;
   const some = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   return (
     <div className="min-w-0 space-y-4">
+      {talents}
       <section className="rounded bg-neutral-800 p-4">
-        <h2 className="font-bold">Stat totals</h2>
-        <p className="mt-1 text-xs text-gray-400">From gear and its enchants. Slots this set leaves alone keep what&apos;s worn now.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">Stat totals</h2>
+          <div role="group" aria-label="What to add up" className="flex overflow-hidden rounded border border-neutral-700 text-xs">
+            {([[false, "Gear only"], [true, "Full build"]] as const).map(([v, label]) => (
+              <button key={label} type="button" aria-pressed={full === v} disabled={v && !can} title={v && !can ? "Needs a sync with the addon, for the character sheet and talents" : undefined} onClick={() => setWant(v)} className={`px-2 py-1 disabled:opacity-40 ${full === v ? "bg-amber-900/60 font-semibold text-amber-100" : "bg-neutral-900 text-gray-300"}`}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-gray-400">
+          {full
+            ? `An estimate of the whole character: the last synced sheet, with this set's gear, enchants and ${live ? "the talents they have now" : "talent build"}. Consumables aren't added.`
+            : "From gear and its enchants."}{" "}Slots this set leaves alone keep what&apos;s worn now.
+        </p>
         {rows.length > 0 && (
           <table className="mt-2 w-full text-sm">
             <thead className="text-xs text-gray-400"><tr><th className="py-1 text-left font-normal">Stat</th><th className="py-1 text-right font-normal">Equipped</th><th className="py-1 text-right font-normal">Planned</th><th className="w-14 py-1 text-right font-normal">Change</th></tr></thead>
