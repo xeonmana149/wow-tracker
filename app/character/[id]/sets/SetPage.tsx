@@ -126,7 +126,7 @@ export default function SetPage({ set, view, spec, lists, saving, put, drop, go 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-neutral-700 pt-3">
           {mine && <button type="button" className={tool} disabled={!set.pin && pins >= MAX_PINS} title={!set.pin && pins >= MAX_PINS ? `Up to ${MAX_PINS} sets can be pinned` : undefined} onClick={() => put({ ...set, pin: !set.pin })}>{set.pin ? "Unpin from dashboard" : "Pin to dashboard"}</button>}
           {mine && <button type="button" className={tool} disabled={view.sets.length >= MAX_SETS} onClick={() => { const copy = { ...set, id: newSetId(), name: `${set.name.slice(0, 52)} (copy)`, pin: false }; void put(copy); go(copy.id); }}>Duplicate</button>}
-          <button type="button" className={tool} onClick={() => navigator.clipboard.writeText(`${location.origin}/character/${character.id}?set=${set.id}#goals`).then(() => setSaid("Link copied."), () => setSaid("Couldn't copy the link."))}>Copy link</button>
+          <button type="button" className={tool} onClick={() => navigator.clipboard.writeText(`${location.origin}/gear?who=${character.id}&set=${set.id}`).then(() => setSaid("Link copied."), () => setSaid("Couldn't copy the link."))}>Copy link</button>
           <CompareWith set={set} view={view} />
           {!mine && <CopyToMine set={set} say={setSaid} />}
           {mine && (sure ? (

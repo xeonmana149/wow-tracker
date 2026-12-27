@@ -138,7 +138,7 @@ export default function NextUpgrades({ characterId, characterName, ownerId, comp
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!compact && <h2 className="text-lg font-bold">Next upgrades</h2>}
         <ListToggle />
-        {compact && <Link href={`/character/${characterId}#goals`} className="text-xs text-amber-300 hover:underline">View all</Link>}
+        {compact && <Link href={`/gear?who=${characterId}`} className="text-xs text-amber-300 hover:underline">View all</Link>}
       </div>
       <div className="mt-2 flex gap-1.5">
         <select aria-label="Gear slot" value={s.slot} onChange={(e) => change({ slot: e.target.value })} className={`${field} flex-1`}>

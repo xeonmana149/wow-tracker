@@ -31,7 +31,7 @@ export default async function ReadyPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto max-w-[1100px] p-4 md:p-6">
-      <Link href={`/character/${id}#goals`} className="text-sm text-amber-300 hover:underline">← {c.name}</Link>
+      <Link href={`/gear?who=${id}`} className="text-sm text-amber-300 hover:underline">← {c.name}</Link>
       <h1 className="mt-2 text-3xl font-bold">Raid checklist</h1>
       {!groups.length ? <div className="mt-4"><Empty>This is for level 60 characters. {c.name} is level {c.level}.</Empty></div> : (
         <>

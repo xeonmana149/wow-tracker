@@ -173,6 +173,12 @@ const checklist = (
   </Icon>
 );
 
+const helm = (
+  <Icon>
+    <path d="M5 20v-8a7 7 0 0 1 14 0v8h-5v-5l2-2H8l2 2v5z" />
+    <path d="M12 5V3" />
+  </Icon>
+);
 const anvil = (
   <Icon>
     <path d="M8 6h12a5 5 0 0 1-5 5v3H9v-3C6 11 4 9 3 7h5z" />
@@ -183,13 +189,14 @@ const anvil = (
 // The menu's pages, also used by the search box. "quick" stays at the top
 // with the pages pinned there (navStore.ts), which leave their own section,
 // "group" sections fold, "footer" stays at the bottom (SiteSidebar.tsx).
-type NavGroup = { section: "quick" | "group" | "footer"; label: string; links: { href: string; label: string; icon: ReactNode }[] };
+type NavGroup = { section: "quick" | "group" | "footer"; label: string; links: { href: string; label: string; icon: ReactNode; words?: string }[] };
 export const NAV_GROUPS: NavGroup[] = [
   {
     section: "quick",
     label: "Quick access",
     links: [
       { href: "/", label: "Dashboard", icon: shield },
+      { href: "/gear", label: "Gear Planner", icon: helm, words: "pre-bis prebis bis loadouts gear sets wishlist enchants upgrades" },
     ],
   },
   {
@@ -264,7 +271,7 @@ export const PHONE_LINKS = [
 
 // Pages the search box finds by name, with other words people might type.
 export const SEARCH_PAGES: { href: string; label: string; words?: string }[] = [
-  ...NAV_GROUPS.flatMap((g) => g.links.map((l) => ({ href: l.href, label: l.label }))),
+  ...NAV_GROUPS.flatMap((g) => g.links.map((l) => ({ href: l.href, label: l.label, words: l.words }))),
   { href: "/leaderboards/parses", label: "Parse board", words: "warcraft logs ranking" },
   { href: "/collections/drops", label: "Rare drops", words: "loot history" },
   { href: "/auction/deals", label: "Auction deals", words: "flipping market" },

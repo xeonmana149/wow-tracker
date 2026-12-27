@@ -18,14 +18,14 @@ export default function PinnedSets({ characterId, name }: { characterId: string;
   }, [characterId]);
   const pinned = view?.sets.filter((s) => s.pin).slice(0, 3) ?? [];
   return (
-    <Card title="Gear sets" link={{ href: `/character/${characterId}#goals`, text: "All sets" }}>
+    <Card title="Gear sets" link={{ href: `/gear?who=${characterId}`, text: "All sets" }}>
       {failed ? <p className="text-sm text-gray-400">Couldn&apos;t load gear sets just now.</p> : !view ? <div className="h-16 animate-pulse rounded bg-neutral-800/60" aria-label="Loading" /> : pinned.length ? (
         <ul className="flex flex-col gap-3">
           {pinned.map((s) => {
             const p = progressOf(s, view.have);
             return (
               <li key={s.id}>
-                <Link href={`/character/${characterId}?set=${s.id}#goals`} className="text-sm font-semibold hover:underline"><span aria-hidden>{s.icon}</span> {s.name}</Link>
+                <Link href={`/gear?who=${characterId}&set=${s.id}`} className="text-sm font-semibold hover:underline"><span aria-hidden>{s.icon}</span> {s.name}</Link>
                 <div className="mt-1 flex gap-4"><Bar label="Gear" n={p.gear} />{p.enchants[1] > 0 && <Bar label="Enchants" n={p.enchants} />}</div>
               </li>
             );

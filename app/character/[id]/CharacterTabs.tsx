@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
-export type CharacterTab = { key: string; label: string; content: ReactNode };
+// With `href`, a tab that has a page of its own
+export type CharacterTab = { key: string; label: string; content?: ReactNode; href?: string };
 
 const watch = (cb: () => void) => {
   window.addEventListener("hashchange", cb);
@@ -16,7 +19,15 @@ const watch = (cb: () => void) => {
 // the top of the screen while the tab under it is read.
 export default function CharacterTabs({ tabs }: { tabs: CharacterTab[] }) {
   const hash = useSyncExternalStore(watch, () => window.location.hash.slice(1), () => "");
-  const open = tabs.some((t) => t.key === hash) ? hash : tabs[0].key;
+  const router = useRouter();
+  const moved = tabs.find((t) => t.href && t.key === hash)?.href;
+  const open = tabs.some((t) => t.key === hash && !t.href) ? hash : tabs[0].key;
+  // Old links to a tab that has moved
+  useEffect(() => {
+    if (!moved) return;
+    const set = new URLSearchParams(window.location.search).get("set");
+    router.replace(moved + (set ? `&set=${encodeURIComponent(set)}` : ""));
+  }, [moved, router]);
   const top = useRef<HTMLDivElement | null>(null);
   const nav = useRef<HTMLElement | null>(null);
 
@@ -31,7 +42,7 @@ export default function CharacterTabs({ tabs }: { tabs: CharacterTab[] }) {
     <>
       <div ref={top} />
       <nav ref={nav} aria-label="Character sections" className="char-tabs">
-        {tabs.map((t) => (
+        {tabs.map((t) => t.href ? <Link key={t.key} href={t.href} className="tab-btn shrink-0">{t.label}</Link> : (
           <a
             key={t.key}
             href={`#${t.key}`}
@@ -50,7 +61,7 @@ export default function CharacterTabs({ tabs }: { tabs: CharacterTab[] }) {
           </a>
         ))}
       </nav>
-      {tabs.map((t) => (
+      {tabs.filter((t) => !t.href).map((t) => (
         <div key={t.key} hidden={open !== t.key} className="char-panel">
           {t.content}
         </div>

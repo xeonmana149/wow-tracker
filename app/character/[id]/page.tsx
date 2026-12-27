@@ -18,21 +18,10 @@ import { deriveStats, type GearRow, type TalentRow } from "../../../lib/derivedS
 import ProgressBars from "../../ProgressBars";
 import NextList from "../../NextList";
 import ImportPanel from "./ImportPanel";
-import { listsOf } from "../../../lib/trackedLists";
-import GearLists from "./GearLists";
-import { guideList, prebuiltSetsForClass } from "../../../lib/bis";
 import NeedsSetupBanner from "./NeedsSetupBanner";
-import WishlistCard from "./WishlistCard";
 import { gearScores } from "../../../lib/gearScores";
 import { CharacterCrest, CharacterTitle, GearScoreText } from "../../Look";
-import CurrencyCard from "./CurrencyCard";
-import { toPurse } from "../../../lib/currencies";
-import { ownedOf } from "../../../lib/ownedGear";
-import EnchantsCard from "./EnchantsCard";
 import { EnchantProvider } from "./enchantData";
-import NextUpgrades from "../../upgrades/NextUpgrades";
-import PreBisCard from "./PreBisCard";
-import { PREBIS_SELECT } from "../../../lib/gearTotals";
 import StatisticsCard from "./StatisticsCard";
 import { withoutGold, withoutGoldAmounts } from "../../../lib/goldStats";
 import StatPeriods from "../../StatPeriods";
@@ -60,7 +49,6 @@ import {
   sinceText,
 } from "../../../lib/armory";
 import CharacterTabs from "./CharacterTabs";
-import Loadouts from "./sets/Loadouts";
 
 
 export const dynamic = "force-dynamic";
@@ -98,17 +86,13 @@ export default async function CharacterPage({
     { data: stats },
     { data: talentRows },
     { data: legacyRows },
-    { data: wishlist },
     { data: statisticRows },
     { data: reputationRows },
     { data: achievementRows },
-    { data: prebisRows },
     runRows,
     armory,
     armoryReps,
     armoryPvp,
-    prebisList,
-    bisList,
   ] = await Promise.all([
     supabase.from("character_professions").select("id, profession, skill, recipes").eq("character_id", id),
     supabase
@@ -118,11 +102,6 @@ export default async function CharacterPage({
     supabase.from("character_stats").select("stat, value").eq("character_id", id),
     supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
     supabase.from("character_legacy").select("rank").eq("character_id", id),
-    supabase
-      .from("character_wishlist")
-      .select("id, item_id, item_name, note, priority, obtained")
-      .eq("character_id", id)
-      .order("created_at", { ascending: true }),
     supabase.from("character_statistics").select("category, name, value").eq("character_id", id),
     supabase
       .from("character_reputations")
@@ -130,7 +109,6 @@ export default async function CharacterPage({
       .eq("character_id", id)
       .order("name"),
     supabase.from("achievements").select("kind, tier, earned_at, backfilled").eq("character_id", id),
-    supabase.from("character_prebis").select(PREBIS_SELECT).eq("character_id", id).order("created_at", { ascending: true }),
     // Dungeon and raid runs from the combat log, through lib/runCache (egress)
     cachedRuns((r) => r.character_id === id, 20),
     // Blizzard's Forever armory (lib/armory.ts); null when it doesn't know
@@ -138,21 +116,8 @@ export default async function CharacterPage({
     getArmoryCharacter(character.name, character.ruleset),
     getArmoryReputations(character.name, character.ruleset),
     getArmoryPvp(character.name, character.ruleset),
-    listsOf([id], "prebis").then((l) => l.get(id) ?? null, () => null),
-    listsOf([id], "bis").then((l) => l.get(id) ?? null, () => null),
   ]);
   const legacySpent = (legacyRows ?? []).reduce((n, r) => n + r.rank, 0);
-
-  // Supabase returns the joined `items` row as an object here (not an
-  // array) since item_id -> items.id is a many-to-one relationship, but the
-  // generated types don't always reflect that - cast defensively so
-  // PreBisCard gets the shape it actually expects either way.
-  const prebis = (prebisRows ?? []).map((r: any) => ({
-    id: r.id,
-    item_id: r.item_id,
-    slot: r.slot,
-    item: Array.isArray(r.items) ? r.items[0] ?? null : r.items ?? null,
-  }));
 
   const faction = RACE_FACTION[character.race];
 
@@ -430,50 +395,7 @@ export default async function CharacterPage({
           />
       </div>
           ) },
-          { key: "goals", label: "Gear sets, BiS & wishlist", content: (
-      <Loadouts characterId={character.id} spec={character.main_spec} lists={{ prebis: prebisList, bis: bisList }}>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-4">
-          {character.level >= 60 && <NextUpgrades characterId={character.id} characterName={character.name} ownerId={character.user_id} />}
-          <GearLists
-            enchants={<EnchantsCard brief characterName={character.name} />}
-            characterId={character.id}
-            characterName={character.name}
-            ownerId={character.user_id}
-            faction={character.faction ?? faction ?? null}
-            purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
-            owned={ownedOf(character.pvp)}
-            worn={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id, name: g.item_name, color: g.item_quality ? `#${g.item_quality.replace("#", "")}` : null }))}
-            lists={{ prebis: prebisList, bis: bisList }}
-          >
-          <PreBisCard
-            owned={ownedOf(character.pvp)}
-            kind={bisList?.editable ? "bis" : "prebis"}
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={prebis}
-            sets={prebuiltSetsForClass(character.class)}
-            characterName={character.name}
-            suggestedSetId={guideList(character.class, character.main_spec, perSlot[1], bisList?.editable ? "bis" : "prebis")?.id ?? null}
-            equipped={(gear ?? []).map((g) => ({ slot: g.slot, item_id: g.item_id }))}
-            faction={character.faction ?? faction ?? null}
-            purse={toPurse((character.pvp as { purse?: unknown } | null)?.purse)}
-          />
-          </GearLists>
-          </div>
-          <div className="min-w-0 space-y-4">
-          <CurrencyCard name={character.name} raw={(character.pvp as { purse?: unknown } | null)?.purse} />
-          <WishlistCard
-            characterId={character.id}
-            ownerId={character.user_id}
-            items={wishlist ?? []}
-            owned={ownedOf(character.pvp)}
-            equipped={(gear ?? []).map((g) => g.item_id)}
-          />
-          </div>
-      </div>
-      </Loadouts>
-          ) },
+          { key: "goals", label: "Gear Planner", href: `/gear?who=${character.id}` },
           { key: "runs", label: "Runs & loot", content: (
             <>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -286,7 +286,7 @@ function Top({ c, characters, person, gold, parse, picture, pick }: {
       </Tile>
 
       {capped ? (
-        <Tile label={LIST_NAME[kind]} href={`/character/${c.id}#goals`} note={list ? `${list.goals.length} still to get${list.from === "set" ? ", from a guide" : ""}` : "Pick a list to track it"}>
+        <Tile label={LIST_NAME[kind]} href={`/gear?who=${c.id}`} note={list ? `${list.goals.length} still to get${list.from === "set" ? ", from a guide" : ""}` : "Pick a list to track it"}>
           {list ? `${list.worn} of ${list.total}` : "No list"}
         </Tile>
       ) : (

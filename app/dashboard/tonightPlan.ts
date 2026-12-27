@@ -182,7 +182,7 @@ function shopping(i: TonightInput, rates: Rate[]): Scored[] {
   }
   for (const [key, l] of now) {
     const cost = l.reduce((n, w) => n + w.cost, 0);
-    out.push({ ...town, key: `get|${key}`, title: `Get ${list(l.map((w) => w.g.name))}`, why: `${l[0].where}. Costs ${gold(cost)} of your ${gold(me.gold)}.`, gain: `${l.length} ${l.length === 1 ? "upgrade" : "upgrades"} you can afford now`, copper: null, estimate: false, href: `/character/${me.id}#goals`, link: "Pre-BiS list", score: 10 + l.length });
+    out.push({ ...town, key: `get|${key}`, title: `Get ${list(l.map((w) => w.g.name))}`, why: `${l[0].where}. Costs ${gold(cost)} of your ${gold(me.gold)}.`, gain: `${l.length} ${l.length === 1 ? "upgrade" : "upgrades"} you can afford now`, copper: null, estimate: false, href: `/gear?who=${me.id}`, link: "Pre-BiS list", score: 10 + l.length });
   }
   const next = ways.find((w) => w.cost > me.gold);
   if (next) {
