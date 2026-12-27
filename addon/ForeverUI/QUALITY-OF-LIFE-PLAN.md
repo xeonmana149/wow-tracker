@@ -24,8 +24,8 @@ player's existing addons and do not enable duplicate automation by default.
   covering rested XP. Unavailable reward data is excluded, not guessed.
 - Quest nameplate indicators are opt-in; turn off overlapping Questie marks.
   Unknown and restricted objectives do not produce a mark.
-- Quest-object glow uses the client's loot-effect setting. The gathering glow
-  follows the single nearby soft-interaction target, not every node in range.
+- Quest-object glow uses the client's loot-effect setting. (The herb and
+  ore glow was removed in 0.3.12.)
 
 ## Spells and camera
 

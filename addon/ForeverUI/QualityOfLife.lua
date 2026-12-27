@@ -43,6 +43,35 @@ function ns.ApplyQuestSparkles()
 end
 ns.On("PLAYER_LOGIN", ns.ApplyQuestSparkles)
 
+-- The herb and ore sparkles (removed in 0.3.12) switched on some of the game's
+-- interact settings. Those go back once. A saved value that is just what the
+-- sparkles set (another addon had done the same first) says nothing about the
+-- player's own choice, so the game's default is used for it.
+local GLOW_SET = { SoftTargetInteract = "3", SoftTargetIconGameObject = "1", SoftTargetInteractRange = "15",
+    SoftTargetInteractArc = "2", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0" }
+function ns.RestoreGlowSettings()
+    ns.WhenSafe(function()
+        local state = ns.db and ns.db.nodeGlowState
+        if state == nil then return end
+        local get, set = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
+        local default = (C_CVar and C_CVar.GetCVarDefault) or GetCVarDefault
+        if not (get and set) then return end
+        local old = type(state) == "table" and state.nodeGlowCVars
+        for name, value in pairs(type(old) == "table" and old or {}) do
+            if GLOW_SET[name] and value == GLOW_SET[name] and default then
+                local ok, d = pcall(default, name)
+                if ok and d ~= nil then value = d end
+            end
+            local ok, now = pcall(get, name)
+            if value and ok and now ~= nil and tostring(now) ~= tostring(value) then
+                pcall(set, name, tostring(value))
+            end
+        end
+        ns.db.nodeGlowState = nil
+    end)
+end
+ns.On("PLAYER_LOGIN", ns.RestoreGlowSettings)
+
 -- Reward values are advisory. Wait until every choice has a cached price so
 -- the marker never implies an incomplete comparison is the best one.
 function ns.MarkQuestRewards()

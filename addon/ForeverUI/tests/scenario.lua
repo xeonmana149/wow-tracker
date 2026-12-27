@@ -2538,6 +2538,21 @@ do
     ns.O().partyHideWithHealBot = nil
     _G.PartyFrame, M.loadedAddons.HealBot = savedParty, savedFlag
 end
+do -- the removed herb and ore sparkles give the game's settings back once
+    check(ns.NodeGlow == nil, "the herb and ore sparkles are gone")
+    local cv = { SoftTargetInteract = "3", SoftTargetIconGameObject = "1", SoftTargetInteractRange = "15", SoftTargetInteractArc = "2" }
+    local real = C_CVar
+    C_CVar = { GetCVar = function(k) return cv[k] end, SetCVar = function(k, v) cv[k] = v end,
+        GetCVarDefault = function(k) return ({ SoftTargetInteract = "1", SoftTargetIconGameObject = "0", SoftTargetInteractArc = "0" })[k] end }
+    ns.db.nodeGlowState = { nodeGlowCVars = { SoftTargetInteract = "3", SoftTargetIconGameObject = false, SoftTargetInteractRange = "8", SoftTargetInteractArc = "2" } }
+    ns.RestoreGlowSettings()
+    check(cv.SoftTargetInteractRange == "8", "a setting of the player's own comes back")
+    check(cv.SoftTargetInteract == "1" and cv.SoftTargetInteractArc == "0", "one the sparkles had set goes to the game's default")
+    check(cv.SoftTargetIconGameObject == "1" and ns.db.nodeGlowState == nil, "an unknown one is left alone, and it happens once")
+    cv.SoftTargetInteract = "3"; ns.RestoreGlowSettings()
+    check(cv.SoftTargetInteract == "3", "a later choice, or another addon's, is not touched")
+    C_CVar = real
+end
 if failed > 0 then
     M.realPrint("FAILED: " .. failed)
     error("Forever UI: " .. failed .. " checks failed")

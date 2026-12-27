@@ -138,7 +138,6 @@ function ns.SetupOptions()
     check(cat, "qolCameraZoom", "Farther camera zoom", "Increase the maximum camera distance. Turning this off restores the previous setting if it has not changed elsewhere.", ns.ApplyCameraZoom)
     check(cat, "qolQuestVendor", "Mark valuable quest rewards", "Show a gold coin on the reward choice with the highest known vendor value. You still choose the reward.", function() if ns.MarkQuestRewards then ns.MarkQuestRewards() end end)
     check(cat, "qolQuestSparkles", "Quest loot sparkles", "Enable the game's loot glow. This can also illuminate quest NPCs and may require a restart when switched off.", ns.ApplyQuestSparkles)
-    check(cat, "qolNodeGlow", "Herb and ore sparkles", "Highlight the nearby interact target when it is a herb or ore you can gather. The required interaction settings are restored when disabled.", function(v) if ns.NodeGlow then ns.NodeGlow.Apply(v) end end)
     check(cat, "qolQuestXP", "Completed quest XP", "Show known XP from completed quests on the XP bar. Quest rewards still need to be turned in.", function()
         local xp = ns.modules.xpbar
         if xp and xp.built then xp:Update() end

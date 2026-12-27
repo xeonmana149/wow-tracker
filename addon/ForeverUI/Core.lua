@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 ForeverUI = ns
-ns.VERSION = "0.3.11"
+ns.VERSION = "0.3.12"
 
 -- The palette (the mockups' "dark and gold, minimal").
 ns.C = {
@@ -29,7 +29,7 @@ local DEFAULTS = {
     meterInstanceOpen = true, meterInstanceReset = true,
     qolQuickLoot = false, qolAutoRepair = false, qolAutoJunk = false, qolQuestXP = true,
     qolAutoQuestAccept = false, qolAutoQuestTurnIn = false,
-    qolCameraZoom = false, qolQuestVendor = false, qolQuestSparkles = false, qolNodeGlow = false,
+    qolCameraZoom = false, qolQuestVendor = false, qolQuestSparkles = false,
     qolLowRankCheck = false,
     noGameMenu = true, -- the game menu button off the micro menu (Esc still opens it)
     hideBagBar = true, -- the B key still opens the inventory

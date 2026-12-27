@@ -1,5 +1,14 @@
 # Forever UI continuation
 
+## 2026-12-27 - Herb and ore sparkles removed (Claude) - 0.3.12
+
+User: "remove loot sparkels from ore and stuff I will use another addon".
+
+- NodeGlow.lua, its two textures, its option and tests/node_glow.py deleted. scripts/import-forever-node-glow.py would add it back: don't run it.
+- QualityOfLife.lua, ns.RestoreGlowSettings: at the next login the soft-target settings it changed go back once (the game's default where the saved value was just the sparkles' own), then ForeverUIDB.nodeGlowState is cleared.
+- "Quest loot sparkles" (the game's own loot glow) stays. OneForAll has its own "Sparkle on herbs & ore" option, separate from this.
+- tests/runtest.py all pass. Backups: wow-tracker/output/forever-ui-backups/2026-12-27-node-glow/. Not tested in game.
+
 ## 2026-12-17 - Flight timer removed (Claude) - 0.3.10
 
 User: "remove the flight time from wow forever addon".
