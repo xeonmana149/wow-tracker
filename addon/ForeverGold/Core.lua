@@ -18,7 +18,7 @@ local ADDON, ns = ...
 _G.ForeverGold = ns
 
 ns.TITLE = "Forever Gold"
-ns.VERSION = "1.12.23"
+ns.VERSION = "1.12.24"
 -- The auction house keeps 5% of every sale.
 ns.AH_CUT = 0.05
 
@@ -783,7 +783,7 @@ SlashCmdList["FOREVERGOLD"] = function(msg)
         print("  |cffffffff/gold|r - open or close the window")
         print("  |cffffffff/gold scan|r - read auction prices (at an auctioneer)")
         print("  |cffffffff/gold kills|r - show or hide the Farming Session window (or right-click the minimap button)")
-        print("  |cffffffff/gold track|r - start or stop the kill and loot tracker")
+        print("  |cffffffff/gold track|r - start, pause or resume the farming session")
         print("  |cffffffff/gold track reset|r - wipe the tracker's numbers")
         print("  |cffffffff/gold track save|r - save the trip to Make > Farm and clear the tracker")
         print("  |cffffffff/gold market|r - where the sale-rate data stands")

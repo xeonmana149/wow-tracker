@@ -1036,19 +1036,19 @@ do
     TW._scripts.OnDragStop(TW)
     check(type(ns.db.opts.trackerPos) == "table", "window position saved")
     check(not TW.startBig:IsShown() and TW.reset:IsShown() and TW.cells[3]:IsShown()
-        and strip(TW.state:GetText()) == "Recording" and TW.start.text:GetText() == "Stop", "recording: stats, Stop, Save and Reset")
+        and strip(TW.state:GetText()) == "Recording" and TW.start.text:GetText() == "Pause", "recording: stats, Pause, Save and Reset")
     out("  stats: " .. strip(TW.cells[1].value:GetText()) .. " | " .. strip(TW.cells[2].value:GetText()) .. " | "
         .. strip(TW.cells[3].value:GetText()) .. " | " .. strip(TW.cells[4].value:GetText()))
     local expandedWidth = TW:GetWidth()
     TW.fold._scripts.OnClick(TW.fold)
     check(ns.db.opts.trackerCollapsed and TW:GetHeight() == 22 and TW:GetWidth() == expandedWidth and TW.head:IsShown(),
         "fold down to a status strip with the same width")
-    check(TW.compactToggle:IsShown() and TW.compactReset:IsShown() and TW.compactToggle.stop:IsShown(),
+    check(TW.compactToggle:IsShown() and TW.compactReset:IsShown() and TW.compactToggle.pause:IsShown(),
         "minimized tracker exposes stop and reset controls")
     TW.compactToggle._scripts.OnClick(TW.compactToggle)
-    check(not ns.TrackerRunning() and TW.compactToggle.play:IsShown(), "minimized stop pauses the session")
+    check(not ns.TrackerRunning() and TW.compactToggle.play:IsShown(), "minimized pause pauses the session")
     TW.compactToggle._scripts.OnClick(TW.compactToggle)
-    check(ns.TrackerRunning() and TW.compactToggle.stop:IsShown(), "minimized start resumes the session")
+    check(ns.TrackerRunning() and TW.compactToggle.pause:IsShown(), "minimized start resumes the session")
     check(not TW.headerRule:IsShown() and not TW.titleIcon:IsShown(), "the folded strip avoids a doubled border and hides the expanded title icon")
     TW.fold._scripts.OnClick(TW.fold)
     check(not ns.db.opts.trackerCollapsed and TW:GetHeight() > 22, "and back")
@@ -1074,7 +1074,7 @@ M.advance(120)
 ns.ToggleSession() -- stop
 if TW and TW:IsShown() then
     ns.RefreshTrackerWindow()
-    check(TW.start.text:GetText() == "Start" and strip(TW.state:GetText()) == "Stopped", "stopped: the button says Start")
+    check(TW.start.text:GetText() == "Resume" and strip(TW.state:GetText()) == "Paused" and strip(TW.head:GetText()):find("Paused"), "paused: the button says Resume")
 end
 ns.ShowTab("farm")
 do

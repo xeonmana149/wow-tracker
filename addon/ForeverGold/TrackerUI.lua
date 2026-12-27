@@ -268,8 +268,8 @@ local BUILD = { kills = buildKills, loot = buildLoot, money = buildMoney }
 --
 -- Idle:      one big "Start session" button.
 -- Recording: time, kills, money actually earned and the estimated value of
---            what you looted, then Stop / Save trip / Reset and the tabs.
--- Stopped:   the same, with Start as the main button (it carries on).
+--            what you looted, then Pause / Save trip / Reset and the tabs.
+-- Paused:    the same, with Resume as the main button (it carries on).
 -- "-" folds it into a narrow status strip for while you farm.
 ----------------------------------------------------------------------
 
@@ -284,7 +284,7 @@ local function state()
     return "idle"
 end
 
-local STATE_LABEL = { idle = "Idle", recording = "|cff59e659Recording|r", paused = "|cffffd100Stopped|r" }
+local STATE_LABEL = { idle = "Idle", recording = "|cff59e659Recording|r", paused = "|cffffd100Paused|r" }
 
 -- The summary the once-a-second tick reads. Building it walks every item,
 -- mob and sale of the trip, so the tick reuses the last one and only moves
@@ -315,7 +315,8 @@ local function headline(s)
         return kit().GREY .. "Idle|r"
     end
     return ns.Duration(max(1, s.active or s.secs)) .. "  ·  " .. plural(s.kills, "kill")
-        .. (s.perHour and ("  ·  |cffffd100" .. ns.Money(s.perHour) .. "/hr|r") or "")
+        .. (state() == "paused" and "  ·  |cffffd100Paused|r"
+            or s.perHour and ("  ·  |cffffd100" .. ns.Money(s.perHour) .. "/hr|r") or "")
 end
 
 local function fillStats(s)
@@ -392,11 +393,12 @@ function ns.RefreshTrackerWindow(keepScroll)
     win.state:SetText(STATE_LABEL[st])
     local s = freshSummary()
     win.head:SetText(headline(s))
-    win.start:SetLabel(st == "recording" and "Stop" or "Start")
+    win.start:SetLabel(st == "paused" and "Resume" or "Pause")
     win.start:SetPrimary(st == "paused")
     win.compactToggle.play:SetShown(st ~= "recording")
-    win.compactToggle.stop:SetShown(st == "recording")
-    win.compactToggle.tip = st == "recording" and "Stop farming session" or "Start farming session"
+    win.compactToggle.pause:SetShown(st == "recording")
+    win.compactToggle.tip = st == "recording" and "Pause farming session"
+        or st == "paused" and "Resume farming session" or "Start farming session"
     win.sort:SetLabel(SORT_LABEL[view.sort])
     for key, b in pairs(win.tabs) do
         b:SetOn(key == view.tab)
@@ -522,10 +524,14 @@ local function create()
     f.compactToggle.play:SetSize(16, 16)
     f.compactToggle.play:SetPoint("CENTER")
     f.compactToggle.play:SetTexture(ART .. "farming-play.tga")
-    f.compactToggle.stop = f.compactToggle:CreateTexture(nil, "OVERLAY")
-    f.compactToggle.stop:SetTexture(ART .. "farming-stop.tga")
-    f.compactToggle.stop:SetSize(16, 16)
-    f.compactToggle.stop:SetPoint("CENTER")
+    -- Two gold bars.
+    f.compactToggle.pause = CreateFrame("Frame", nil, f.compactToggle)
+    f.compactToggle.pause:SetAllPoints()
+    for _, x in ipairs({ -3, 3 }) do
+        local bar = K.tex(f.compactToggle.pause, "OVERLAY", C.head[1], C.head[2], C.head[3], 1)
+        bar:SetSize(2, 8)
+        bar:SetPoint("CENTER", x, 0)
+    end
     for _, control in ipairs({ f.compactToggle, f.compactReset }) do
         control:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -603,7 +609,7 @@ local function create()
     K.tex(rule, "BORDER", C.edge[1], C.edge[2], C.edge[3], 0.6):SetAllPoints()
 
     local y = -(TITLE_H + STATS_H + 4)
-    f.start = session(K.button(f, "Stop", 58, 18, function() ns.TrackerToggle() end))
+    f.start = session(K.button(f, "Pause", 58, 18, function() ns.TrackerToggle() end))
     f.start:SetPoint("TOPLEFT", 4, y)
     f.save = session(K.button(f, "Save trip", 62, 18, function() ns.StopSession() end))
     f.save:SetPoint("LEFT", f.start, "RIGHT", 3, 0)

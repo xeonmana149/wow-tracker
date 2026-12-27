@@ -65,11 +65,12 @@ Open it with `/gold kills`, a right-click on the minimap button, or the button
 under Make > Farm; starting a session opens it too. Drag it by its top bar. It
 remembers where you left it and whether it was open.
 
-Its state shows at the top right: Idle, Recording (green dot) or Stopped
+Its state shows at the top right: Idle, Recording (green dot) or Paused
 (yellow). Idle, it's just one "Start session" button. During a session it
 shows time, kills, money actually earned (coin plus sales) and the estimated
 value of the loot you're carrying, kept apart, with gold per hour beside the
-buttons: Stop/Start (Start carries on from where you stopped), Save trip
+buttons: Pause/Resume (nothing counts while paused: no time, kills, loot or
+money), Save trip
 (keeps it under Farming > History, the last 100) and Reset. In Farming >
 History, click a saved trip for its own page: its gold line, when it started
 and ended, how long, the character and zone, vendor against auction, where
@@ -408,7 +409,7 @@ sale rates and what the words mean.
 - `/gold scan fast` - force the one-download fast scan (the game allows it every 15 minutes)
 - `/gold scan slow` - force the page-by-page scan
 - `/gold kills` - show or hide the Farming Session window
-- `/gold track` - start or stop a farming session
+- `/gold track` - start, pause or resume a farming session
 - `/gold track reset` - wipe the tracker's numbers
 - `/gold track save` - save the trip to Make > Farm and clear the tracker
 - `/gold market` - where the sale-rate data stands
