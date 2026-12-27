@@ -667,13 +667,18 @@ local function create()
     f.list.rightW = 64
     f.list.right2W = 74
 
-    -- The clock and the numbers tick every second.
-    local since = 0
+    -- The clock and the numbers tick every second. It looks four times a
+    -- second and redraws when the second changes, so none is skipped.
+    local since, shownAct, shownSecs = 0, nil, nil
     f:SetScript("OnUpdate", function(_, elapsed)
         since = since + elapsed
-        if since >= 1 then
+        if since >= 0.25 then
             since = 0
+            if ns.TrackerActiveSeconds() == shownAct and ns.TrackerSeconds() == shownSecs then
+                return
+            end
             local s = tickSummary()
+            shownAct, shownSecs = ns.TrackerActiveSeconds(), ns.TrackerSeconds()
             f.head:SetText(headline(s))
             fillStats(s)
         end

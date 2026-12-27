@@ -1064,6 +1064,23 @@ do
         "minimized reset clears the session and keeps it running")
     TW.fold._scripts.OnClick(TW.fold)
 end
+if TW and TW:IsShown() then -- 1.12.25: the time moves one second at a time
+    ns.TrackerReset(); M.advance(1)
+    local last, jumps, seen = ns.TrackerActiveSeconds(), 0, 0
+    local function shown() local m, s = strip(TW.cells[1].value:GetText()):match("(%d+):(%d+)"); return m and m * 60 + s end
+    local was
+    local now0, clock0 = M.now, M.clock
+    for _ = 1, 200 do -- 20 seconds of frames; time() is whole seconds, out of step with GetTime()
+        M.clock = M.clock + 0.1; M.now = now0 + math.floor(M.clock - clock0 + 0.35); TW._scripts.OnUpdate(TW, 0.1)
+        local v = shown()
+        if v and was and v ~= was then seen = seen + 1; if v ~= was + 1 then jumps = jumps + 1 end end
+        was = v or was
+    end
+    check(seen >= 18 and jumps == 0, "the time ticks every second without skipping (" .. seen .. " ticks, " .. jumps .. " jumps)")
+    ns.TrackerPause(true); local p = ns.TrackerActiveSeconds()
+    M.clock = M.clock + 30; check(ns.TrackerActiveSeconds() == p, "and stands still while paused")
+    ns.TrackerStart(); check(ns.TrackerActiveSeconds() == p, "the pause isn't counted on resume")
+end
 -- reset keeps it running, from zero
 ns.TrackerReset()
 check(ns.TrackerRunning() and ns.Tracker().kills == 0 and ns.Tracker().coin == 0, "reset wipes the numbers and keeps running")
@@ -1130,15 +1147,20 @@ do
     do
         local a0 = ns.TrackerActiveSeconds()
         ns.TrackerActivity()
+        M.advance(60)
         M.update(60)
-        check(ns.TrackerActiveSeconds() >= a0 + 59, "farming time runs while you're farming")
+        check(ns.TrackerActiveSeconds() == a0 + 60, "farming time runs while you're farming")
+        M.advance(600)
+        M.update(600)
         local a1 = ns.TrackerActiveSeconds()
+        check(a1 == a0 + ns.FARM_IDLE, "it stops 3 minutes after the last kill or loot: " .. (a1 - a0) .. "s")
         M.advance(600)
         M.update(600)
         check(ns.TrackerActiveSeconds() == a1, "10 idle minutes add no farming time")
         local oldResting = IsResting
         IsResting = function() return true end
         ns.TrackerActivity()
+        M.advance(60)
         M.update(60)
         check(ns.TrackerActiveSeconds() == a1, "time in a city or inn doesn't count")
         IsResting = oldResting

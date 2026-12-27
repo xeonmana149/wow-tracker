@@ -150,29 +150,35 @@ function ns.FarmSessionActive(e)
     return max(1, min(a, e.secs or a))
 end
 
-function ns.TrackerActiveSeconds()
+-- Brings the farming clock up to this moment. Called whenever the clock is
+-- read, so it moves smoothly instead of in the 5-second steps of the timer.
+local accruedAt
+local function accrue()
+    local now = GetTime()
+    local dt = accruedAt and now - accruedAt or 0
+    accruedAt = now
     local t = T()
     if not t then
-        return 0
+        return
     end
     if t.act == nil then
         -- A trip started before 1.12.18: start from its line.
         t.act = ns.FarmActiveFromTimeline(t.tl) or 0
     end
-    return floor(t.act)
-end
-
-local function accrue(dt)
-    local t = T()
-    if not t or not t.runAt or dt <= 0 then
+    if not t.runAt or dt <= 0 then
         return
     end
-    if t.act == nil then
-        ns.TrackerActiveSeconds()
+    -- Only up to the moment the clock stops by itself.
+    local counted = min(now, lastAct + IDLE) - (now - dt)
+    if counted > 0 and not ns.try(IsResting) then
+        t.act = t.act + counted
     end
-    if GetTime() - lastAct <= IDLE and not ns.try(IsResting) then
-        t.act = t.act + dt
-    end
+end
+
+function ns.TrackerActiveSeconds()
+    accrue()
+    local t = T()
+    return t and floor(t.act) or 0
 end
 
 ----------------------------------------------------------------------
@@ -191,6 +197,7 @@ function ns.TrackerStart()
     elseif not t.runAt then
         ns.Print("farming session resumed.")
     end
+    accrue()
     t.runAt = t.runAt or time()
     t.autoPaused = nil
     ns.TrackerActivity()
@@ -203,6 +210,7 @@ function ns.TrackerPause(quiet)
     if not t or not t.runAt then
         return
     end
+    accrue()
     t.secs = (t.secs or 0) + max(0, time() - t.runAt)
     t.runAt = nil
     if not quiet then
@@ -221,6 +229,7 @@ end
 
 -- Wipes the numbers. Keeps running if it was running.
 function ns.TrackerReset()
+    accrue()
     local t = T()
     local wasRunning = t and t.runAt
     ns.db.track = ns.db.track or {}
@@ -1145,6 +1154,7 @@ end)
 ns.On("PLAYER_LOGOUT", function()
     local t = T()
     if t and t.runAt then
+        accrue()
         t.secs = (t.secs or 0) + max(0, time() - t.runAt)
         t.runAt = nil
         t.autoPaused = true
@@ -1162,6 +1172,7 @@ ns.Listen("READY", function()
     local t = T()
     if t and t.autoPaused then
         t.autoPaused = nil
+        accrue()
         t.runAt = time()
         ns.TrackerActivity()
     end
@@ -1183,7 +1194,7 @@ ns.Listen("READY", function()
         if since < 5 then
             return
         end
-        pcall(accrue, since)
+        pcall(accrue)
         since = 0
         local ok, err = pcall(bookMinute)
         if not ok then
