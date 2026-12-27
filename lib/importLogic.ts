@@ -47,6 +47,7 @@ import {
 import { recordStatHistory, type StoredStat } from "./statHistory";
 import { keepFinds } from "./findStore";
 import { cleanAttune } from "./attunements";
+import { heldAfter } from "./heldGear";
 import { ownedAfter } from "./ownedGear";
 import { purseRows } from "./currencies";
 import { keepCosts } from "./vendorCosts";
@@ -163,8 +164,8 @@ export type ParsedExport = {
     string,
     { link: string; name: string; id?: number; color?: string; icon?: number; tooltip?: string[] }
   >;
-  // Every item seen in bags/bank on this sync - NOT stored per-character
-  // anywhere (no bag-viewer feature exists or is planned), purely fed
+  // Every item seen in bags/bank on this sync. Only wearable gear is kept
+  // per character (lib/heldGear.ts, since 2026-12-27); the rest is purely fed
   // through the same item-database pipeline as gear so items get real,
   // verified data before anyone's necessarily equipped them. See the
   // 2026-09-24 chat and addon 1.7.0's collectContainerItems().
@@ -588,11 +589,12 @@ export async function applyImport(
     const list = purseRows((parsed.pvp as { purse?: unknown }).purse);
     // and the gear it has, worn or not. If that can't be read this time, the
     // whole column waits for the next sync rather than losing the list
-    const owned = await ownedAfter(supabase, characterId, Object.values(parsed.gear ?? {}), parsed.bagItems).catch((e) => {
+    const had = await ownedAfter(supabase, characterId, Object.values(parsed.gear ?? {}), parsed.bagItems).catch((e) => {
       console.warn("owned gear not read:", e);
       return null;
     });
-    if (owned) charUpdate.pvp = { ...parsed.pvp, attune, owned, purse: list ? { list } : undefined, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
+    // with what's in the bags right now, for gear sets (lib/heldGear.ts)
+    if (had) charUpdate.pvp = { ...parsed.pvp, attune, owned: had.owned, held: heldAfter(had.held, parsed.gear ?? {}, parsed.bagItems, Math.floor(Date.now() / 1000)), purse: list ? { list } : undefined, ...(rankName ? { rankName } : {}), ...(title !== undefined ? { title } : {}) };
   }
 
   if (Object.keys(charUpdate).length > 0) {
@@ -1205,8 +1207,8 @@ export async function applyImport(
     if (error) throw new Error(error.message);
   }
 
-  // 4b. Bag/bank contents - never written to any per-character table (no
-  //     bag-viewer feature exists), purely fed through the item database
+  // 4b. Bag/bank contents - only wearable gear is remembered per character
+  //     (above, lib/heldGear.ts). Everything is fed through the item database
   //     pipeline so items get real data as soon as ANYONE's seen carrying
   //     them, not only once someone's actually worn them. Same
   //     "live tooltip always wins" rule as gear.

@@ -62,7 +62,18 @@ const RULES: { key: string; label: string; unit: "" | "%"; re: RegExp; also?: st
   { key: "armor", label: "Armor", unit: "", re: /^\+(\d+) Armor\.?$/i },
   { key: "allRes", label: "All resistances", unit: "", re: /\+(\d+) All Resistances/i },
   { key: "skill", label: "", unit: "", re: /Increased (Two-Handed (?:Axes|Swords|Maces)|Axes|Swords|Maces|Daggers|Fist Weapons|Polearms|Staves|Bows|Guns|Crossbows) \+(\d+)/i },
+  // Gathering and getting about (gear sets)
+  { key: "prof", label: "", unit: "", re: /^(?:Increased )?(Fishing|Mining|Herbalism|Skinning) \+(\d+)$/i },
+  { key: "profEnchant", label: "", unit: "", re: /^Permanently enchant gloves to grant \+(\d+) (fishing|mining|herbalism|skinning) skill$/i },
+  { key: "speed", label: "Movement speed", unit: "%", re: /^Permanently enchant boots to increase movement speed by ([\d.]+)%$/i },
+  { key: "speed", label: "Movement speed", unit: "%", re: /^Increases movement speed by ([\d.]+)%$/i },
+  { key: "mountSpeed", label: "Mount speed", unit: "%", re: /^Increases mount speed by ([\d.]+)%$/i },
+  { key: "haste", label: "Attack and casting speed", unit: "%", re: /^Permanently enchant gloves to grant a \+([\d.]+)% attack and casting speed bonus$/i },
 ];
+const profTotal = (name: string, value: string) => {
+  const p = name[0].toUpperCase() + name.slice(1).toLowerCase();
+  return { key: `prof${p}`, label: `${p} skill`, unit: "" as const, value: Number(value) };
+};
 const STAT_ORDER = ["Strength", "Agility", "Stamina", "Intellect", "Spirit", "Armor"];
 const BONUS_ORDER = ["hit", "crit", "ap", "rangedAp", "rangedHit", "expertise", "spellHit", "spellCrit", "spellDamage", "healing", "mp5", "hp5", "defense", "dodge", "parry", "block", "blockValue", "spellPen"];
 
@@ -81,7 +92,9 @@ function bonusesOf(text: string): { key: string; label: string; unit: "" | "%"; 
     if (rule.key === "healDmg") {
       out.push({ key: "healing", label: "Healing", unit: "", value: Number(m[1]) });
       out.push({ key: "spellDamage", label: "Spell damage", unit: "", value: Number(m[2]) });
-    } else if (rule.key === "schoolDamage") out.push({ key: `dmg${m[1]}`, label: `${m[1]} damage`, unit: "", value: Number(m[2]) });
+    } else if (rule.key === "prof") out.push(profTotal(m[1], m[2]));
+    else if (rule.key === "profEnchant") out.push(profTotal(m[2], m[1]));
+    else if (rule.key === "schoolDamage") out.push({ key: `dmg${m[1]}`, label: `${m[1]} damage`, unit: "", value: Number(m[2]) });
     else if (rule.key === "skill") out.push({ key: `skill${m[1]}`, label: `${m[1]} skill`, unit: "", value: Number(m[2]) });
     else {
       out.push({ key: rule.key, label: rule.label, unit: rule.unit, value: Number(m[1]) });

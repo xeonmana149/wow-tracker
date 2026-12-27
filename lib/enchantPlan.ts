@@ -13,7 +13,7 @@ import { supabase } from "./supabase";
 type Who = Awaited<ReturnType<typeof crafters>>;
 export type EnchantGear = { slot: string; item_id: number | null; item_name: string | null; item_link: string | null; tooltip: unknown };
 
-function option(e: Enchant, uses: number, m: Market | null, who: Who): EnchantOption {
+export function option(e: Enchant, uses: number, m: Market | null, who: Who): EnchantOption {
   const recipe = e.item ? (recipesMaking(e.item)[0] ?? null) : recipeNamed("Enchanting", e.name);
   let cost: number | null = null;
   let short: string[] = [];

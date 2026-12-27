@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
     "/encyclopedia/**": ["./data/encyclopedia/**/*"],
     "/api/search": ["./data/encyclopedia/**/*"],
   },
+  // Raid Prep is gone (2026-12-27): old bookmarks go to the planner
+  redirects: async () => [{ source: "/raids", destination: "/planner", permanent: false }],
 };
 
 export default nextConfig;

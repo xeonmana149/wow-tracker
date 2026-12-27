@@ -141,13 +141,15 @@ export function sameBoss(entry: string, pulled: string): boolean {
   return b.length >= 3 && parts.some((p) => p === b || p.includes(b) || b.includes(p));
 }
 
-// Hyjal Summit encounters whose name in the game is not the boss's name in
+// Raid encounters whose name in the game is not the boss's name in
 // the lists (2026-12-22): the same encounter ids, 3340 to 3342, on Warcraft
 // Logs. They used to count as extra bosses, with these three "not killed".
 const LISTED_AS: Record<string, string> = {
   sylvestrisandstormwraith: "sylvestrisdusksong",
   priestessoftheeclipse: "anarachillwind",
   therestorationofalaro: "elderminderel",
+  // Barrow Deeps, encounter 3485 on both sides (2026-12-27)
+  tormentofthesayaad: "ravusanddarlissa",
 };
 
 // Encounters the combat log names differently from Wowhead's guide. The

@@ -28,9 +28,10 @@ export const boundGear = (items: Seen[] | undefined): number[] =>
 
 // The list after a sync. Throws when what's on file can't be read, so a
 // failed read is never saved over it.
-export async function ownedAfter(db: SupabaseClient, characterId: string, worn: Seen[], bags: Seen[] | undefined): Promise<number[]> {
+// `held` is what lib/heldGear.ts had saved, read here so it takes no second trip.
+export async function ownedAfter(db: SupabaseClient, characterId: string, worn: Seen[], bags: Seen[] | undefined): Promise<{ owned: number[]; held: unknown }> {
   const [had, gear] = await Promise.all([
-    db.from("characters").select("owned:pvp->owned").eq("id", characterId).single(),
+    db.from("characters").select("owned:pvp->owned, held:pvp->held").eq("id", characterId).single(),
     db.from("equipped_gear").select("item_id").eq("character_id", characterId),
   ]);
   const bad = had.error ?? gear.error;
@@ -38,7 +39,8 @@ export async function ownedAfter(db: SupabaseClient, characterId: string, worn: 
   const before = (had.data as { owned?: unknown }).owned;
   // The first time, the epics the activity feed saw them put on count too
   const earlier = Array.isArray(before) ? cleanOwned(before) : await epicsWorn(db, characterId);
-  return cleanOwned([...earlier, ...(gear.data ?? []).map((g) => g.item_id), ...worn.map((g) => g.id), ...boundGear(bags)]);
+  const owned = cleanOwned([...earlier, ...(gear.data ?? []).map((g) => g.item_id), ...worn.map((g) => g.id), ...boundGear(bags)]);
+  return { owned, held: (had.data as { held?: unknown }).held };
 }
 
 async function epicsWorn(db: SupabaseClient, characterId: string): Promise<number[]> {

@@ -29,6 +29,7 @@ import { LIST_NAME } from "../../lib/bisSlots";
 import ListToggle, { useListKind } from "../ListToggle";
 import { loadPlanner } from "./plannerData";
 import type { DashboardData, DashboardParse } from "./types";
+import PinnedSets from "./PinnedSets";
 import { Achievements, Card, Friends, Goals, MarketTips, Runs } from "./Widgets";
 
 type Mine = { characters: CardCharacter[]; legacy: number; synced: boolean; badges: AccountAchievementKind[]; icons: BadgeIconOverrides };
@@ -194,6 +195,7 @@ function ForCharacter({ c, person, mine, userId, gold, pick, editing, order }: {
   const body: Record<WidgetId, ReactNode> = {
     tonight: c.level >= MAX_LEVEL ? <Tonight characterId={c.id} market={data?.market ?? null} parse={parse} /> : null,
     goals: <Goals gold={gold} todos={todos} name={c.name} />,
+    sets: <PinnedSets characterId={c.id} name={c.name} />,
     friends: <Friends userId={userId} />,
     runs: <Runs data={data} failed={failed} who={c.id} name={c.name} />,
     market: <MarketTips data={data} failed={failed} person={person} name={c.name} />,

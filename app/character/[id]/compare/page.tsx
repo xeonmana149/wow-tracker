@@ -7,10 +7,11 @@ import { cleanOwned } from "../../../../lib/ownedGear";
 import { deriveStats, type TalentRow } from "../../../../lib/derivedStats";
 import { foreverGear, foreverLevels } from "../../../../lib/foreverGear";
 import { lineUp, type Enchanted, type EnchantMode, type Worn } from "../../../../lib/gearCompare";
-import { advise, enchantAsItem, enchantId, kindOf, specKey, statusOf, ENCHANT_SLOTS } from "../../../../lib/enchants";
+import { ENCHANTS, advise, enchantAsItem, enchantId, kindOf, specKey, statusOf, ENCHANT_SLOTS } from "../../../../lib/enchants";
 import { gearItem, type GearItem } from "../../../../lib/gearItem";
 import { goalActions } from "../../../../lib/goals";
 import { RACE_FACTION } from "../../../../lib/options";
+import { setsOf } from "../../../../lib/gearSetStore";
 import { listKind, listsOf } from "../../../../lib/trackedLists";
 import { supabase } from "../../../../lib/supabase";
 import { heldText, priceText, toPurse } from "../../../../lib/currencies";
@@ -35,13 +36,14 @@ function bySlot(picks: Pick[]): Map<string, number> {
 
 export default async function ComparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ id }, sp] = [await params, await searchParams];
-  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, purse:pvp->purse, owned:pvp->owned").eq("id", id).single();
+  const { data: c } = await supabase.from("characters").select("id, name, class, race, level, faction, main_spec, main_role, off_spec, active_spec, user_id, hidden, purse:pvp->purse, owned:pvp->owned").eq("id", id).single();
   if (!c) notFound();
-  const [gearQ, prebisQ, loadoutQ, talentQ] = await Promise.all([
+  const [gearQ, prebisQ, loadoutQ, talentQ, gearSets] = await Promise.all([
     supabase.from("equipped_gear").select("slot, item_id, item_name, item_quality, item_icon, item_link, tooltip").eq("character_id", id),
     supabase.from("character_prebis").select("slot, item_id").eq("character_id", id).order("created_at"),
     supabase.from("gear_loadouts").select("id, name, items").eq("character_id", id).order("created_at"),
     supabase.from("character_talents").select("slot, tree, talent, rank").eq("character_id", id),
+    c.hidden ? [] : setsOf(id, c.user_id).catch(() => []),
   ]);
   const worn = ((gearQ.data ?? []) as GearDbRow[]).filter((g) => (GEAR_SLOTS as readonly string[]).includes(g.slot));
   const talents = (talentQ.data ?? []) as TalentRow[];
@@ -54,6 +56,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
     { key: "worn", label: "Wearing now", picks: worn.flatMap((g) => (g.item_id ? [{ slot: g.slot, id: g.item_id }] : [])) },
     { key: "prebis", label: "Own list", picks: (prebisQ.data ?? []).flatMap((r) => (r.slot ? [{ slot: r.slot as string, id: r.item_id as number }] : [])) },
     ...(loadoutQ.data ?? []).map((l) => ({ key: `l-${l.id}`, label: `Loadout: ${l.name}`, picks: (l.items ?? []) as Pick[] })),
+    ...gearSets.map((s) => ({ key: `g-${s.id}`, label: `Gear set: ${s.name}`, picks: Object.entries(s.slots).flatMap(([slot, x]) => (x.id ? [{ slot, id: x.id }] : [])) })),
     ...sets.map((s) => ({ key: `s-${s.id}`, label: `${s.name} set (${s.source})`, picks: s.slots.map((x) => ({ slot: x.slot, id: x.pick.id })) })),
   ].filter((l) => l.picks.length);
 
@@ -122,6 +125,15 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         const now = w ? statusOf(advice, slot, kind, enchantId(w.item_link)).now : null;
         enchants[`${slot}|${item.id}`] = { ...(advice.optional ? {} : { best: enchantAsItem(advice.best, slot) }), ...(w ? { now: now ? enchantAsItem(now, slot) : null } : {}) };
       }
+
+  // A gear set names its own enchants
+  for (const k of [a, b]) {
+    const g = gearSets.find((s) => k === `g-${s.id}`);
+    for (const [slot, x] of Object.entries(g?.slots ?? {})) {
+      const e = x.ench ? ENCHANTS.find((n) => n.id === x.ench) : null;
+      if (x.id && e) enchants[`${slot}|${x.id}`] = { ...enchants[`${slot}|${x.id}`], best: enchantAsItem(e, slot) };
+    }
+  }
 
   // What the items on the right that they don't have would cost
   const have = new Set([...worn.map((g) => g.item_id), ...cleanOwned(c.owned)]);

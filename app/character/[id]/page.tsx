@@ -60,6 +60,7 @@ import {
   sinceText,
 } from "../../../lib/armory";
 import CharacterTabs from "./CharacterTabs";
+import Loadouts from "./sets/Loadouts";
 
 
 export const dynamic = "force-dynamic";
@@ -429,8 +430,9 @@ export default async function CharacterPage({
           />
       </div>
           ) },
-          { key: "goals", label: "Pre-BiS, BiS & wishlist", content: (
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          { key: "goals", label: "Gear sets, BiS & wishlist", content: (
+      <Loadouts characterId={character.id} spec={character.main_spec} lists={{ prebis: prebisList, bis: bisList }}>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
           {character.level >= 60 && <NextUpgrades characterId={character.id} characterName={character.name} ownerId={character.user_id} />}
           <GearLists
@@ -470,6 +472,7 @@ export default async function CharacterPage({
           />
           </div>
       </div>
+      </Loadouts>
           ) },
           { key: "runs", label: "Runs & loot", content: (
             <>

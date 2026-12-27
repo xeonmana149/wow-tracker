@@ -4,11 +4,12 @@
 // where there's neither it says so.
 import { farmSecs, MIN_SECS, perHour, type FarmView } from "../../lib/farming";
 import type { Goal, Person, PlannerData } from "../../lib/goalTypes";
-import type { PrepView } from "../../lib/raidPrep";
 import { standings, type VoteView } from "../../lib/runVotes";
 import { plannerHref } from "../GoalNext";
 import { options, type Option } from "../planner/planning";
 import type { DashboardData, DashboardParse } from "./types";
+
+const RAIDS = ["The Barrow Deeps", "Hyjal Summit", "Onyxia's Lair"];
 
 export const TIMES = [
   { minutes: 30, name: "30 min" },
@@ -48,7 +49,6 @@ export type TonightInput = {
   market: DashboardData["market"];
   parse: DashboardParse | null;
   votes: VoteView | null;
-  raids: PrepView | null;
   now: number; // unix seconds
 };
 
@@ -108,7 +108,7 @@ function runs(i: TonightInput): { gear: Scored[]; friends: Scored[] } {
   // Voted for, though nobody's list needs anything there
   for (const s of said)
     if (!all.some((o) => o.place === s.place))
-      all.push({ place: s.place, guide: "", raid: !!i.raids?.places?.includes(s.place), stats: i.data.places.find((p) => p.place === s.place) ?? null, helps: [], contested: [], fit: "unknown" });
+      all.push({ place: s.place, guide: "", raid: RAIDS.includes(s.place), stats: i.data.places.find((p) => p.place === s.place) ?? null, helps: [], contested: [], fit: "unknown" });
   const gear: Scored[] = [];
   const friends: Scored[] = [];
   for (const o of all) {
@@ -206,7 +206,7 @@ function parses(i: TonightInput): Scored[] {
   const raid = (place: string, why: string, gain: string, score: number): Scored => {
     const s = i.data.places.find((p) => same(p.place, place));
     const secs = s?.median ?? null;
-    return { key: `run|${s?.place ?? place}`, title: s?.place ?? place, why: `${why} ${secs ? `Usually this long, from ${s!.timed} logged ${s!.timed === 1 ? "run" : "runs"}.` : "No full run logged yet, so no idea how long it takes."}`, secs, quick: false, long: !!secs && secs > i.minutes * 60, gain, copper: null, estimate: false, href: "/raids", link: "Raid Prep", score };
+    return { key: `run|${s?.place ?? place}`, title: s?.place ?? place, why: `${why} ${secs ? `Usually this long, from ${s!.timed} logged ${s!.timed === 1 ? "run" : "runs"}.` : "No full run logged yet, so no idea how long it takes."}`, secs, quick: false, long: !!secs && secs > i.minutes * 60, gain, copper: null, estimate: false, href: plannerHref(s?.place ?? place), link: "Plan a run", score };
   };
   if (i.parse?.state === "ok") {
     // One idea a raid: the boss with the most room in it
@@ -217,21 +217,10 @@ function parses(i: TonightInput): Scored[] {
       out.push(raid(w.raid, `Your lowest best parse there is ${w.boss}.`, `Beat ${Math.floor(w.percent)} on ${w.boss}`, 100 - w.percent));
     }
   } else if (i.parse?.state === "none") {
-    for (const place of i.raids?.places ?? []) out.push(raid(place, "You have no ranked raid kills yet.", "Your first parses", 50 - (i.data.places.find((p) => same(p.place, place))?.median ?? 40000) / 1000));
+    for (const place of RAIDS) out.push(raid(place, "You have no ranked raid kills yet.", "Your first parses", 50 - (i.data.places.find((p) => same(p.place, place))?.median ?? 40000) / 1000));
   }
   out.push({ ...town, key: "ready", title: "Get raid ready", why: "Missing enchants and the consumables top raiders of your role use, with today's prices.", gain: "Better parses in any raid", copper: null, estimate: false, href: `/character/${i.me.id}/ready`, link: "Raid checklist", score: 40 });
   return out;
-}
-
-// A raid people have already planned beats anything this could think of
-function planned(i: TonightInput): Scored[] {
-  return (i.raids?.plans ?? [])
-    .filter((p) => p.at > i.now - 1800 && p.at < i.now + 14 * 3600)
-    .map((p) => {
-      const coming = p.answers.filter((a) => a.coming === "yes").map((a) => a.owner);
-      const secs = i.data.places.find((x) => x.place === p.place)?.median ?? null;
-      return { key: `run|${p.place}`, title: p.place, why: `Already planned. ${coming.length ? `${list(coming)} said they're coming.` : "Nobody has said they're coming yet."}`, secs, quick: false, long: false, gain: "Raid night", copper: null, estimate: false, href: "/raids", link: "Raid Prep", score: 1000 };
-    });
 }
 
 /* ---------- Attunement hand-ins ---------- */
@@ -255,12 +244,11 @@ const SHOW = 5;
 export function tonight(i: TonightInput, want: Want): Idea[] {
   const r = runs(i);
   const rates = farmRates(i.farm);
-  const plan = planned(i);
   const lists: Record<Exclude<Want, "any">, Scored[]> = {
     gear: best([...shopping(i, rates), ...r.gear]),
     gold: best(money(i, rates)),
-    parses: best([...plan, ...parses(i)]),
-    friends: best([...plan, ...r.friends]),
+    parses: best(parses(i)),
+    friends: best(r.friends),
   };
   const out: Scored[] = [];
   const add = (x: Scored | undefined) => {
@@ -274,7 +262,6 @@ export function tonight(i: TonightInput, want: Want): Idea[] {
   }
   // Some of each, best first; the run that helps most people leads
   const fits = (l: Scored[]) => l.filter((x) => !x.long);
-  plan.forEach(add);
   handIn(i).forEach(add);
   const turns = [fits(lists.friends), fits(lists.gear), fits(lists.gold).filter((x) => !x.key.startsWith("flip|")), fits(skills(i))];
   for (let n = 0; n < SHOW; n++) for (const l of turns) add(l.filter((x) => !out.some((y) => y.key === x.key))[0]);

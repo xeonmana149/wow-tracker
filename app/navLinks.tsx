@@ -198,7 +198,6 @@ export const NAV_GROUPS: NavGroup[] = [
     links: [
       { href: "/runs", label: "Performance", icon: swords },
       { href: "/planner", label: "Group Planner", icon: plan },
-      { href: "/raids", label: "Raid Prep", icon: checklist },
       { href: "/wishlist", label: "Group Wishlist", icon: chest },
     ],
   },

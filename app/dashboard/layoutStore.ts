@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 export const WIDGETS = [
   { id: "tonight", name: "Tonight", wide: true },
   { id: "goals", name: "Current goals", wide: false },
+  { id: "sets", name: "Gear sets", wide: false },
   { id: "friends", name: "Friends", wide: false },
   { id: "runs", name: "Recent runs", wide: false },
   { id: "market", name: "Market opportunities", wide: false },

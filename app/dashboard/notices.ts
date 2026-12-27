@@ -10,7 +10,6 @@ import { loadAlerts } from "../auction/alerts/useAlerts";
 import { loadUnsaved } from "../farming/api";
 import { time } from "../farming/Unsaved";
 import { callVotes } from "../planner/useVotes";
-import { callRaids, when } from "../raids/api";
 import { callRequests } from "../requests/api";
 import { forgetSocial, loadSocial } from "../social";
 
@@ -51,24 +50,15 @@ const money = (c: number) => {
 };
 
 async function gather(user: string): Promise<Notice[]> {
-  const [requests, alerts, votes, raids, trips, profile, social] = await Promise.all([
+  const [requests, alerts, votes, trips, profile, social] = await Promise.all([
     callRequests(),
     loadAlerts(),
     callVotes(),
-    callRaids("GET", undefined, true),
     loadUnsaved(),
     supabase.from("profiles").select("addon_version").eq("id", user).single(),
     loadSocial(),
   ]);
   const out: Notice[] = [];
-  if (raids.ok) {
-    const { me, plans } = raids.data;
-    for (const p of plans) {
-      const mine = p.answers.find((x) => x.user === me);
-      if (p.at * 1000 <= Date.now() || mine?.at === p.at) continue;
-      out.push({ id: `raid|${p.place}|${p.at}`, text: `${p.place} is planned for ${when(p.at)}. ${mine ? "The time has changed, so answer again." : "Say if you're coming."}`, href: "/raids", link: "Answer" });
-    }
-  }
   if (social.ok) {
     for (const c of social.data.challenges)
       out.push({ id: `rival|${c.id}`, text: `${c.name} dares you to ${c.text} by ${new Date(c.end * 1000).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}.`, href: "/competitions#rivalries", link: "Look" });
