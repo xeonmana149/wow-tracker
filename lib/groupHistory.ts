@@ -123,7 +123,7 @@ async function build(): Promise<{ history: GroupHistory; whole: boolean }> {
       const m = /reached (Revered|Exalted) with (.+)$/.exec(x.label);
       if (m) add({ t, kind: "skill", who: [user], did: `reached ${m[1]} with ${m[2]} on ${c.name}`, href: page, big: m[1] === "Exalted" });
     } else if (x.kind === "riding_learned" && c) {
-      if (/Journeyman/.test(x.label)) add({ t, kind: "skill", who: [user], did: `learned Journeyman Riding on ${c.name}`, href: page, big: true });
+      if (/Journeyman/.test(x.label)) add({ t, kind: "skill", who: [user], did: `${/learned/.test(x.label) ? "learned Journeyman Riding" : "can ride epic mounts"} on ${c.name}`, href: page, big: true });
     } else if (x.kind === "legacy_completed") {
       const m = /Legacy Challenge: (.+)$/.exec(x.label);
       if (m) add({ t, kind: "legacy", who: [user], did: `finished the ${m[1]} Legacy Challenge`, href: "/legacy", big: false });

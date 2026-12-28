@@ -545,7 +545,9 @@ export async function logDuelEvents(
 // ---------------------------------------------------------------------
 // New mounts come from the addon's mountEvents (1.9.35+), which the game
 // raises on the character that learned one. Riding skill is one of its
-// statistics; a first reading is a starting point, so nothing is posted.
+// statistics. Someone who already had Journeyman (epic mounts) at their
+// first reading gets one post too, dated now and worded so it doesn't claim
+// when they trained it; already having Apprentice is old news.
 
 export type MountLogEntry = { t?: number; id?: number; name?: string };
 
@@ -570,10 +572,16 @@ export async function logNewMounts(supabase: SupabaseClient, character: Characte
 }
 
 export async function logRiding(supabase: SupabaseClient, character: Character, before: string | undefined, now: number, at: string | null): Promise<void> {
-  if (before === undefined) return;
-  const had = Number(before) || 0;
-  const rank = now >= 150 && had < 150 ? "Journeyman Riding and can ride epic mounts" : now >= 75 && had < 75 ? "Apprentice Riding" : null;
-  if (rank) await postOnce(supabase, character, "riding_learned", [{ label: `${character.name} learned ${rank}`, at: at ?? undefined }]);
+  const had = before === undefined ? null : Number(before) || 0;
+  if (had !== null && had < 150 && now >= 75 && now > had) {
+    const rank = now >= 150 ? "Journeyman Riding and can ride epic mounts" : had < 75 ? "Apprentice Riding" : null;
+    if (rank) await postOnce(supabase, character, "riding_learned", [{ label: `${character.name} learned ${rank}`, at: at ?? undefined }]);
+    return;
+  }
+  if (now < 150) return;
+  const { data, error } = await supabase.from("activity_log").select("id").eq("character_id", character.id).eq("kind", "riding_learned").ilike("label", "%Journeyman Riding%").limit(1);
+  if (error || data?.length) return;
+  await postOnce(supabase, character, "riding_learned", [{ label: `${character.name} can ride epic mounts (Journeyman Riding)` }]);
 }
 
 // ---------------------------------------------------------------------
