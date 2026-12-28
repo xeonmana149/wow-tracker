@@ -8,11 +8,11 @@
 // it does mean a typo'd or reverted number here won't be caught, just
 // treated as "different, so out of date" by whoever's checking.
 export const LATEST_VERSIONS = {
-  addon: "1.9.34",
-  tray: "2.2.125",
+  addon: "1.9.35",
+  tray: "2.2.126",
   // The Forever Gold gold-making addon. The tray app updates copies that
   // are already installed when this changes (scripts/release.mjs sets it).
-  foreverGold: "1.13.1",
+  foreverGold: "1.13.2",
   // The Forever UI interface addon. Opt-in: the tray installs it only when
   // someone presses its Settings button, then updates installed copies.
   foreverUI: "0.3.12",
