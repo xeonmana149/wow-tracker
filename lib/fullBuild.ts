@@ -35,9 +35,9 @@ export function fullStats(sheet: Sheet, c: { cls: string; level: number }, was: 
   const spi = [sheet.spirit, sheet.spirit + d.Spirit];
   out.set("Health", swap("max_health", 10 * d.Stamina + dg("Health")));
   if (!NO_MANA.has(c.cls)) out.set("Mana", swap("max_mana", 15 * d.Intellect + dg("Mana")));
-  // Toughness counts what items give, not the rest
+  // Toughness counts what items give, not the rest (nor an elixir's)
   const items = (s: Side) => s.gear.get("Armor") * up(s, "armor");
-  out.set("Armor", sheet.armor + items(is) - items(was) + 2 * d.Agility + is.talents.intArmor * int[1] - was.talents.intArmor * int[0]);
+  out.set("Armor", sheet.armor + items(is) - items(was) + is.gear.get("buffArmor") + 2 * d.Agility + is.talents.intArmor * int[1] - was.talents.intArmor * int[0]);
   const agiAp = c.cls === "Rogue" || c.cls === "Hunter" ? d.Agility : 0;
   out.set("ap", swap("attack_power", d.Strength * (AP_PER_STR[c.cls] ?? 1) + agiAp + dg("ap") + is.talents.intAp * int[1] - was.talents.intAp * int[0]));
   out.set("crit", sheet.crit_strike + d.Agility / (AGI_PER_CRIT[c.cls] ?? 20) + dg("crit") + dt("crit_strike"));

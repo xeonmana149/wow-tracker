@@ -3356,9 +3356,9 @@ function BU.Sync()
     local open = gameBagsOpen()
     BU.syncing = true
     if open and not (BU.win and BU.win:IsShown()) then
-        BU.Open()
+        ns.try(BU.Open) -- if drawing fails, B must still work next time
     elseif not open and BU.win and BU.win:IsShown() then
-        BU.win:Hide()
+        ns.try(BU.win.Hide, BU.win)
     end
     BU.syncing = false
 end
@@ -3406,33 +3406,39 @@ function BU.Install()
     -- them and our window stayed up. B now goes by our window: shown means
     -- close everything, hidden means open. This runs right after the
     -- game's toggle and before the window follows it (BU.Sync is a frame later).
-    if type(ToggleAllBags) == "function" then
-        hooksecurefunc("ToggleAllBags", function()
-            if not BU.Enabled() or BU.syncing then
-                return
+    -- 2026-12-28: B is ToggleBackpack and Shift+B is ToggleAllBags. The first
+    -- shuts only the main bag, so one the bank or a shop had opened with it
+    -- (the reagent bag) kept our window up. Both go by our window now.
+    local function followWindow()
+        if not BU.Enabled() or BU.syncing then
+            return
+        end
+        local wasShown = BU.win ~= nil and BU.win:IsShown()
+        local nowOpen = gameBagsOpen()
+        if wasShown and nowOpen then
+            BU.syncing = true
+            if CloseAllBags then
+                pcall(CloseAllBags)
             end
-            local wasShown = BU.win ~= nil and BU.win:IsShown()
-            local nowOpen = gameBagsOpen()
-            if wasShown and nowOpen then
-                BU.syncing = true
-                if CloseAllBags then
-                    pcall(CloseAllBags)
+            -- anything the game kept open (a bag a shop or the bank holds)
+            for _, f in ipairs(gameBagFrames()) do
+                if f:IsShown() then
+                    pcall(f.Hide, f)
                 end
-                -- anything the game kept open (a bag a shop or the bank holds)
-                for _, f in ipairs(gameBagFrames()) do
-                    if f:IsShown() then
-                        pcall(f.Hide, f)
-                    end
-                end
-                BU.syncing = false
-            elseif not wasShown and not nowOpen then
-                BU.syncing = true
-                if OpenAllBags then
-                    pcall(OpenAllBags)
-                end
-                BU.syncing = false
             end
-        end)
+            BU.syncing = false
+        elseif not wasShown and not nowOpen then
+            BU.syncing = true
+            if OpenAllBags then
+                pcall(OpenAllBags)
+            end
+            BU.syncing = false
+        end
+    end
+    for _, name in ipairs({ "ToggleAllBags", "ToggleBackpack" }) do
+        if type(_G[name]) == "function" then
+            hooksecurefunc(name, followWindow)
+        end
     end
 end
 

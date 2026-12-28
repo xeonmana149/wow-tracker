@@ -1385,6 +1385,39 @@ local function startStatisticIdScan()
     end)
 end
 
+-- Riding skill: 0, 75 or 150, or nil when the game can't say yet
+local ridingSkill
+do -- (this file is near Lua's limit of 200 locals)
+local RIDING_FROM = GetTime and GetTime() or 0
+local RIDING_SPELLS = { { 33391, 150 }, { 33388, 75 } }
+function ridingSkill()
+    if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+        local ok, line = pcall(C_SkillInfo.GetSkillLineInfoByID, 762)
+        if ok and type(line) == "table" and type(line.rank) == "number" and line.rank > 0 then
+            return line.rank
+        end
+    end
+    local knows = _G.IsPlayerSpell or (C_SpellBook and C_SpellBook.IsSpellKnown)
+    if type(knows) ~= "function" then
+        return nil
+    end
+    for _, r in ipairs(RIDING_SPELLS) do
+        local ok, known = pcall(knows, r[1])
+        if not ok then
+            return nil
+        elseif known then
+            return r[2]
+        end
+    end
+    -- At login spells can still be loading: nothing known isn't "untrained"
+    local okL, level = pcall(UnitLevel, "player")
+    if not okL or type(level) ~= "number" or level < 1 or GetTime() - RIDING_FROM < 30 then
+        return nil
+    end
+    return 0
+end
+end
+
 local function collectStatistics()
     local out = {}
     local seen = {}
@@ -1530,6 +1563,20 @@ local function collectStatistics()
         name = "Vanity pets owned (tracked)",
         value = pets > 0 and tostring(pets) or "--",
     })
+
+    -- Riding skill (1.9.35, 2026-12-28): 75 Apprentice, 150 Journeyman,
+    -- Forever's highest. A spell you know rather than a profession, so
+    -- GetProfessions leaves it out. Left out until the game can answer, so
+    -- "not trained" always means that.
+    local riding = ridingSkill()
+    if riding then
+        table.insert(out, {
+            id = -1005,
+            category = "Gear",
+            name = "Riding skill (tracked)",
+            value = riding > 0 and tostring(riding) or "--",
+        })
+    end
 
     return out
 end
@@ -2343,6 +2390,7 @@ local function buildExport()
     -- Duels, boss-kill groups and level-up times (1.9.5)
     if type(WFTSyncDB) == "table" then
         out.duelEvents = type(WFTSyncDB.duelLog) == "table" and WFTSyncDB.duelLog or nil
+        out.mountEvents = type(WFTSyncDB.mountLog) == "table" and WFTSyncDB.mountLog or nil
         out.bossGroups = type(WFTSyncDB.bossGroups) == "table" and WFTSyncDB.bossGroups or nil
         out.levelTimes = type(WFTSyncDB.levelTimes) == "table" and WFTSyncDB.levelTimes or nil
     end
@@ -5552,6 +5600,38 @@ local function duelPattern(global)
         order = { 1, 2 }
     end
     return templateToPattern(fmt), order
+end
+
+-- New mounts (1.9.35, 2026-12-28): the game says when one is added to your
+-- collection, on the character that learned it. The website posts them.
+do
+local MOUNT_LOG_MAX = 100
+local mountFrame = CreateFrame("Frame")
+local function onNewMount(id)
+    if type(id) ~= "number" or not (C_MountJournal and C_MountJournal.GetMountInfoByID) then
+        return
+    end
+    local ok, name = pcall(C_MountJournal.GetMountInfoByID, id)
+    local okT, now = safeCall(_G.time)
+    if not ok or type(name) ~= "string" or name == "" or not okT then
+        return
+    end
+    local db = ensureSyncDB()
+    db.mountLog = type(db.mountLog) == "table" and db.mountLog or {}
+    for _, m in ipairs(db.mountLog) do
+        if m.id == id then
+            return
+        end
+    end
+    table.insert(db.mountLog, { t = now, id = id, name = name })
+    while #db.mountLog > MOUNT_LOG_MAX do
+        table.remove(db.mountLog, 1)
+    end
+end
+pcall(mountFrame.RegisterEvent, mountFrame, "NEW_MOUNT_ADDED")
+mountFrame:SetScript("OnEvent", function(_, _, id)
+    pcall(onNewMount, id)
+end)
 end
 
 local function onSystemMessage(msg)

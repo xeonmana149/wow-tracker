@@ -35,7 +35,7 @@ export type Recap = {
 };
 
 type Post = { kind: string; label: string; user_id: string | null; character_name: string | null; created_at: string };
-const KINDS = ["boss_first_kill", "item_looted", "level_up", "achievement_earned", "legacy_completed", "reputation_milestone", "profession_maxed", "rare_kill", "pve_death"];
+const KINDS = ["boss_first_kill", "item_looted", "level_up", "achievement_earned", "legacy_completed", "reputation_milestone", "mount_learned", "riding_learned", "profession_maxed", "rare_kill", "pve_death"];
 
 const low = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -143,7 +143,7 @@ function build(d: WeekData, w: WeekResult, log: Post[], streaks: Streak[]): Reca
       const m = /Legacy Challenge: (.+)$/.exec(x.label);
       if (m) tell(owner(x), { text: `Finished the ${m[1]} Legacy Challenge`, href: null, score: 45, kind: "legacy" });
     }
-    if (x.kind === "profession_maxed" || x.kind === "rare_kill" || x.kind === "reputation_milestone") tell(owner(x), { text: x.label, href: null, score: 48, kind: x.kind });
+    if (x.kind === "profession_maxed" || x.kind === "rare_kill" || x.kind === "reputation_milestone" || x.kind === "mount_learned" || x.kind === "riding_learned") tell(owner(x), { text: x.label, href: null, score: 48, kind: x.kind });
   }
 
   // Best damage yet on a boss, against their own earlier kills

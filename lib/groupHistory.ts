@@ -29,7 +29,7 @@ const SAME = 15 * 60; // posts this close about the same thing are one moment
 async function posts(): Promise<Post[]> {
   const pick = () => supabase.from("activity_log").select("kind, label, user_id, character_name, created_at");
   const [a, b] = await Promise.all([
-    pick().in("kind", ["boss_first_kill", "character_created", "profession_maxed", "reputation_milestone", "legacy_completed"]).order("created_at").limit(1000),
+    pick().in("kind", ["boss_first_kill", "character_created", "profession_maxed", "reputation_milestone", "riding_learned", "legacy_completed"]).order("created_at").limit(1000),
     pick().eq("kind", "level_up").like("label", "%reached level 60%").order("created_at").limit(200),
   ]);
   if (a.error || b.error) throw new Error((a.error ?? b.error)!.message);
@@ -122,6 +122,8 @@ async function build(): Promise<{ history: GroupHistory; whole: boolean }> {
     } else if (x.kind === "reputation_milestone" && c) {
       const m = /reached (Revered|Exalted) with (.+)$/.exec(x.label);
       if (m) add({ t, kind: "skill", who: [user], did: `reached ${m[1]} with ${m[2]} on ${c.name}`, href: page, big: m[1] === "Exalted" });
+    } else if (x.kind === "riding_learned" && c) {
+      if (/Journeyman/.test(x.label)) add({ t, kind: "skill", who: [user], did: `learned Journeyman Riding on ${c.name}`, href: page, big: true });
     } else if (x.kind === "legacy_completed") {
       const m = /Legacy Challenge: (.+)$/.exec(x.label);
       if (m) add({ t, kind: "legacy", who: [user], did: `finished the ${m[1]} Legacy Challenge`, href: "/legacy", big: false });

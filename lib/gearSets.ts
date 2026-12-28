@@ -31,6 +31,7 @@ export type GearSet = {
   slots: Record<string, SetSlot>;
   focus: Focus[];
   talents: string | null; // a TalentBuild's id
+  eats: number[]; // consumables to use with it (lib/setConsumables.ts)
   pin: boolean;
   made: number;
   changed: number;
@@ -85,8 +86,9 @@ export function cleanSet(raw: unknown): GearSet | null {
     const want = (f as Focus).want;
     return [{ k, want: typeof want === "number" && want > 0 && want < 1e6 ? Math.round(want * 10) / 10 : null }];
   }).slice(0, MAX_FOCUS);
+  const eats = [...new Set((Array.isArray(r.eats) ? r.eats : []).map(whole).filter((n): n is number => n !== null))].slice(0, 12);
   const time = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
-  return { id, name, icon: ICONS.includes(r.icon as string) ? (r.icon as string) : ICONS[0], about: text(r.about, 600), slots, focus, talents: goodId(r.talents), pin: r.pin === true, made: time(r.made), changed: time(r.changed) };
+  return { id, name, icon: ICONS.includes(r.icon as string) ? (r.icon as string) : ICONS[0], about: text(r.about, 600), slots, focus, talents: goodId(r.talents), eats, pin: r.pin === true, made: time(r.made), changed: time(r.changed) };
 }
 
 export function cleanSetFile(raw: unknown): SetFile {

@@ -24,6 +24,8 @@ type ActivityKind =
   | "pve_death"
   | "duel"
   | "reputation_milestone"
+  | "mount_learned"
+  | "riding_learned"
   | "ah_sale"
   | "ah_purchase"
   | "item_won"
@@ -74,6 +76,8 @@ const KIND_ICON: Record<ActivityKind, string> = {
   pve_death: "💀",
   duel: "🤺",
   reputation_milestone: "🤝",
+  mount_learned: "🐎",
+  riding_learned: "🐎",
   ah_sale: "💰",
   ah_purchase: "💰",
   item_won: "🟣",

@@ -41,7 +41,7 @@ export default function Loadouts({ characterId, spec, lists, children }: { chara
     setBusy(true);
     const slots = await startSlots(preset, view, lists);
     const t = Math.floor(Date.now() / 1000);
-    const made: GearSet = { id: newSetId(), ...d, slots, talents: null, pin: false, made: t, changed: t };
+    const made: GearSet = { id: newSetId(), ...d, slots, talents: null, eats: [], pin: false, made: t, changed: t };
     void put(made);
     setBusy(false);
     go(made.id);

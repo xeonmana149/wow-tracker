@@ -11,6 +11,7 @@ import { supabase } from "../../../../lib/supabase";
 import { ItemIcon, itemHref, Money } from "../../../auction/ui";
 import GoalNext from "../../../GoalNext";
 import type { ListsByKind } from "./Loadouts";
+import EatCard from "./EatCard";
 import { hasFull, planOf } from "./plan";
 import SetForm from "./SetForm";
 import SlotEditor, { type Suggest } from "./SlotEditor";
@@ -137,7 +138,7 @@ export default function SetPage({ set, view, spec, lists, saving, put, drop, put
         </div>
         {mine && view.bags === null && <p className="mt-3 text-xs text-gray-500">Only gear you wear or have worn is known so far. Your bags are checked from your next sync.</p>}
       </section>
-      <Side set={set} view={view} needs={needs} actions={actions} go={go} talents={<TalentCard set={set} view={view} saving={saving} put={put} putBuild={putBuild} go={go} />} />
+      <Side set={set} view={view} needs={needs} actions={actions} go={go} talents={<><TalentCard set={set} view={view} saving={saving} put={put} putBuild={putBuild} go={go} /><EatCard set={set} view={view} put={put} /></>} />
     </div>
   );
 }
@@ -199,8 +200,8 @@ const num = (n: number) => String(Math.round(n * 10) / 10);
 function Side({ set, view, needs, actions, go, talents }: { talents: React.ReactNode; set: GearSet; view: SetsView; needs: ReturnType<typeof needsOf>; actions: Record<number, GoalAction> | null; go: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const can = hasFull(view);
-  const [want, setWant] = useState<boolean | null>(null); // null: full when a build is attached
-  const full = can && (want ?? !!set.talents);
+  const [want, setWant] = useState<boolean | null>(null); // null: full when a build or consumables are attached
+  const full = can && (want ?? (!!set.talents || set.eats.length > 0));
   const plan = useMemo(() => planOf(set, view, full), [set, view, full]);
   const live = !view.builds.some((b) => b.id === set.talents);
   const lead = plan.rows.filter((r) => r.lead);
@@ -227,7 +228,7 @@ function Side({ set, view, needs, actions, go, talents }: { talents: React.React
         </div>
         <p className="mt-1 text-xs text-gray-400">
           {full
-            ? `An estimate of the whole character: the last synced sheet, with this set's gear, enchants and ${live ? "the talents they have now" : "talent build"}. Consumables aren't added.`
+            ? `An estimate of the whole character: the last synced sheet, with this set's gear, enchants${set.eats.length ? ", consumables" : ""} and ${live ? "the talents they have now" : "talent build"}. Potions and effects that only work some of the time aren't added.`
             : "From gear and its enchants."}{" "}Slots this set leaves alone keep what&apos;s worn now.
         </p>
         {rows.length > 0 && (

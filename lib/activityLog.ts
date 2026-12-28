@@ -119,6 +119,7 @@ export const ACTIVITY_TYPES: Record<string, { label: string; kinds: string[] }> 
   pvp: { label: "PvP kills & deaths", kinds: ["pvp_kill", "pvp_death"] },
   deaths: { label: "Deaths to monsters", kinds: ["pve_death"] },
   duels: { label: "Duels", kinds: ["duel"] },
+  mounts: { label: "Mounts & riding", kinds: ["mount_learned", "riding_learned"] },
   reputation: { label: "Reputation", kinds: ["reputation_milestone"] },
   auctions: { label: "Auction House (50g+ or epic)", kinds: ["ah_sale", "ah_purchase"] },
   items: { label: "Epic & legendary items", kinds: ["item_won", "item_looted", "item_crafted", "item_traded"] },

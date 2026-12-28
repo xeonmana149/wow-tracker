@@ -46,6 +46,11 @@ export type AchievementKind =
   // badge mechanism as the others, sourced from the real "Quests abandoned"
   // stat (confirmed against a live character_statistics dump).
   | "quitter"
+  // Riding (2026-12-28, "achievement for people getting epic mount ... or
+  // unlocking the max riding"): the riding skill the addon reads (1.9.35).
+  // Needs sql/riding-achievements.sql; until then nothing is awarded.
+  | "riding_75"
+  | "riding_150"
   // Level milestones (2026-09-25) - one-off callouts every 10 levels on
   // the way to the cap, so leveling up feels like it's earning something
   // the whole way rather than only at max_level (60). Awarded the same way
@@ -589,6 +594,8 @@ export const ACHIEVEMENT_MESSAGE: Record<AchievementKind, (name: string) => stri
   gravity_challenged: (name) => `${name} has died from falling 10+ times - Gravity Challenged!`,
   identity_crisis: (name) => `${name} has respec'd 10+ times - Identity Crisis!`,
   quitter: (name) => `${name} has abandoned 25+ quests - Quitter!`,
+  riding_75: (name) => `${name} learned Apprentice Riding!`,
+  riding_150: (name) => `${name} learned Journeyman Riding and can ride epic mounts!`,
   level_10: (name) => `${name} reached level 10!`,
   level_20: (name) => `${name} reached level 20!`,
   level_30: (name) => `${name} reached level 30!`,
@@ -608,6 +615,13 @@ export const LEVEL_MILESTONES: { level: number; kind: AchievementKind }[] = [
   { level: 30, kind: "level_30" },
   { level: 40, kind: "level_40" },
   { level: 50, kind: "level_50" },
+];
+
+// Riding skill, the addon's own statistic (id -1005)
+export const RIDING_STAT = -1005;
+export const RIDING_BADGES: { skill: number; kind: "riding_75" | "riding_150" }[] = [
+  { skill: 75, kind: "riding_75" },
+  { skill: 150, kind: "riding_150" },
 ];
 
 // One-off "personality badges" - single threshold, no tiers, sourced from

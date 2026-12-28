@@ -215,6 +215,9 @@ export function buildAchievementItems({
     } else if (kind === "maxed_profession" && typeof highestProfessionSkill === "number") {
       value = highestProfessionSkill;
       nextThreshold = MAX_PROFESSION_SKILL;
+    } else if (kind === "riding_75" || kind === "riding_150") {
+      value = sumStat(statRows, "Gear", "Riding skill (tracked)");
+      nextThreshold = kind === "riding_75" ? 75 : 150;
     } else if (kind === "top_pvp_rank" && typeof topPvpRank === "number") {
       value = topPvpRank;
       nextThreshold = TOP_PVP_RANK_CAP;

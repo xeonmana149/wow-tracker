@@ -3,6 +3,7 @@ import type { TalentBonus } from "../../../../lib/buildStats";
 import { sameKindSlots } from "../../../../lib/bisSlots";
 import { canFill, FULL_KEYS, fullStats, type Worn } from "../../../../lib/fullBuild";
 import { FOCUS, PERCENT, type GearSet, type SetsView } from "../../../../lib/gearSets";
+import { eatStats } from "../../../../lib/setConsumables";
 import { gearTotals, type GearTotals, type TotalsItem } from "../../../../lib/gearTotals";
 
 type On = { item: TotalsItem & { id: number; twoHand: boolean; hand: string | null }; ench: TotalsItem | null };
@@ -55,7 +56,7 @@ const wearing = (t: GearTotals, off: On | undefined): Worn => {
 // The full build can be shown once the game's own sheet and talents have synced
 export const hasFull = (view: SetsView) => canFill(view.sheet) && !!view.live;
 
-// `full`: the whole character, with the set's talents. Otherwise just what the gear gives.
+// `full`: the whole character, with the set's talents and consumables. Otherwise just what the gear gives.
 export function planOf(set: GearSet, view: SetsView, full = false): Plan {
   const on = { now: Object.fromEntries(Object.entries(view.worn).map(([s, w]): [string, On] => [s, { item: w.item, ench: w.ench?.item ?? null }])), then: planned(set, view) };
   const now = addUp(Object.values(on.now));
@@ -74,9 +75,11 @@ export function planOf(set: GearSet, view: SetsView, full = false): Plan {
   const c = { cls: view.character.cls, level: view.character.level };
   const was = { gear: wearing(now, on.now["Off Hand"]), talents: view.live.bonus };
   const build = view.builds.find((x) => x.id === set.talents);
-  const is = { gear: wearing(totals, on.then["Off Hand"]), talents: build?.bonus ?? view.live.bonus ?? NONE };
+  const eats = eatStats(set.eats);
+  const gear = wearing(totals, on.then["Off Hand"]);
+  const is = { gear: { ...gear, get: (k: string) => gear.get(k) + (eats[k] ?? 0) }, talents: build?.bonus ?? view.live.bonus ?? NONE };
   const [from, to] = [fullStats(view.sheet, c, was, was), fullStats(view.sheet, c, was, is)];
-  const whole = (r: StatRow): StatRow => (to.has(r.key) ? { ...r, from: from.get(r.key)!, to: to.get(r.key)! } : r);
-  const others = [...FULL_KEYS.filter((k) => to.has(k) && (from.get(k) || to.get(k))), ...rest.map((r) => r.key).filter((k) => !to.has(k))];
+  const whole = (r: StatRow): StatRow => (to.has(r.key) ? { ...r, from: from.get(r.key)!, to: to.get(r.key)! } : eats[r.key] ? { ...r, to: r.to + eats[r.key] } : r);
+  const others = [...FULL_KEYS.filter((k) => to.has(k) && (from.get(k) || to.get(k))), ...new Set([...rest.map((r) => r.key), ...Object.keys(eats).filter((k) => k !== "buffArmor")].filter((k) => !to.has(k)))];
   return { rows: [...lead.map(whole), ...others.filter((k) => !set.focus.some((f) => f.k === k)).map((k) => whole(row(k, null, false)))], totals };
 }

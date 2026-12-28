@@ -1020,6 +1020,8 @@ ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags", 
 ContainerFrameCombinedBags:Hide()
 function OpenAllBags() ContainerFrameCombinedBags:Show() end
 function CloseAllBags() ContainerFrameCombinedBags:Hide() end
+-- B, as Forever's own code does it with one combined bag: only that one
+function ToggleBackpack() if ContainerFrameCombinedBags:IsShown() then ContainerFrameCombinedBags:Hide() else ContainerFrameCombinedBags:Show() end end
 function ToggleAllBags() if ContainerFrameCombinedBags:IsShown() then CloseAllBags() else OpenAllBags() end end
 function methods:SetID(i) self._id = i end
 function methods:GetID() return self._id or 0 end

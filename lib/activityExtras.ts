@@ -541,6 +541,42 @@ export async function logDuelEvents(
 }
 
 // ---------------------------------------------------------------------
+// Mounts and riding (2026-12-28)
+// ---------------------------------------------------------------------
+// New mounts come from the addon's mountEvents (1.9.35+), which the game
+// raises on the character that learned one. Riding skill is one of its
+// statistics; a first reading is a starting point, so nothing is posted.
+
+export type MountLogEntry = { t?: number; id?: number; name?: string };
+
+async function postOnce(supabase: SupabaseClient, character: Character, kind: string, posts: { label: string; at?: string }[]): Promise<void> {
+  if (!posts.length) return;
+  const { data, error } = await supabase.from("activity_log").select("label").eq("character_id", character.id).eq("kind", kind);
+  if (error) {
+    console.warn(`${kind}: couldn't read earlier posts:`, error.message);
+    return;
+  }
+  const seen = new Set((data ?? []).map((r: { label: string }) => r.label));
+  for (const p of posts) {
+    if (seen.has(p.label)) continue;
+    seen.add(p.label);
+    await logActivity(supabase, { userId: character.userId, characterId: character.id, characterName: character.name, kind, label: p.label, createdAt: p.at });
+  }
+}
+
+export async function logNewMounts(supabase: SupabaseClient, character: Character, entries: MountLogEntry[]): Promise<void> {
+  const posts = entries.flatMap((e) => (hasTime(e) && typeof e.name === "string" && e.name.trim() ? [{ label: `${character.name} got a new mount: ${e.name.trim().slice(0, 80)}`, at: new Date((e.t as number) * 1000).toISOString() }] : []));
+  await postOnce(supabase, character, "mount_learned", posts);
+}
+
+export async function logRiding(supabase: SupabaseClient, character: Character, before: string | undefined, now: number, at: string | null): Promise<void> {
+  if (before === undefined) return;
+  const had = Number(before) || 0;
+  const rank = now >= 150 && had < 150 ? "Journeyman Riding and can ride epic mounts" : now >= 75 && had < 75 ? "Apprentice Riding" : null;
+  if (rank) await postOnce(supabase, character, "riding_learned", [{ label: `${character.name} learned ${rank}`, at: at ?? undefined }]);
+}
+
+// ---------------------------------------------------------------------
 // Auction House sales and purchases (2026-11-09, "how about auction house
 // tracking like big sales or big buys maybe 50 gold+?" / "list the item
 // too")

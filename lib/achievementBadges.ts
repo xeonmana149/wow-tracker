@@ -49,6 +49,8 @@ export const ACHIEVEMENT_BADGES: Record<AchievementKind, { icon: string; label: 
   // 2026-09-27 batch - "hoggers_plaything" was removed here (see
   // achievements.ts for why) and this one added.
   quitter: { icon: "ability_rogue_sprint", label: "Quitter - abandoned 25+ quests" },
+  riding_75: { icon: "ability_mount_ridinghorse", label: "In the Saddle - learned Apprentice Riding" },
+  riding_150: { icon: "ability_mount_nightmarehorse", label: "Epic Rider - learned Journeyman Riding, the highest there is" },
   // Level milestones (2026-09-25) - one-off callouts every 10 levels short
   // of the cap. `icon` is legacy/unused now that badge rendering no longer
   // falls back to a WoW CDN icon (see the 2026-09-25 "remove the old wow
@@ -369,6 +371,8 @@ export const FLAT_LOCAL_ICONS: Partial<Record<AchievementKind, string>> = {
   drama_queen: "drama-queen",
   tiny_violinist: "tiny-violinist",
   quitter: "quitter",
+  riding_75: "riding-75",
+  riding_150: "riding-150",
   level_10: "level-10",
   level_20: "level-20",
   level_30: "level-30",

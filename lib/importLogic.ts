@@ -11,6 +11,8 @@ import {
   TIERED_ACHIEVEMENT_KINDS,
   PERSONALITY_BADGES,
   LEVEL_MILESTONES,
+  RIDING_BADGES,
+  RIDING_STAT,
   MAX_CHARACTER_LEVEL,
   TOP_PVP_RANK_CAP,
   type AchievementKind,
@@ -36,15 +38,18 @@ import {
   logFirstBossKills,
   logInstanceClears,
   logItemEvents,
+  logNewMounts,
   logPvpEvents,
   logReputationMilestones,
+  logRiding,
   type AuctionLogEntry,
   type BossGroupEntry,
   type DuelLogEntry,
   type ItemLogEntry,
+  type MountLogEntry,
   type PvpLogEntry,
 } from "./activityExtras";
-import { recordStatHistory, type StoredStat } from "./statHistory";
+import { statTime, recordStatHistory, type StoredStat } from "./statHistory";
 import { keepFinds } from "./findStore";
 import { cleanAttune } from "./attunements";
 import { heldAfter } from "./heldGear";
@@ -269,6 +274,8 @@ export type ParsedExport = {
   pvpEvents?: PvpLogEntry[];
   // Finished duels you were in (addon 1.9.5+)
   duelEvents?: DuelLogEntry[];
+  // Mounts learned (addon 1.9.35+)
+  mountEvents?: MountLogEntry[];
   // Group members at each boss kill (addon 1.9.5+)
   bossGroups?: BossGroupEntry[];
   // Exact time and played time of each level-up, keyed by level as a
@@ -1385,6 +1392,15 @@ export async function applyImport(
     }
   }
 
+  // New mounts (addon 1.9.35+)
+  if (Array.isArray(parsed.mountEvents) && parsed.mountEvents.length > 0) {
+    try {
+      await logNewMounts(supabase, { id: characterId, userId: before.user_id, name: before.name }, parsed.mountEvents);
+    } catch (err) {
+      console.warn("logNewMounts failed:", err);
+    }
+  }
+
   // Epic+ items won, looted, crafted and traded (addon 1.9.5+)
   if (Array.isArray(parsed.itemEvents) && parsed.itemEvents.length > 0) {
     try {
@@ -1544,6 +1560,21 @@ export async function applyImport(
           message: tierMessage(kind, before.name, tier),
         });
       }
+    }
+
+    // Riding: a post when it's learned, and a badge. The post is the news,
+    // so the badge doesn't make another.
+    const riding = Number(parsed.statistics.find((s) => s.id === RIDING_STAT)?.value);
+    if (riding > 0) {
+      const at = statTime(parsed.statTimes, RIDING_STAT);
+      const seenBefore = previousStats.get(RIDING_STAT)?.value;
+      try {
+        await logRiding(supabase, { id: characterId, userId: before.user_id, name: before.name }, seenBefore, riding, at);
+      } catch (err) {
+        console.warn("logRiding failed:", err);
+      }
+      for (const b of RIDING_BADGES)
+        if (riding >= b.skill) await awardAchievement(supabase, characterId, b.kind, seenBefore !== undefined && (Number(seenBefore) || 0) < b.skill ? at ?? undefined : undefined);
     }
 
     // One-off "personality badges" - a single threshold on one specific
